@@ -6,16 +6,30 @@
  */
 package org.kde.kdeconnect.plugins.clipboard
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.service.quicksettings.TileService
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.content.getSystemService
+import androidx.preference.PreferenceManager
+import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.helpers.ThreadHelper
+import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect_tp.BuildConfig
+import org.kde.kdeconnect_tp.R
+import rikka.shizuku.Shizuku
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -44,26 +58,176 @@ class ClipboardListener {
 
     private lateinit var cm: ClipboardManager
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val shizukuMonitorLock = Any()
+    private var shizukuService: IClipboardMonitorService? = null
+    private var shizukuBindingInFlight = false
+    private var shizukuPermissionRequestPending = false
+    private val shizukuRetryBackoff = ClipboardMonitorRetryBackoff()
+
+    // Invoked on the shell-side ClipboardMonitorUserService's binder thread, so hop back onto the
+    // main thread before touching Activity/Context APIs. clip is null unless the experimental
+    // direct-read preference was on at the time the shell process checked it - see
+    // ClipboardMonitorUserService.runLoop and isShizukuDirectReadPreferenceEnabled below.
+    private val shizukuMonitorCallback = object : IClipboardMonitorCallback.Stub() {
+        override fun onClipboardChanged(clip: ClipData?) {
+            mainHandler.post {
+                if (!isAnyDeviceClipboardEnabled(context)) {
+                    // Nothing would be done with this content anyway (every device has clipboard
+                    // sharing paused), so don't even read it - this was the real cause of
+                    // "flickers/shows the OS paste indicator even though nothing gets shared":
+                    // the per-device toggles in the devices popup only ever gated whether a
+                    // device *received* content, never whether this local read happened at all,
+                    // which is what actually triggers the flicker/indicator, independent of the
+                    // per-device state that's supposed to look like it's in control of this.
+                    Log.d(TAG, "onClipboardChanged: skipped, no device has clipboard sharing enabled")
+                    return@post
+                }
+                if (clip != null && isShizukuDirectReadPreferenceEnabled(context)) {
+                    onClipboardChangedWithContent(clip)
+                } else {
+                    context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
+                }
+            }
+        }
+    }
+
+    private val shizukuUserServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            synchronized(shizukuMonitorLock) { shizukuBindingInFlight = false }
+            if (binder == null || !binder.pingBinder()) {
+                Log.w(TAG, "Shizuku user service connected with a dead binder")
+                return
+            }
+            try {
+                val service = IClipboardMonitorService.Stub.asInterface(binder)
+                service.start(shizukuMonitorCallback, isShizukuDirectReadPreferenceEnabled(context))
+                synchronized(shizukuMonitorLock) { shizukuService = service }
+                shizukuRetryBackoff.reset()
+                Log.i(TAG, "Shizuku clipboard monitor started")
+                notifyTileStateMayHaveChanged()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to start Shizuku clipboard monitor", t)
+                synchronized(shizukuMonitorLock) { shizukuService = null }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            synchronized(shizukuMonitorLock) {
+                shizukuService = null
+                shizukuBindingInFlight = false
+            }
+            Log.w(TAG, "Shizuku user service disconnected")
+            notifyTileStateMayHaveChanged()
+            if (isShizukuSyncPreferenceEnabled(context)) {
+                scheduleShizukuRestart()
+            }
+        }
+    }
+
+    private val shizukuRestartRunnable = Runnable {
+        if (isShizukuSyncPreferenceEnabled(context) && isShizukuAvailableAndAuthorized()) {
+            startShizukuClipboardMonitor()
+        }
+    }
+
+    // Sticky: fires immediately on registration if Shizuku's binder is already available,
+    // which covers "toggle was already on from a previous session, Shizuku is already running".
+    private val shizukuBinderReceivedListener = Shizuku.OnBinderReceivedListener {
+        Log.i(TAG, "Shizuku binder received")
+        shizukuRetryBackoff.reset()
+        notifyTileStateMayHaveChanged()
+        if (!isShizukuSyncPreferenceEnabled(context)) {
+            return@OnBinderReceivedListener
+        }
+        if (isShizukuAvailableAndAuthorized()) {
+            startShizukuClipboardMonitor()
+        } else {
+            requestShizukuPermission()
+        }
+    }
+
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        Log.w(TAG, "Shizuku binder died")
+        synchronized(shizukuMonitorLock) {
+            shizukuService = null
+            shizukuBindingInFlight = false
+        }
+        mainHandler.removeCallbacks(shizukuRestartRunnable)
+        notifyTileStateMayHaveChanged()
+    }
+
+    /**
+     * Pushes a refresh to ClipboardSyncTileService so a status change that happens asynchronously
+     * - Shizuku's user service actually finishing its bind, a permission result arriving - doesn't
+     * leave the tile showing stale state. Two paths, since neither alone is reliable: if the tile
+     * is currently in an active listening session (panel open, instance alive), refresh it
+     * directly - requestListeningState() was observed to NOT reliably re-deliver
+     * onStartListening() in that case. requestListeningState() is kept as a best-effort nudge for
+     * the tile-not-currently-listening case.
+     */
+    private fun notifyTileStateMayHaveChanged() {
+        // Posted rather than run inline: some callers (eg. Shizuku's sticky binder-received
+        // listener) can invoke this synchronously from surprising places - including, it turns
+        // out, from inside ClipboardListener's own constructor. Posting guarantees this always
+        // runs after the current call stack has fully unwound, never nested inside it.
+        mainHandler.post {
+            ClipboardSyncTileService.refreshIfListening()
+            try {
+                TileService.requestListeningState(context, ComponentName(context, ClipboardSyncTileService::class.java))
+                Log.d(TAG, "requestListeningState called")
+            } catch (t: Throwable) {
+                // Best-effort: eg. thrown if no such tile has ever been added by the user.
+                Log.w(TAG, "requestListeningState failed", t)
+            }
+        }
+    }
+
     private constructor(ctx: Context) {
         context = ctx.applicationContext
+        // Published before any further work: addBinderReceivedListenerSticky() below can invoke
+        // its listener synchronously, mid-construction, if Shizuku's binder is already available.
+        // That listener (indirectly, via the QS tile) calls back into instance() - if _instance
+        // were only assigned after this constructor returns (as Companion.instance() used to do
+        // alone), that reentrant call would see null and recursively construct a second
+        // ClipboardListener, whose constructor would do the same, forever (observed as a real
+        // infinite-recursion freeze on-device). Assigning here first makes instance() reentrant-safe.
+        _instance = this
         Handler(Looper.getMainLooper()).post {
             cm = context.getSystemService<ClipboardManager>()!!
             cm.addPrimaryClipChangedListener { this.onClipboardChanged() }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ClipboardPlugin.canSyncAutomatically(context)) {
-            ThreadHelper.runOnNewThread {
-                try {
-                    val timeStamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-                    // Listen only ClipboardService errors after now
-                    val logcatFilter = if (Build.VERSION.SDK_INT > Build.VERSION_CODES.VANILLA_ICE_CREAM) { "E ClipboardService" } else { "ClipboardService:E" }
-                    val process = Runtime.getRuntime().exec(arrayOf<String>("logcat", "-T", timeStamp, logcatFilter, "*:S"))
-                    val bufferedReader = BufferedReader(InputStreamReader(process.inputStream))
-                    bufferedReader.forEachLine { line ->
-                        if (line.contains(BuildConfig.APPLICATION_ID)) {
-                            context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Specifically READ_LOGS, not ClipboardPlugin.canSyncAutomatically(): that function
+            // also returns true when Shizuku is the active mechanism (by design, it answers "can
+            // we auto-sync at all, by any means"), which made this old fallback thread run
+            // redundantly alongside the dedicated Shizuku shell watcher any time Shizuku sync was
+            // on - two independent watchers both reacting to the same signal, which is almost
+            // certainly why phone <-> PC copies were producing repeated/duplicate flicker events.
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED) {
+                ThreadHelper.runOnNewThread {
+                    try {
+                        val timeStamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+                        // Listen only ClipboardService errors after now
+                        val logcatFilter = if (Build.VERSION.SDK_INT > Build.VERSION_CODES.VANILLA_ICE_CREAM) { "E ClipboardService" } else { "ClipboardService:E" }
+                        val process = Runtime.getRuntime().exec(arrayOf<String>("logcat", "-T", timeStamp, logcatFilter, "*:S"))
+                        val bufferedReader = BufferedReader(InputStreamReader(process.inputStream))
+                        bufferedReader.forEachLine { line ->
+                            if (line.contains(BuildConfig.APPLICATION_ID)) {
+                                context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
+                            }
                         }
-                    }
-                } catch (_: Exception) { }
+                    } catch (_: Exception) { }
+                }
+            }
+
+            // Shizuku path: independent of the READ_LOGS fallback above, gated by the user's
+            // explicit "Sync automatically via Shizuku" toggle (ClipboardPlugin settings).
+            try {
+                Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
+                Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to register Shizuku binder listeners", t)
             }
         }
     }
@@ -77,26 +241,71 @@ class ClipboardListener {
     }
 
     fun onClipboardChanged() {
+        if (suppressNextClipboardChange) {
+            // This is Android notifying us of our own setText() write (PC -> phone), not an
+            // external copy. The read below would be denied anyway (we're a background app), and
+            // that denial is logged by the system as the exact same line the Shizuku shell
+            // watcher greps for to detect a *real* local copy - so attempting it here would
+            // falsely trigger a phone -> PC flicker/relay cycle for content that came FROM the PC.
+            suppressNextClipboardChange = false
+            Log.d(TAG, "onClipboardChanged: suppressed (our own setText write)")
+            return
+        }
+        Log.d(TAG, "onClipboardChanged: proceeding with read")
         try {
-            val clip = cm.primaryClip!!
-            val item = clip.getItemAt(0)
-            val content = item.coerceToText(context).toString()
-            val contentType = detectContentType(clip)
-
-            if (content == currentContent && contentType == currentContentType) {
-                return
-            }
-            updateTimestamp = System.currentTimeMillis()
-            currentContent = content
-            currentContentType = contentType
-
-            for (observer in observers) {
-                observer.clipboardChanged(content, contentType)
-            }
+            processClip(cm.primaryClip!!)
         } catch (_: Exception) {
             //Probably clipboard was not text
         }
     }
+
+    /**
+     * Shared by the normal path above (reads cm.primaryClip itself) and the experimental
+     * Shizuku-direct-read path below (the shell process already has the ClipData and sends it
+     * across directly) - same dedupe/sensitive-detection/observer-notify logic either way, so a
+     * device marking something sensitive is respected identically regardless of which path read it.
+     */
+    private fun processClip(clip: ClipData) {
+        val item = clip.getItemAt(0)
+        val content = item.coerceToText(context).toString()
+        val contentType = detectContentType(clip)
+
+        if (content == currentContent && contentType == currentContentType) {
+            return
+        }
+        updateTimestamp = System.currentTimeMillis()
+        currentContent = content
+        currentContentType = contentType
+
+        for (observer in observers) {
+            observer.clipboardChanged(content, contentType)
+        }
+    }
+
+    /**
+     * Experimental: called when the shell-side ClipboardMonitorUserService already read the
+     * clipboard itself and sent the ClipData across, instead of just signaling "something
+     * changed" and making the app re-read it through ClipboardFloatingActivity's window-focus-
+     * steal trick. Skips that trick entirely - which is what causes the brief keyboard
+     * dismiss/reopen flicker on phone-side copies - at the cost of being a newer, less-tested
+     * code path. Gated behind its own preference (default off); see
+     * isShizukuDirectReadPreferenceEnabled.
+     */
+    fun onClipboardChangedWithContent(clip: ClipData) {
+        if (suppressNextClipboardChange) {
+            suppressNextClipboardChange = false
+            Log.d(TAG, "onClipboardChangedWithContent: suppressed (our own setText write)")
+            return
+        }
+        try {
+            processClip(clip)
+        } catch (_: Exception) {
+            //Probably clipboard was not text
+        }
+    }
+
+    // See onClipboardChanged()'s check of this: set right before our own setPrimaryClip() below.
+    private var suppressNextClipboardChange = false
 
     fun setText(text: String?) {
         if (this::cm.isInitialized) {
@@ -106,11 +315,198 @@ class ClipboardListener {
             updateTimestamp = System.currentTimeMillis()
             currentContent = text
             currentContentType = ClipboardContentType.Text
+            suppressNextClipboardChange = true
             cm.setPrimaryClip(ClipData.newPlainText(null, text))
         }
     }
 
+    /**
+     * Called from the Clipboard plugin's settings screen and from the quick tile when the user
+     * flips "Sync automatically via Shizuku". Persists the choice (in a device-wide
+     * SharedPreferences, not the per-device store that screen otherwise uses, since Shizuku
+     * access isn't tied to any one paired PC), starts or stops the monitor to match, and - this
+     * is the tile's actual master on/off switch for clipboard sharing, not just the local
+     * auto-read mechanism - cascades to every paired device's Clipboard plugin too. Without this,
+     * turning the tile off only stopped the *phone -> PC* local-read path; a PC -> phone packet
+     * from any device that still had its own Clipboard plugin enabled (set via the long-press
+     * popup, untouched by this call) kept writing to the clipboard regardless of the tile - which
+     * is exactly backwards from what a quick-settings kill switch should do.
+     */
+    fun setShizukuSyncEnabled(enabled: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit {
+            putBoolean(context.getString(R.string.clipboard_preference_key_enable_shizuku), enabled)
+        }
+        if (!enabled) {
+            pauseClipboardOnAllDevices(context)
+            stopShizukuClipboardMonitor()
+            notifyTileStateMayHaveChanged()
+            return
+        }
+        resumeClipboardOnAllDevices(context)
+        if (!isShizukuAvailable()) {
+            Log.w(TAG, "Shizuku sync enabled but Shizuku is not running")
+            return
+        }
+        if (isShizukuAvailableAndAuthorized()) {
+            shizukuRetryBackoff.reset()
+            startShizukuClipboardMonitor()
+        } else {
+            requestShizukuPermission()
+        }
+    }
+
+    private fun isShizukuAvailable(): Boolean {
+        return try {
+            Shizuku.pingBinder()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun isShizukuAvailableAndAuthorized(): Boolean {
+        return try {
+            Shizuku.pingBinder() &&
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED &&
+                Shizuku.getUid() != 0 // Root mode can't read another app's clipboard; refuse rather than silently fail.
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    enum class ShizukuMonitorStatus {
+        DISABLED,
+        SHIZUKU_NOT_RUNNING,
+        AWAITING_PERMISSION,
+        CONNECTING,
+        // Everything is technically working, but no paired device has clipboard sharing turned
+        // on (see the per-device popup), so nothing is actually being read/shared right now -
+        // distinct from CONNECTED so the tile/status row don't claim to be doing something they
+        // aren't: previously the tile showed "active" and the local read (with its flicker/OS
+        // paste indicator) still fired even when every device had sharing switched off.
+        NO_DEVICE_ENABLED,
+        CONNECTED,
+    }
+
+    /** Live status for the settings screen's indicator. Cheap enough to poll. */
+    fun shizukuMonitorStatus(): ShizukuMonitorStatus {
+        if (!isShizukuSyncPreferenceEnabled(context)) return ShizukuMonitorStatus.DISABLED
+        if (!isShizukuAvailable()) return ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING
+        if (!isShizukuAvailableAndAuthorized()) return ShizukuMonitorStatus.AWAITING_PERMISSION
+        val connected = synchronized(shizukuMonitorLock) { shizukuService != null }
+        if (!connected) return ShizukuMonitorStatus.CONNECTING
+        return if (isAnyDeviceClipboardEnabled(context)) {
+            ShizukuMonitorStatus.CONNECTED
+        } else {
+            ShizukuMonitorStatus.NO_DEVICE_ENABLED
+        }
+    }
+
+    private fun requestShizukuPermission() {
+        synchronized(shizukuMonitorLock) {
+            if (shizukuPermissionRequestPending) {
+                return
+            }
+            shizukuPermissionRequestPending = true
+        }
+
+        val listener = object : Shizuku.OnRequestPermissionResultListener {
+            override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
+                Shizuku.removeRequestPermissionResultListener(this)
+                mainHandler.removeCallbacks(shizukuPermissionRequestTimeoutRunnable)
+                synchronized(shizukuMonitorLock) { shizukuPermissionRequestPending = false }
+                if (requestCode != SHIZUKU_PERMISSION_REQUEST_CODE) {
+                    return
+                }
+                Log.i(TAG, "Shizuku permission result: $grantResult")
+                if (grantResult == PackageManager.PERMISSION_GRANTED && isShizukuSyncPreferenceEnabled(context)) {
+                    shizukuRetryBackoff.reset()
+                    startShizukuClipboardMonitor()
+                } else {
+                    notifyTileStateMayHaveChanged()
+                }
+            }
+        }
+        Shizuku.addRequestPermissionResultListener(listener)
+        try {
+            Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
+            // Belt and braces: on some Android versions the permission dialog can silently fail to
+            // show (eg. background-activity-launch restrictions) and no result ever arrives, which
+            // would otherwise wedge shizukuPermissionRequestPending as "true" forever - every future
+            // toggle/binder-reconnect would then skip requestPermission() and the status would be
+            // stuck on AWAITING_PERMISSION until the process restarts. Time out and allow a retry.
+            mainHandler.removeCallbacks(shizukuPermissionRequestTimeoutRunnable)
+            mainHandler.postDelayed(shizukuPermissionRequestTimeoutRunnable, SHIZUKU_PERMISSION_REQUEST_TIMEOUT_MS)
+        } catch (t: Throwable) {
+            Shizuku.removeRequestPermissionResultListener(listener)
+            synchronized(shizukuMonitorLock) { shizukuPermissionRequestPending = false }
+            Log.w(TAG, "Shizuku.requestPermission failed", t)
+        }
+    }
+
+    private val shizukuPermissionRequestTimeoutRunnable = Runnable {
+        Log.w(TAG, "Shizuku permission result never arrived; allowing a retry")
+        synchronized(shizukuMonitorLock) { shizukuPermissionRequestPending = false }
+    }
+
+    private fun userServiceArgs(): Shizuku.UserServiceArgs {
+        return Shizuku.UserServiceArgs(ComponentName(context, ClipboardMonitorUserService::class.java))
+            .daemon(false) // No point keeping the shell-side watcher alive once this app's process is gone.
+            .processNameSuffix("clipboard_monitor") // Required: Shizuku throws NPE if this is left unset.
+            .tag("kdeconnect_clipboard_monitor")
+            .debuggable(BuildConfig.DEBUG)
+            // Bumping this on every app update tells Shizuku's server to recreate the service
+            // from the new APK/dex instead of reusing a stale one from a previous install.
+            .version(BuildConfig.VERSION_CODE)
+    }
+
+    private fun startShizukuClipboardMonitor() {
+        synchronized(shizukuMonitorLock) {
+            if (shizukuService != null || shizukuBindingInFlight) {
+                return
+            }
+            shizukuBindingInFlight = true
+        }
+        try {
+            Shizuku.bindUserService(userServiceArgs(), shizukuUserServiceConnection)
+        } catch (t: Throwable) {
+            synchronized(shizukuMonitorLock) { shizukuBindingInFlight = false }
+            Log.w(TAG, "Shizuku.bindUserService failed", t)
+        }
+    }
+
+    private fun stopShizukuClipboardMonitor() {
+        mainHandler.removeCallbacks(shizukuRestartRunnable)
+        val service = synchronized(shizukuMonitorLock) {
+            shizukuBindingInFlight = false
+            shizukuService.also { shizukuService = null }
+        }
+        try {
+            service?.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            Shizuku.unbindUserService(userServiceArgs(), shizukuUserServiceConnection, true)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Shizuku.unbindUserService failed", t)
+        }
+    }
+
+    private fun scheduleShizukuRestart() {
+        val delay = shizukuRetryBackoff.nextDelayMs()
+        if (delay == null) {
+            Log.e(TAG, "Shizuku clipboard monitor restart limit reached; waiting for a new binder")
+            return
+        }
+        Log.i(TAG, "Restarting Shizuku clipboard monitor in ${delay}ms")
+        mainHandler.removeCallbacks(shizukuRestartRunnable)
+        mainHandler.postDelayed(shizukuRestartRunnable, delay)
+    }
+
     companion object {
+        private const val TAG = "KdeClipBridge"
+        private const val SHIZUKU_PERMISSION_REQUEST_CODE = 300
+        private const val SHIZUKU_PERMISSION_REQUEST_TIMEOUT_MS = 15_000L
+
         private var _instance: ClipboardListener? = null
 
         fun instance(context: Context): ClipboardListener {
@@ -129,5 +525,90 @@ class ClipboardListener {
             }
             return ClipboardContentType.Text
         }
+
+        /** Whether the user has turned on "Sync automatically via Shizuku" in Clipboard plugin settings. */
+        fun isShizukuSyncPreferenceEnabled(context: Context): Boolean {
+            return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(context.getString(R.string.clipboard_preference_key_enable_shizuku), false)
+        }
+
+        /**
+         * Experimental, off by default: whether the shell-side service should read the clipboard
+         * itself and send the content across directly, instead of just signaling "something
+         * changed" and making the app re-read it through ClipboardFloatingActivity's window-
+         * focus-steal trick (which causes the brief keyboard dismiss/reopen flicker on phone-side
+         * copies). Read by ClipboardMonitorUserService too (a separate process - it re-reads this
+         * same global SharedPreferences key each time, not a cached value from this instance).
+         */
+        fun isShizukuDirectReadPreferenceEnabled(context: Context): Boolean {
+            return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(context.getString(R.string.clipboard_preference_key_shizuku_direct_read), false)
+        }
+
+        /** Whether any paired device currently has the Clipboard plugin enabled - if none do,
+         * there's no point reading the local clipboard at all (nothing would be done with it). */
+        fun isAnyDeviceClipboardEnabled(context: Context): Boolean {
+            val clipboardPluginKey = Plugin.getPluginKey(ClipboardPlugin::class.java)
+            return KdeConnect.getInstance().devices.values.any { it.isPluginEnabled(clipboardPluginKey) }
+        }
+
+        // Which devices' Clipboard plugin the tile's own master-off switched off, so turning the
+        // tile back on restores exactly that set - not a blunt "turn it on everywhere", which
+        // would re-enable clipboard sharing for a device the user had deliberately turned off
+        // from the long-press popup before ever touching the tile.
+        private const val PREF_KEY_CLIPBOARD_TILE_PAUSED_DEVICES = "clipboard_tile_paused_devices"
+
+        private fun pauseClipboardOnAllDevices(context: Context) {
+            val clipboardPluginKey = Plugin.getPluginKey(ClipboardPlugin::class.java)
+            val devices = KdeConnect.getInstance().devices.values
+            val currentlyEnabled = devices.filter { it.isPluginEnabled(clipboardPluginKey) }
+                .map { it.deviceId }.toSet()
+            PreferenceManager.getDefaultSharedPreferences(context).edit {
+                putStringSet(PREF_KEY_CLIPBOARD_TILE_PAUSED_DEVICES, currentlyEnabled)
+            }
+            devices.forEach { it.setPluginEnabled(clipboardPluginKey, false) }
+        }
+
+        private fun resumeClipboardOnAllDevices(context: Context) {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val snapshot = prefs.getStringSet(PREF_KEY_CLIPBOARD_TILE_PAUSED_DEVICES, null) ?: return
+            val clipboardPluginKey = Plugin.getPluginKey(ClipboardPlugin::class.java)
+            KdeConnect.getInstance().devices.values
+                .filter { it.deviceId in snapshot }
+                .forEach { it.setPluginEnabled(clipboardPluginKey, true) }
+            prefs.edit { remove(PREF_KEY_CLIPBOARD_TILE_PAUSED_DEVICES) }
+        }
+    }
+}
+
+/**
+ * Simple capped exponential backoff for retrying the Shizuku clipboard monitor binding after it
+ * dies (e.g. Shizuku restarting, the shell process being killed). Stops suggesting retries after
+ * [maximumAttempts]; a fresh Shizuku binder (see [ClipboardListener]'s binder-received listener)
+ * resets it.
+ */
+internal class ClipboardMonitorRetryBackoff(
+    private val initialDelayMs: Long = 1_000L,
+    private val maximumDelayMs: Long = 30_000L,
+    private val maximumAttempts: Int = 6,
+) {
+    private var nextDelayMs = initialDelayMs
+    private var attempts = 0
+
+    @Synchronized
+    fun nextDelayMs(): Long? {
+        if (attempts >= maximumAttempts) {
+            return null
+        }
+        attempts++
+        val delay = nextDelayMs
+        nextDelayMs = (nextDelayMs * 2).coerceAtMost(maximumDelayMs)
+        return delay
+    }
+
+    @Synchronized
+    fun reset() {
+        nextDelayMs = initialDelayMs
+        attempts = 0
     }
 }

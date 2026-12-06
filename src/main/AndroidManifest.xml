@@ -67,6 +67,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Optional: lets the clipboard devices popup (ClipboardDevicesOverlayService) close itself
+         automatically when you switch to another app or go Home, same as a real popup would -
+         granted via Settings > Special app access > Usage access, not a runtime dialog. Purely an
+         enhancement: the popup works without it, just without that auto-dismiss behavior. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -163,7 +168,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         </activity>
         <activity
             android:name="org.kde.kdeconnect.plugins.share.SendFileActivity"
-            android:label="KDE Connect"
+            android:label="@string/kde_connect"
             android:exported="true"
             android:parentActivityName="org.kde.kdeconnect.ui.MainActivity">
             <meta-data
@@ -468,6 +473,25 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             </intent-filter>
         </service>
 
+        <service
+            android:name="org.kde.kdeconnect.plugins.clipboard.ClipboardSyncTileService"
+            android:icon="@drawable/ic_baseline_content_paste_24"
+            android:exported="true"
+            android:label="@string/clipboard_sync_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Started explicitly by MainActivity, which redirects here on ClipboardSyncTileService's
+             long-press (see MainActivity.redirectClipboardSyncTileLongPress). Shows the per-device
+             popup as a genuine floating overlay (WindowManager + SYSTEM_ALERT_WINDOW) rather than
+             a launched Activity - see ClipboardDevicesOverlayService for why. -->
+        <service
+            android:name="org.kde.kdeconnect.plugins.clipboard.ClipboardDevicesOverlayService"
+            android:exported="false" />
+
         <service android:name="org.kde.kdeconnect.plugins.runcommand.RunCommandControlsProviderService"
             android:label="@string/kde_connect"
             android:exported="true"
@@ -476,6 +500,16 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
                 <action android:name="android.service.controls.ControlsProviderService" />
             </intent-filter>
         </service>
+
+        <!-- Shizuku: lets ClipboardMonitorUserService run as the shell user instead of
+             requiring the user to grant this app the restricted READ_LOGS permission. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 
 </manifest>

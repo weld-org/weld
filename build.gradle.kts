@@ -39,10 +39,16 @@ android {
     namespace = "org.kde.kdeconnect_tp"
     compileSdk = 37
     defaultConfig {
-        applicationId = "org.kde.kdeconnect_tp"
-        minSdk = 23
+        applicationId = "dev.weld.app"
+        minSdk = 24 // dev.rikka.shizuku:api requires 24; see ClipboardMonitorUserService/ClipboardListener
         targetSdk = 37
-        versionCode = 13706
+        // Bumped from 13706 during Shizuku clipboard-bridge development: UserServiceArgs.version()
+        // (see ClipboardListener.userServiceArgs) uses this number to tell Shizuku's server when
+        // to replace its cached dex for ClipboardMonitorUserService with a fresh one - it stayed
+        // unchanged through many rebuilds/reinstalls this session, so the shell-side process may
+        // well have been running stale code the whole time regardless of what the APK itself had.
+        // Bump this again on any future ClipboardMonitorUserService change.
+        versionCode = 13707
         versionName = "1.37.6"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
@@ -50,6 +56,7 @@ android {
         viewBinding = true
         compose = true
         buildConfig = true
+        aidl = true // For the Shizuku clipboard monitor's IClipboardMonitorService/-Callback
     }
 
     sourceSets.getByName("main") {
@@ -326,6 +333,12 @@ dependencies {
     // For device controls
     implementation(libs.reactive.streams)
     implementation(libs.rxjava)
+
+    // Shizuku: runs ClipboardMonitorUserService as the shell user (uid 2000), which already
+    // has unrestricted log access, instead of requiring the user to grant the app itself the
+    // restricted READ_LOGS permission over adb.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 }
 
 licenseReport {

@@ -49,6 +49,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+// Prefixed with an underscore: TrustedDevices' per-device settings otherwise use plugin keys
+// (PascalCase class simple names) verbatim, so this can't collide with a real one.
+private const val PAUSED_PLUGINS_SNAPSHOT_KEY = "_weld_paused_plugins_snapshot"
+
 class Device : PacketReceiver {
 
     data class NetworkPacketWithCallback(val np : NetworkPacket, val callback: SendPacketStatusCallback)
@@ -668,6 +672,36 @@ class Device : PacketReceiver {
         val enabledByDefault = PluginFactory.getPluginInfo(pluginKey).isEnabledByDefault
         return TrustedDevices.getDeviceSettings(context, deviceId).getBoolean(pluginKey, enabledByDefault)
     }
+
+    /**
+     * Disables every currently-enabled plugin for this device, remembering exactly which ones
+     * were on so [resumeAllPlugins] can restore that same set - rather than a blunt "turn
+     * everything on" that would force-enable plugins the user had deliberately left off.
+     */
+    fun pauseAllPlugins() {
+        val settings = TrustedDevices.getDeviceSettings(context, deviceId)
+        val currentlyEnabled = supportedPlugins.filter { isPluginEnabled(it) }.toSet()
+        settings.edit {
+            putStringSet(PAUSED_PLUGINS_SNAPSHOT_KEY, currentlyEnabled)
+            supportedPlugins.forEach { putBoolean(it, false) }
+        }
+        reloadPluginsFromSettings()
+    }
+
+    /** Restores exactly the set of plugins [pauseAllPlugins] disabled, nothing more. */
+    fun resumeAllPlugins() {
+        val settings = TrustedDevices.getDeviceSettings(context, deviceId)
+        val snapshot = settings.getStringSet(PAUSED_PLUGINS_SNAPSHOT_KEY, null) ?: emptySet()
+        settings.edit {
+            supportedPlugins.forEach { putBoolean(it, it in snapshot) }
+            remove(PAUSED_PLUGINS_SNAPSHOT_KEY)
+        }
+        reloadPluginsFromSettings()
+    }
+
+    /** Whether [pauseAllPlugins] is currently in effect (ie. there's a snapshot to resume from). */
+    fun isAllPluginsPaused(): Boolean =
+        TrustedDevices.getDeviceSettings(context, deviceId).contains(PAUSED_PLUGINS_SNAPSHOT_KEY)
 
     fun notifyPluginsOfDeviceUnpaired(context: Context, deviceId: String) {
         for (pluginKey in supportedPlugins) {

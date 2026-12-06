@@ -1,0 +1,244 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.kde.kdeconnect.ui.compose.screen.clipboard
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.kde.kdeconnect.Device
+import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.plugins.Plugin
+import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
+import org.kde.kdeconnect.ui.PluginSettingsActivity
+import org.kde.kdeconnect_tp.R
+
+private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.java)
+
+@Composable
+fun ClipboardDevicesScreen(onClose: () -> Unit) {
+    var devices by remember {
+        mutableStateOf(KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired })
+    }
+
+    // Bumped alongside the reachability poll below and threaded into DeviceRow as a remember()
+    // key, so the per-device toggle buttons also pick up state changed from outside this screen
+    // (eg. the quick tile's master on/off cascading to a device's Clipboard plugin) instead of
+    // only updating in response to their own onCheckedChange - otherwise a toggle flipped
+    // elsewhere while this popup happens to be open shows stale until it's closed and reopened.
+    var refreshTick by remember { mutableStateOf(0) }
+
+    // Reachability can change while this screen is open (a device goes on/offline); cheap enough
+    // to just re-poll - same approach the Clipboard plugin's own settings screen already uses for
+    // its Shizuku status row.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            devices = KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired }
+            refreshTick++
+        }
+    }
+
+    // This is now hosted directly by WindowManager (see ClipboardDevicesOverlayService), not an
+    // Activity, so it's free to genuinely span the full screen: the scrim IS the "outside" region,
+    // dismissing on tap via a plain Compose clickable - no OS window-flag/task juggling needed.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClose,
+            )
+            .background(Color.Black.copy(alpha = 0.4f)),
+    ) {
+        Card(
+            modifier = Modifier
+                // Real status-bar inset first (this window now extends under the status bar/
+                // gesture nav area - see FLAG_LAYOUT_NO_LIMITS in ClipboardDevicesOverlayService -
+                // so a fixed dp guess here landed inconsistently close to the true top edge
+                // depending on device/cutout), then the extra breathing room on top of that.
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(top = 32.dp)
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                // Absorbs taps anywhere on the card (not just on a button) so they don't fall
+                // through to the scrim's onClose behind it.
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            shape = MaterialTheme.shapes.extraLarge,
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    stringResource(R.string.clipboard_devices_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, contentDescription = null)
+                }
+            }
+
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                items(devices, key = { it.deviceId }) { device ->
+                    DeviceRow(device, refreshTick, onNavigateAway = onClose)
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Unit) {
+    val context = LocalContext.current
+    val connected = device.isPaired && device.isReachable
+
+    val buttonSize = 36.dp
+    val iconSize = 18.dp
+    val buttonShape = MaterialTheme.shapes.small
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            device.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        FilledIconButton(
+            modifier = Modifier.size(buttonSize),
+            shape = buttonShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(),
+            onClick = {
+                // PluginSettingsActivity shares MainActivity's default taskAffinity, so
+                // FLAG_ACTIVITY_NEW_TASK alone isn't enough - Android's task-matching would just
+                // find and reuse MainActivity's existing task (if still around) instead of
+                // creating a separate one, leaving PluginSettingsActivity tangled up with whatever
+                // that task last showed. MULTIPLE_TASK forces a genuinely new task regardless.
+                val intent = PluginSettingsActivity.createIntent(context, device.deviceId).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                }
+                context.startActivity(intent)
+                // Unlike the old Activity-based popup, an overlay has no automatic tie-in to
+                // anything else that's launched from it (it would just stay floating on top of
+                // the new PluginSettingsActivity window) - has to be dismissed explicitly here.
+                onNavigateAway()
+            },
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_settings_24dp),
+                contentDescription = stringResource(R.string.settings),
+                modifier = Modifier.size(iconSize),
+            )
+        }
+
+        if (!connected) {
+            TextButton(onClick = { device.requestPairing() }) {
+                Text(stringResource(R.string.clipboard_devices_action_connect))
+            }
+            return@Row
+        }
+
+        // Keyed on refreshTick too, so the poll in the parent screen re-seeds these from the
+        // actual device state - not just device.deviceId, which never changes and so would
+        // otherwise only read this once for the row's whole lifetime.
+        var clipboardEnabled by remember(device.deviceId, refreshTick) {
+            mutableStateOf(device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY))
+        }
+        // "All Weld features" is a pause/resume, not a blunt force-everything-on: resuming
+        // restores exactly whichever plugins were enabled before pausing (see
+        // Device.pauseAllPlugins/resumeAllPlugins), so it never grants something the user had
+        // deliberately left off. "Enabled" here means "not currently paused."
+        var allEnabled by remember(device.deviceId, refreshTick) { mutableStateOf(!device.isAllPluginsPaused()) }
+
+        FilledIconToggleButton(
+            modifier = Modifier.size(buttonSize),
+            shape = buttonShape,
+            checked = clipboardEnabled,
+            onCheckedChange = {
+                clipboardEnabled = it
+                device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
+            },
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_baseline_content_paste_24),
+                modifier = Modifier.size(iconSize),
+                contentDescription = stringResource(R.string.clipboard_devices_toggle_clipboard),
+            )
+        }
+        FilledIconToggleButton(
+            modifier = Modifier.size(buttonSize),
+            shape = buttonShape,
+            checked = allEnabled,
+            onCheckedChange = { checked ->
+                allEnabled = checked
+                if (checked) {
+                    device.resumeAllPlugins()
+                } else {
+                    device.pauseAllPlugins()
+                }
+                clipboardEnabled = device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY)
+            },
+        ) {
+            Icon(
+                Icons.Default.Build,
+                modifier = Modifier.size(iconSize),
+                contentDescription = stringResource(R.string.clipboard_devices_toggle_all),
+            )
+        }
+    }
+}

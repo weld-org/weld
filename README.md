@@ -1,37 +1,46 @@
-# KDE Connect - Android app
+# Weld
 
-KDE Connect is a multi-platform app that allows your devices to communicate (eg: your phone and your computer).
+Weld is an unofficial, independently-named fork of [KDE Connect](https://invent.kde.org/network/kdeconnect-android) for Android. It is **not affiliated with, endorsed by, or supported by KDE e.V.**; all credit for the underlying app goes to the KDE Connect project and its contributors.
 
-## (Some) Features
-- **Shared clipboard**: copy and paste between your phone and your computer (or any other device).
-- **Notification sync**: Read and reply to your Android notifications from the desktop.
-- **Share files and URLs** instantly from one device to another.
-- **Multimedia remote control**: Use your phone as a remote for Linux media players.
-- **Virtual touchpad**: Use your phone screen as your computer's touchpad and keyboard.
+Everything KDE Connect does, Weld does too — it's the same app under the hood. The one thing Weld adds: **clipboard sync that actually runs automatically in the background**, with no manual "Send clipboard" tap required, using [Shizuku](https://shizuku.rikka.app/) instead of root.
 
-All this without wires, over the already existing Wi-Fi network, and using TLS encryption.
+## Why this exists
 
-## About this app
+Android blocks background apps from reading the clipboard (since Android 10). KDE Connect's upstream workaround for this requires the user to manually grant the `READ_LOGS` permission over `adb` — a one-time terminal command, not something most people want to do, and something that doesn't survive every device/ROM combination well.
 
-This is a native Android port of the KDE Connect Qt app. You will find a more complete readme about KDE Connect [here](https://invent.kde.org/network/kdeconnect-kde/).
+Weld adds a small [Shizuku](https://shizuku.rikka.app/) user service that runs as the shell user, which doesn't have that restriction. Turn on one toggle in Weld's Clipboard plugin settings, grant Shizuku permission once, and clipboard sync just works from then on — with a live status indicator in the settings screen so you can see at a glance whether it's actually connected.
 
-## How to install this app
+Everything else — the manual "Send clipboard" button, the original `READ_LOGS` fallback, file sharing, notification sync, remote input, media control — is untouched, unofficial-fork-of-an-unofficial-fork caveats aside.
 
-You can install this app from the [Play Store](https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp) as well as [F-Droid](https://f-droid.org/repository/browse/?fdid=org.kde.kdeconnect_tp). Note you will also need to install the [desktop app](https://invent.kde.org/network/kdeconnect-kde) for it to work.
+## Features
 
-## Contributing
+- **Automatic clipboard sync** via Shizuku (Weld's addition) — or the original manual button / `READ_LOGS` fallback if you'd rather not use Shizuku.
+- **Shared clipboard**, **notification sync**, **file and URL sharing**, **multimedia remote control**, **virtual touchpad/keyboard** — everything from upstream KDE Connect.
 
-A lot of useful information, including how to get started working on KDE Connect and how to connect with the current developers, is on our [KDE Community Wiki page](https://community.kde.org/KDEConnect)
+All of this works over your existing Wi-Fi network, with TLS encryption, no cloud service involved.
 
-For bug reporting, please use [KDE's Bugzilla](https://bugs.kde.org). Please do not use the issue tracker in GitLab since we want to keep everything in one place.
+## Requirements
 
-To contribute patches, use [KDE Connect's Gitlab](https://invent.kde.org/network/kdeconnect-android/).
-On Gitlab (as well as on our [old Phabricator](https://phabricator.kde.org/tag/kde_connect/)) you can find a task list with stuff to do and links to other relevant resources.
-It is a good idea to also subscribe to the [KDE Connect mailing list](https://mail.kde.org/mailman/listinfo/kdeconnect).
+- A desktop counterpart: [KDE Connect](https://invent.kde.org/network/kdeconnect-kde) (Linux/BSD) or [KDE Connect for Windows](https://community.kde.org/KDEConnect#Windows). Weld only changes the Android side; the protocol is unchanged, so it pairs with the same desktop apps as upstream.
+- [Shizuku](https://shizuku.rikka.app/) installed and running, if you want automatic clipboard sync. Not required for anything else in the app.
 
-Please know that all translations for all KDE apps are handled by the [localization team](https://l10n.kde.org/). If you would like to submit a translation, that should be done by working with the proper team for that language.
+## Building
+
+JDK 21, the Android SDK command-line tools, and `adb` — no Android Studio required:
+
+```sh
+./gradlew assembleDebug    # build/outputs/apk/debug/*.apk
+./gradlew assembleRelease  # needs your own signing config
+```
 
 ## License
-[GNU GPL v2](https://www.gnu.org/licenses/gpl-2.0.html) and [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
 
-If you are reading this from GitHub, you should know that this is just a mirror of the [KDE Project repo](https://invent.kde.org/network/kdeconnect-android/).
+Same as upstream KDE Connect: [GNU GPL v2](https://www.gnu.org/licenses/gpl-2.0.html) and [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) (see `COPYING`). Weld is a derivative work redistributed under those same terms.
+
+## Upstream
+
+- KDE Connect Android: https://invent.kde.org/network/kdeconnect-android
+- KDE Connect desktop: https://invent.kde.org/network/kdeconnect-kde
+- KDE Connect community wiki: https://community.kde.org/KDEConnect
+
+If you hit a bug that isn't related to the Shizuku clipboard bridge, it's almost certainly an upstream KDE Connect issue — please report it to [KDE's Bugzilla](https://bugs.kde.org) rather than here.

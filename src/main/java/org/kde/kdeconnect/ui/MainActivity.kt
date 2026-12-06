@@ -7,12 +7,14 @@
 package org.kde.kdeconnect.ui
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.os.Build
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
@@ -39,8 +41,11 @@ import com.google.android.material.navigation.NavigationView
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.extensions.getParcelableExtraCompat
 import org.kde.kdeconnect.extensions.setOnApplyWindowInsetsListenerCompat
 import org.kde.kdeconnect.helpers.DeviceHelper
+import org.kde.kdeconnect.plugins.clipboard.ClipboardDevicesOverlayService
+import org.kde.kdeconnect.plugins.clipboard.ClipboardSyncTileService
 import org.kde.kdeconnect.ui.about.AboutFragment
 import org.kde.kdeconnect_tp.R
 import org.kde.kdeconnect_tp.databinding.ActivityMainBinding
@@ -100,6 +105,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        if (redirectClipboardSyncTileLongPress()) {
+            return
+        }
+
         DeviceHelper.initializeDeviceId(this)
 
         val root = binding.root
@@ -204,7 +214,59 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     // MainActivity is singleTop, so intents sent while it's on top of the stack (eg: from notifications) arrive here
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // onNewIntent() does NOT update getIntent()/this.intent on its own - without this,
+        // redirectClipboardSyncTileLongPress() (which reads this.intent, not the parameter above)
+        // kept checking the stale intent MainActivity was originally launched with, so the
+        // long-press redirect silently never matched whenever MainActivity was already in the
+        // foreground (singleTop delivers here instead of onCreate in that case).
+        setIntent(intent)
+        if (redirectClipboardSyncTileLongPress()) {
+            return
+        }
         showScreenFromIntent(intent)
+    }
+
+    /**
+     * MainActivity declares the QS_TILE_PREFERENCES intent-filter so upstream's ClipboardTileService
+     * ("send clipboard now") can open the app on long-press - the system only allows one activity per
+     * app to declare that filter, so ClipboardSyncTileService's long-press (which should open the
+     * per-device clipboard/Weld-features popup instead) has to be routed here too and disambiguated
+     * via the tile component the system attaches as EXTRA_COMPONENT_NAME.
+     *
+     * This never shows any of MainActivity's own UI for that case: it starts
+     * ClipboardDevicesOverlayService (a genuine floating overlay, not another launched Activity -
+     * see that class for why) and immediately finishes, so nothing of MainActivity's own task/
+     * back-stack/window ever becomes visible or part of this interaction at all. Returns true if
+     * it did so, meaning this Activity should do nothing else with the intent.
+     */
+    private fun redirectClipboardSyncTileLongPress(): Boolean {
+        val tileComponent = intent?.getParcelableExtraCompat<ComponentName>(Intent.EXTRA_COMPONENT_NAME)
+        Log.d(TAG, "redirectClipboardSyncTileLongPress: action=${intent?.action} component=$tileComponent")
+        if (intent?.action != TileService.ACTION_QS_TILE_PREFERENCES) {
+            return false
+        }
+        if (tileComponent?.className != ClipboardSyncTileService::class.java.name) {
+            return false
+        }
+        startService(Intent(this, ClipboardDevicesOverlayService::class.java))
+        if (!isFinishing) {
+            // finishAndRemoveTask(), not plain finish(): confirmed via logging that whenever this
+            // function actually runs, it always matches correctly - so the real, intermittent bug
+            // was never a matching failure. It was the task surviving a plain finish() and
+            // lingering in Recents, which let the system sometimes just resurface that existing
+            // task directly on a later long-press (showing whatever was last on top of it)
+            // instead of redelivering the tile's intent to any MainActivity callback at all - so
+            // this code never even ran in the failure case, no matter what it checked for. Leaving
+            // no task behind forces every long-press to go through a fresh onCreate() every time.
+            finishAndRemoveTask()
+            // Without this, the system still plays its normal activity-transition animation for
+            // MainActivity's launch-then-immediate-finish (even though it never draws anything) -
+            // seen on-device as whatever app was in the foreground visibly sliding out and back in.
+            // Suppresses both the (invisible) enter and the exit transition for this finish().
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        return true
     }
 
     /**

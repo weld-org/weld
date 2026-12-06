@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: 2026 Marco
+//
+// SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+
+package org.kde.kdeconnect.plugins.clipboard;
+
+import org.kde.kdeconnect.plugins.clipboard.IClipboardMonitorCallback;
+
+// Implemented by ClipboardMonitorUserService, which Shizuku runs as the shell user (uid 2000).
+// Method ids are explicit and stable because this interface is shared across app/service
+// versions that may not be rebuilt in lockstep.
+interface IClipboardMonitorService {
+    // directRead: experimental, see IClipboardMonitorCallback. Passed at start() time rather than
+    // read from preferences by the service itself, since it runs as a different uid (shell) and
+    // can't assume read access to this app's private SharedPreferences file.
+    void start(IClipboardMonitorCallback callback, boolean directRead) = 1;
+    void stop() = 2;
+
+    // Reserved transaction code Shizuku's server itself uses to tear the service down; must
+    // keep this exact id. See the Shizuku-API UserService documentation.
+    void destroy() = 16777114;
+}

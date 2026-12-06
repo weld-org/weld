@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <color name="launcher_background">#3daee9</color>
+    <color name="launcher_background">#10181D</color>
+
+    <!-- Weld launcher icon: two plates fused by a weld seam -->
+    <color name="weld_icon_plate_dark">#37474F</color>
+    <color name="weld_icon_plate_light">#607D8B</color>
+    <color name="weld_icon_seam_start">#FFE082</color>
+    <color name="weld_icon_seam_mid">#FFA726</color>
+    <color name="weld_icon_seam_end">#E65100</color>
 
     <!-- Whenever possible, don't hardcode colors here and rely on the default ones (eg: from the system or user theme) -->
 

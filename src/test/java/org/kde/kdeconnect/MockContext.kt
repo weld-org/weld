@@ -8,7 +8,7 @@ internal object MockContext {
     fun create(mockSharedPrefs: MockSharedPreference = MockSharedPreference(), block: Context.() -> Unit = {}) : Context {
         return mockk<Context> {
             every { getSharedPreferences(any(), Context.MODE_PRIVATE) } returns mockSharedPrefs
-            every { packageName } returns "org.kde.kdeconnect_tp"
+            every { packageName } returns "dev.weld.app"
             every { applicationContext } returns this
             block()
         }
