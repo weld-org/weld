@@ -139,15 +139,38 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/>
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
 
             <meta-data android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- A separate component from MainActivity's own entry above, so it can carry
+             Theme.NoDisplay - MainActivity needs its normal theme for real app usage, but this
+             specific invocation path (see MainActivity.redirectClipboardSyncTileLongPress) never
+             shows any UI at all, just starts the clipboard devices overlay service and finishes.
+             Theme.NoDisplay means the system never creates a visible window for this launch in
+             the first place (enforced - it crashes if the Activity doesn't finish before onCreate()
+             returns, which this path already does), instead of creating one and immediately
+             tearing it down. That's what caused the brief "flash" of whatever app was in the
+             foreground before the long-press: not our own transition animation (already
+             suppressed), but the previously-foreground app's window actually being covered and
+             then revealed again as our window appeared and disappeared. With no window ever
+             created, there's nothing to cover or reveal.
+             Still satisfies the "only one component per app may declare this intent-filter"
+             constraint (see redirectClipboardSyncTileLongPress's own doc comment) - it's moved
+             here from MainActivity's entry, not added as a second declaration; exactly one
+             component in the app still declares it. -->
+        <activity-alias
+            android:name="org.kde.kdeconnect.ui.ClipboardSyncTileLongPressTrampoline"
+            android:targetActivity="org.kde.kdeconnect.ui.MainActivity"
+            android:theme="@style/WeldNoDisplayNoAnimTheme"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:name="org.kde.kdeconnect.ui.PluginSettingsActivity"
             android:label="@string/device_menu_plugins"

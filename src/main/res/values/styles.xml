@@ -86,4 +86,30 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item name="android:gravity">center</item>
         <item name="android:textSize">12sp</item>
     </style>
+
+    <!-- For ClipboardSyncTileLongPressTrampoline (see AndroidManifest.xml): Theme.NoDisplay alone
+         stops our own window from ever being created, but doesn't stop the system from still
+         playing its normal cross-task transition animation for the mere act of a different task
+         briefly becoming focused - confirmed on-device, the previously-foreground app (eg.
+         Telegram) still visibly animated even with nothing of ours ever drawn. These are the
+         actual system transition styles for a task gaining/losing focus, overridden to no-op so
+         there's nothing to animate at all, not just nothing for *us* to animate. -->
+    <style name="WeldNoAnimationWindowAnimationStyle">
+        <item name="android:activityOpenEnterAnimation">@null</item>
+        <item name="android:activityOpenExitAnimation">@null</item>
+        <item name="android:activityCloseEnterAnimation">@null</item>
+        <item name="android:activityCloseExitAnimation">@null</item>
+        <item name="android:taskOpenEnterAnimation">@null</item>
+        <item name="android:taskOpenExitAnimation">@null</item>
+        <item name="android:taskCloseEnterAnimation">@null</item>
+        <item name="android:taskCloseExitAnimation">@null</item>
+        <item name="android:taskToFrontEnterAnimation">@null</item>
+        <item name="android:taskToFrontExitAnimation">@null</item>
+        <item name="android:taskToBackEnterAnimation">@null</item>
+        <item name="android:taskToBackExitAnimation">@null</item>
+    </style>
+
+    <style name="WeldNoDisplayNoAnimTheme" parent="android:Theme.NoDisplay">
+        <item name="android:windowAnimationStyle">@style/WeldNoAnimationWindowAnimationStyle</item>
+    </style>
 </resources>
