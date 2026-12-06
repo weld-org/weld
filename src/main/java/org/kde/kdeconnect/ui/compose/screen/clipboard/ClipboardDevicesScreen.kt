@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -269,6 +270,18 @@ private fun DeviceRow(device: Device, refreshTick: Int, isLast: Boolean, onNavig
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
+        // Fixed size and always present (just a different color), regardless of connection state -
+        // the gear-column alignment fix earlier in this file depends on every row reserving the
+        // same amount of space before the weight(1f) name; a dot that only sometimes existed would
+        // reopen that same bug from the other side of the row.
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(
+                    color = if (connected) Color(0xFF4CAF50) else MaterialTheme.colorScheme.outlineVariant,
+                    shape = CircleShape,
+                ),
+        )
         Text(
             device.name,
             // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at

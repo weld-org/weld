@@ -13,12 +13,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
@@ -27,6 +31,8 @@ import androidx.core.content.getSystemService
 import androidx.preference.Preference
 import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreference
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.snackbar.Snackbar
 import org.kde.kdeconnect.NetworkPacket
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
@@ -97,8 +103,30 @@ class ClipboardPlugin : Plugin() {
                 onRecheckClick = {
                     ClipboardListener.instance(requireContext()).recheckShizukuConnection()
                     updateShizukuStatus()
+                    Snackbar.make(requireView(), R.string.clipboard_shizuku_recheck_snackbar, Snackbar.LENGTH_SHORT).show()
                 }
             }
+        }
+
+        // A plain visual gap between every top-level row, not a hairline divider line - this
+        // screen already uses spacing (not dividers) for separation elsewhere in the app (the
+        // popup's device rows), so matching that instead of introducing a new visual element
+        // here. RecyclerView ItemDecoration is the standard way to add spacing without touching
+        // every individual Preference's own layoutResource (including the stock ones this screen
+        // doesn't otherwise customize, eg. "skip sensitive").
+        override fun onCreateRecyclerView(
+            inflater: LayoutInflater,
+            parent: ViewGroup,
+            savedInstanceState: Bundle?,
+        ): RecyclerView {
+            val recyclerView = super.onCreateRecyclerView(inflater, parent, savedInstanceState)
+            val spacing = (8 * resources.displayMetrics.density).toInt()
+            recyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
+                override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                    outRect.top = spacing
+                }
+            })
+            return recyclerView
         }
 
         override fun onResume() {

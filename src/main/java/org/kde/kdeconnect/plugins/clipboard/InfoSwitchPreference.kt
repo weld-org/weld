@@ -37,6 +37,11 @@ import org.kde.kdeconnect_tp.R
 class InfoSwitchPreference(context: Context, attrs: AttributeSet?) : SwitchPreference(context, attrs) {
     init {
         layoutResource = R.layout.preference_switch_with_info
+        // Confirmed on-device these two switches otherwise end up with icon space reserved
+        // (a blank 56dp leading gap, pushing title/summary to the right) while "skip sensitive" -
+        // a plain, untouched SwitchPreference, same style chain - does not. Forcing it off here
+        // matches that row's actual rendering regardless of whatever is causing the difference.
+        isIconSpaceReserved = false
     }
 
     var fullDescription: CharSequence? = null

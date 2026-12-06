@@ -54,6 +54,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_shizuku_status_needs_overlay">Connected, but needs \"Display over other apps\" above</string>
     <string name="clipboard_preference_title_shizuku_recheck">Check connection</string>
     <string name="clipboard_preference_info_content_description">More info</string>
+    <string name="clipboard_shizuku_recheck_snackbar">Checking connection…</string>
     <string name="clipboard_shizuku_status_no_device_enabled">Connected, but no device has clipboard sharing on</string>
     <string name="clipboard_shizuku_status_working">Working</string>
     <string name="clipboard_shizuku_open_failed_toast">Couldn\'t open Shizuku or its download page</string>
