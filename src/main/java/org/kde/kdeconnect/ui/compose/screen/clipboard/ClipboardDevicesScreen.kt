@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -75,13 +76,55 @@ import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.ui.PluginSettingsActivity
+import org.kde.kdeconnect.ui.compose.KdeTopAppBar
 import org.kde.kdeconnect_tp.R
 import kotlin.math.roundToInt
 
 private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.java)
 
+/**
+ * Full-page version of the devices list, hosted by ClipboardDevicesActivity - the default target of
+ * the quick tile's long-press. Same rows/behavior as the floating popup ([ClipboardDevicesScreen]),
+ * which is now opt-in: a normal in-app page has none of the overlay's platform problems (the OS
+ * force-hiding third-party overlays over sensitive screens, the trampoline's open-then-close task
+ * transition), just an ordinary "app opens" transition.
+ */
 @Composable
-fun ClipboardDevicesScreen(onClose: () -> Unit) {
+fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    Scaffold(
+        topBar = {
+            KdeTopAppBar(
+                title = stringResource(R.string.clipboard_devices_title),
+                navIconDescription = stringResource(androidx.appcompat.R.string.abc_action_bar_up_description),
+                navIconOnClick = onNavigateUp,
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        ClipboardDeviceList(
+            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp, vertical = 8.dp),
+            roundLastRowBottom = false,
+            // A normal launch within our own task - back returns here, unlike the popup path.
+            onOpenSettings = { device ->
+                context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY))
+            },
+            onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } },
+        )
+    }
+}
+
+/** The device rows plus the state behind them (polling, connection refresh), shared by the
+ * floating popup and the full page so the two can't drift apart. */
+@Composable
+private fun ClipboardDeviceList(
+    modifier: Modifier,
+    roundLastRowBottom: Boolean,
+    onOpenSettings: (Device) -> Unit,
+    onMessage: (String) -> Unit,
+) {
     val context = LocalContext.current
     var devices by remember {
         mutableStateOf(KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired })
@@ -122,6 +165,28 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
             refreshTick++
         }
     }
+
+    LazyColumn(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
+            DeviceRow(
+                device,
+                refreshTick,
+                roundBottomCorners = roundLastRowBottom && index == devices.lastIndex,
+                onOpenSettings = onOpenSettings,
+                onMessage = onMessage,
+            )
+        }
+    }
+}
+
+/** The floating-overlay version, hosted by ClipboardDevicesOverlayService - opt-in via the
+ * Clipboard settings' "open as a floating popup" switch; the default is [ClipboardDevicesPage]. */
+@Composable
+fun ClipboardDevicesScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
 
     // Confirms what a toggle tap in the list below actually did ("Clipboard sharing turned off
     // for <device>") - there's no other feedback for that otherwise, since the toggle's own
@@ -214,20 +279,24 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
                 }
             }
 
-            LazyColumn(
+            ClipboardDeviceList(
                 modifier = Modifier.heightIn(max = 420.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
-                    DeviceRow(
-                        device,
-                        refreshTick,
-                        isLast = index == devices.lastIndex,
-                        onNavigateAway = onClose,
-                        onMessage = showMessage,
-                    )
-                }
-            }
+                roundLastRowBottom = true,
+                onOpenSettings = { device ->
+                    // PluginSettingsActivity shares MainActivity's default taskAffinity, so
+                    // FLAG_ACTIVITY_NEW_TASK alone isn't enough - Android's task-matching would
+                    // just find and reuse MainActivity's existing task (if still around) instead
+                    // of creating a separate one. MULTIPLE_TASK forces a genuinely new task.
+                    val intent = PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                    }
+                    context.startActivity(intent)
+                    // An overlay has no automatic tie-in to anything launched from it (it would
+                    // just stay floating on top of the new window) - dismiss explicitly.
+                    onClose()
+                },
+                onMessage = showMessage,
+            )
         }
 
         SnackbarHost(
@@ -241,8 +310,8 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 private fun DeviceRow(
     device: Device,
     refreshTick: Int,
-    isLast: Boolean,
-    onNavigateAway: () -> Unit,
+    roundBottomCorners: Boolean,
+    onOpenSettings: (Device) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -271,7 +340,7 @@ private fun DeviceRow(
     // card's edge that the same 12dp radius isn't bothered by the comparison. Only the last row's
     // bottom corners get the increased radius - its top corners, and every corner of every other
     // row, stay at the normal 12dp.
-    val rowShape = if (isLast) {
+    val rowShape = if (roundBottomCorners) {
         RoundedCornerShape(topStart = rowCornerRadius, topEnd = rowCornerRadius, bottomStart = 20.dp, bottomEnd = 20.dp)
     } else {
         MaterialTheme.shapes.medium
@@ -342,28 +411,7 @@ private fun DeviceRow(
                 modifier = Modifier.size(buttonSize),
                 shape = buttonShape,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                onClick = {
-                    // PluginSettingsActivity shares MainActivity's default taskAffinity, so
-                    // FLAG_ACTIVITY_NEW_TASK alone isn't enough - Android's task-matching would
-                    // just find and reuse MainActivity's existing task (if still around) instead
-                    // of creating a separate one, leaving PluginSettingsActivity tangled up with
-                    // whatever that task last showed. MULTIPLE_TASK forces a genuinely new task
-                    // regardless.
-                    // pluginKey deep-links straight to the Clipboard plugin's own settings
-                    // fragment (Shizuku toggle, experimental direct-read switch, etc.) instead of
-                    // landing on the generic "all plugins for this device" list first - this
-                    // button is reached from a clipboard-specific popup, so that's the page it
-                    // should actually open.
-                    val intent = PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                    }
-                    context.startActivity(intent)
-                    // Unlike the old Activity-based popup, an overlay has no automatic tie-in to
-                    // anything else that's launched from it (it would just stay floating on top
-                    // of the new PluginSettingsActivity window) - has to be dismissed explicitly
-                    // here.
-                    onNavigateAway()
-                },
+                onClick = { onOpenSettings(device) },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_settings_24dp),

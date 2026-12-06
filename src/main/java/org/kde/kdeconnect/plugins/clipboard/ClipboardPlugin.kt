@@ -100,6 +100,15 @@ class ClipboardPlugin : Plugin() {
                     true
                 }
             }
+            findPreference<SwitchPreference>(getString(R.string.clipboard_preference_key_devices_popup))?.apply {
+                isChecked = ClipboardListener.isDevicesPopupPreferenceEnabled(requireContext())
+                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+                    PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
+                        putBoolean(getString(R.string.clipboard_preference_key_devices_popup), newValue as Boolean)
+                    }
+                    true
+                }
+            }
             findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status))?.apply {
                 onRecheckClick = {
                     ClipboardListener.instance(requireContext()).recheckShizukuConnection()

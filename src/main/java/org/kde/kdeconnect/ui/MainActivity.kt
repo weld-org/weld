@@ -45,6 +45,7 @@ import org.kde.kdeconnect.extensions.getParcelableExtraCompat
 import org.kde.kdeconnect.extensions.setOnApplyWindowInsetsListenerCompat
 import org.kde.kdeconnect.helpers.DeviceHelper
 import org.kde.kdeconnect.plugins.clipboard.ClipboardDevicesOverlayService
+import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardSyncTileService
 import org.kde.kdeconnect.ui.about.AboutFragment
 import org.kde.kdeconnect_tp.R
@@ -53,6 +54,7 @@ import org.kde.kdeconnect_tp.databinding.ActivityMainBinding
 private const val MENU_ENTRY_ADD_DEVICE = 1 //0 means no-selection
 private const val MENU_ENTRY_SETTINGS = 2
 private const val MENU_ENTRY_ABOUT = 3
+private const val MENU_ENTRY_CLIPBOARD_DEVICES = 4
 private const val MENU_ENTRY_DEVICE_FIRST_ID = 1000 //All subsequent ids are devices in the menu
 private const val MENU_ENTRY_DEVICE_UNKNOWN = 9999 //It's still a device, but we don't know which one yet
 private const val STATE_SELECTED_MENU_ENTRY = "selected_entry" //Saved only in onSaveInstanceState
@@ -148,6 +150,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         mNavViewDeviceType?.setImageDrawable(DeviceHelper.deviceType.getIcon(this))
         mNavViewDeviceName.text = deviceName
         mNavigationView.setNavigationItemSelectedListener { menuItem: MenuItem ->
+            if (menuItem.itemId == MENU_ENTRY_CLIPBOARD_DEVICES) {
+                // Its own Activity, not a fragment swapped into this screen - so the current
+                // selection stays as it was, and back from it lands here again.
+                startActivity(Intent(this, ClipboardDevicesActivity::class.java))
+                mDrawerLayout?.closeDrawer(mNavigationView)
+                return@setNavigationItemSelectedListener false
+            }
             mCurrentMenuEntry = menuItem.itemId
             when (mCurrentMenuEntry) {
                 MENU_ENTRY_ADD_DEVICE -> {
@@ -247,6 +256,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         if (tileComponent?.className != ClipboardSyncTileService::class.java.name) {
             return false
+        }
+        if (!ClipboardListener.isDevicesPopupPreferenceEnabled(this)) {
+            // Default: the in-app Devices page, started inside this same task, then MainActivity
+            // steps out of the way - plain finish(), not finishAndRemoveTask(), which would take
+            // the just-started page down with it. Back from the page returns to whatever app the
+            // user was in, like any page opened from a notification.
+            startActivity(Intent(this, ClipboardDevicesActivity::class.java))
+            finish()
+            return true
         }
         startService(Intent(this, ClipboardDevicesOverlayService::class.java))
         if (!isFinishing) {
@@ -352,6 +370,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val addDeviceItem = devicesMenu.add(Menu.FIRST, MENU_ENTRY_ADD_DEVICE, 1000, R.string.pair_new_device)
         addDeviceItem.setIcon(R.drawable.ic_action_content_add_circle_outline_32dp)
         addDeviceItem.isCheckable = true
+        val clipboardDevicesItem = menu.add(Menu.FIRST, MENU_ENTRY_CLIPBOARD_DEVICES, 1000, R.string.clipboard_devices_menu_entry)
+        clipboardDevicesItem.setIcon(R.drawable.ic_baseline_content_paste_24)
         val settingsItem = menu.add(Menu.FIRST, MENU_ENTRY_SETTINGS, 1000, R.string.settings)
         settingsItem.setIcon(R.drawable.ic_settings_white_32dp)
         settingsItem.isCheckable = true

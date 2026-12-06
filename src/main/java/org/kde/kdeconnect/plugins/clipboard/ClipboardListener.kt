@@ -581,6 +581,13 @@ class ClipboardListener {
                 .getBoolean(context.getString(R.string.clipboard_preference_key_shizuku_direct_read), false)
         }
 
+        /** Whether the quick tile's long-press opens the floating popup (opt-in) instead of the
+         * in-app devices page (default). Global, not per-device, like the Shizuku switches. */
+        fun isDevicesPopupPreferenceEnabled(context: Context): Boolean {
+            return PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean(context.getString(R.string.clipboard_preference_key_devices_popup), false)
+        }
+
         /** Whether any paired device currently has the Clipboard plugin enabled - if none do,
          * there's no point reading the local clipboard at all (nothing would be done with it). */
         fun isAnyDeviceClipboardEnabled(context: Context): Boolean {
