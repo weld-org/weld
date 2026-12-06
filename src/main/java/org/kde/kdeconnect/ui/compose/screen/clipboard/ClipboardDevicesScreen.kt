@@ -9,6 +9,7 @@ package org.kde.kdeconnect.ui.compose.screen.clipboard
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,26 +30,29 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.kde.kdeconnect.Device
@@ -57,6 +62,7 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect_tp.R
+import kotlin.math.roundToInt
 
 private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.java)
 
@@ -84,6 +90,13 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
         }
     }
 
+    // Lets the card be dragged by its title bar - plain Compose offset, not a WindowManager move:
+    // the overlay's own window already spans the full screen (it has to, for the scrim/dimming),
+    // so repositioning the window itself wouldn't move anything visible. No bounds-clamping yet -
+    // it can be dragged off-screen; reopening the popup resets it.
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+
     // This is now hosted directly by WindowManager (see ClipboardDevicesOverlayService), not an
     // Activity, so it's free to genuinely span the full screen: the scrim IS the "outside" region,
     // dismissing on tap via a plain Compose clickable - no OS window-flag/task juggling needed.
@@ -108,6 +121,7 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
                 .padding(top = 32.dp)
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
+                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 // Absorbs taps anywhere on the card (not just on a button) so they don't fall
                 // through to the scrim's onClose behind it.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -115,7 +129,19 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 4.dp, top = 4.dp)
+                    // The title bar doubles as a drag handle, since there's nothing else on this
+                    // screen that reads as a natural "grab here" affordance without adding a
+                    // dedicated handle icon.
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            offsetX += dragAmount.x
+                            offsetY += dragAmount.y
+                        }
+                    },
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
@@ -128,10 +154,12 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
                 }
             }
 
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(devices, key = { it.deviceId }) { device ->
                     DeviceRow(device, refreshTick, onNavigateAway = onClose)
-                    HorizontalDivider()
                 }
             }
         }
@@ -147,6 +175,15 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     val iconSize = 18.dp
     val buttonShape = MaterialTheme.shapes.small
 
+    // A visible "perimeter" per device, sitting between the outer card's large rounding and the
+    // buttons' small rounding instead of jumping straight from one to the other - was previously
+    // just a bare Row separated by a HorizontalDivider, which read as a flat, undifferentiated
+    // list rather than distinct device entries.
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -257,5 +294,6 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
                 contentDescription = stringResource(R.string.clipboard_devices_toggle_all),
             )
         }
+    }
     }
 }
