@@ -7,16 +7,17 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -131,29 +132,47 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
             shape = MaterialTheme.shapes.extraLarge,
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 4.dp, top = 4.dp)
-                    // The title bar doubles as a drag handle, since there's nothing else on this
-                    // screen that reads as a natural "grab here" affordance without adding a
-                    // dedicated handle icon.
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            offsetX += dragAmount.x
-                            offsetY += dragAmount.y
-                        }
-                    },
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // Handle + title bar together are the draggable region - scoped to just this area
+            // (not the whole card) so dragging doesn't compete with taps on the device rows below.
+            Column(
+                modifier = Modifier.pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        offsetX += dragAmount.x
+                        offsetY += dragAmount.y
+                    }
+                },
             ) {
-                Text(
-                    stringResource(R.string.clipboard_devices_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = null)
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // A small pill handle, same convention as a bottom sheet's drag handle -
+                    // nothing else on this screen read as an obvious "grab here" affordance.
+                    Box(
+                        modifier = Modifier
+                            .size(width = 32.dp, height = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                MaterialTheme.shapes.small,
+                            ),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 4.dp, top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        stringResource(R.string.clipboard_devices_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = null)
+                    }
                 }
             }
 
@@ -181,18 +200,23 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     // A visible "perimeter" per device, sitting between the outer card's large rounding and the
     // buttons' small rounding instead of jumping straight from one to the other - was previously
     // just a bare Row separated by a HorizontalDivider, which read as a flat, undifferentiated
-    // list rather than distinct device entries. A tonal fill (surfaceVariant) was tried first and
-    // confirmed on-device to be indistinguishable from the outer card's own background in both
-    // light and dark theme - an outline reads reliably regardless of how close those two tones
-    // happen to land, so this uses a border instead of a background color.
+    // list rather than distinct device entries. Went through two looks before this one: a tonal
+    // fill (surfaceVariant) was indistinguishable from the outer card's own background in both
+    // themes, and a flat 1dp outline (no fill) was visible but read as a bare, lifeless rectangle.
+    // Elevation (tonal + shadow) is the same technique the outer Card already uses to separate
+    // itself from the screen behind it - applying it again here, at a lower elevation, gives a
+    // nested "card on a card" depth cue instead of a flat line.
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 3.dp,
+        shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -214,48 +238,62 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
             modifier = Modifier.weight(1f),
         )
 
-        FilledIconButton(
-            modifier = Modifier.size(buttonSize),
-            shape = buttonShape,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(),
-            onClick = {
-                // PluginSettingsActivity shares MainActivity's default taskAffinity, so
-                // FLAG_ACTIVITY_NEW_TASK alone isn't enough - Android's task-matching would just
-                // find and reuse MainActivity's existing task (if still around) instead of
-                // creating a separate one, leaving PluginSettingsActivity tangled up with whatever
-                // that task last showed. MULTIPLE_TASK forces a genuinely new task regardless.
-                // pluginKey deep-links straight to the Clipboard plugin's own settings fragment
-                // (Shizuku toggle, experimental direct-read switch, etc.) instead of landing on
-                // the generic "all plugins for this device" list first - this button is reached
-                // from a clipboard-specific popup, so that's the page it should actually open.
-                val intent = PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-                }
-                context.startActivity(intent)
-                // Unlike the old Activity-based popup, an overlay has no automatic tie-in to
-                // anything else that's launched from it (it would just stay floating on top of
-                // the new PluginSettingsActivity window) - has to be dismissed explicitly here.
-                onNavigateAway()
-            },
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_settings_24dp),
-                contentDescription = stringResource(R.string.settings),
-                modifier = Modifier.size(iconSize),
-            )
+        // Every button in this row sits in its own fixed-size, center-aligned Box rather than
+        // relying solely on the Row's CenterVertically + each button's own .size() modifier -
+        // confirmed on-device that the settings button could still end up visibly offset from the
+        // others despite both having identical size modifiers, most likely from a touch-target
+        // minimum-size inset that isn't applied identically by every Material3 button variant
+        // (FilledIconButton vs FilledIconToggleButton vs TextButton). This Box is an external,
+        // consistent bounding box none of that internal variation can affect.
+        Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+            FilledIconButton(
+                modifier = Modifier.size(buttonSize),
+                shape = buttonShape,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                onClick = {
+                    // PluginSettingsActivity shares MainActivity's default taskAffinity, so
+                    // FLAG_ACTIVITY_NEW_TASK alone isn't enough - Android's task-matching would
+                    // just find and reuse MainActivity's existing task (if still around) instead
+                    // of creating a separate one, leaving PluginSettingsActivity tangled up with
+                    // whatever that task last showed. MULTIPLE_TASK forces a genuinely new task
+                    // regardless.
+                    // pluginKey deep-links straight to the Clipboard plugin's own settings
+                    // fragment (Shizuku toggle, experimental direct-read switch, etc.) instead of
+                    // landing on the generic "all plugins for this device" list first - this
+                    // button is reached from a clipboard-specific popup, so that's the page it
+                    // should actually open.
+                    val intent = PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                    }
+                    context.startActivity(intent)
+                    // Unlike the old Activity-based popup, an overlay has no automatic tie-in to
+                    // anything else that's launched from it (it would just stay floating on top
+                    // of the new PluginSettingsActivity window) - has to be dismissed explicitly
+                    // here.
+                    onNavigateAway()
+                },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_settings_24dp),
+                    contentDescription = stringResource(R.string.settings),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
         }
 
         if (!connected) {
-            TextButton(onClick = { device.requestPairing() }) {
-                Text(
-                    stringResource(R.string.clipboard_devices_action_connect),
-                    style = LocalTextStyle.current.copy(
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
+            Box(modifier = Modifier.height(buttonSize), contentAlignment = Alignment.Center) {
+                TextButton(onClick = { device.requestPairing() }) {
+                    Text(
+                        stringResource(R.string.clipboard_devices_action_connect),
+                        style = LocalTextStyle.current.copy(
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
             }
             return@Row
         }
@@ -272,52 +310,56 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
         // deliberately left off. "Enabled" here means "not currently paused."
         var allEnabled by remember(device.deviceId, refreshTick) { mutableStateOf(!device.isAllPluginsPaused()) }
 
-        FilledIconToggleButton(
-            modifier = Modifier.size(buttonSize),
-            shape = buttonShape,
-            checked = clipboardEnabled,
-            onCheckedChange = {
-                clipboardEnabled = it
-                device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
-                if (it) {
-                    // Re-arm the global watcher if the quick tile had turned it off - otherwise
-                    // the tile (and the actual phone -> PC auto-detection) stays dormant even
-                    // though this device is now nominally "enabled" again.
-                    ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
-                }
-            },
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_baseline_content_paste_24),
-                modifier = Modifier.size(iconSize),
-                contentDescription = stringResource(R.string.clipboard_devices_toggle_clipboard),
-            )
+        Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+            FilledIconToggleButton(
+                modifier = Modifier.size(buttonSize),
+                shape = buttonShape,
+                checked = clipboardEnabled,
+                onCheckedChange = {
+                    clipboardEnabled = it
+                    device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
+                    if (it) {
+                        // Re-arm the global watcher if the quick tile had turned it off -
+                        // otherwise the tile (and the actual phone -> PC auto-detection) stays
+                        // dormant even though this device is now nominally "enabled" again.
+                        ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                    }
+                },
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_baseline_content_paste_24),
+                    modifier = Modifier.size(iconSize),
+                    contentDescription = stringResource(R.string.clipboard_devices_toggle_clipboard),
+                )
+            }
         }
-        FilledIconToggleButton(
-            modifier = Modifier.size(buttonSize),
-            shape = buttonShape,
-            checked = allEnabled,
-            onCheckedChange = { checked ->
-                allEnabled = checked
-                if (checked) {
-                    device.resumeAllPlugins()
-                } else {
-                    device.pauseAllPlugins()
-                }
-                clipboardEnabled = device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY)
-                if (clipboardEnabled) {
-                    // Same reasoning as the clipboard toggle above: resuming "all features" can
-                    // bring Clipboard back on for this device too (if it was on before pausing),
-                    // and that should likewise re-arm a dormant global watcher.
-                    ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
-                }
-            },
-        ) {
-            Icon(
-                Icons.Default.Build,
-                modifier = Modifier.size(iconSize),
-                contentDescription = stringResource(R.string.clipboard_devices_toggle_all),
-            )
+        Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+            FilledIconToggleButton(
+                modifier = Modifier.size(buttonSize),
+                shape = buttonShape,
+                checked = allEnabled,
+                onCheckedChange = { checked ->
+                    allEnabled = checked
+                    if (checked) {
+                        device.resumeAllPlugins()
+                    } else {
+                        device.pauseAllPlugins()
+                    }
+                    clipboardEnabled = device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY)
+                    if (clipboardEnabled) {
+                        // Same reasoning as the clipboard toggle above: resuming "all features"
+                        // can bring Clipboard back on for this device too (if it was on before
+                        // pausing), and that should likewise re-arm a dormant global watcher.
+                        ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                    }
+                },
+            ) {
+                Icon(
+                    Icons.Default.Build,
+                    modifier = Modifier.size(iconSize),
+                    contentDescription = stringResource(R.string.clipboard_devices_toggle_all),
+                )
+            }
         }
     }
     }
