@@ -5,38 +5,22 @@ SPDX-FileCopyrightText: 2026 Marco
 SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 -->
 
-<!-- A full-row layoutResource for InfoSwitchPreference, modeled on the library's own
-     preference_material.xml (reusing its PreferenceSummaryTextStyle, so summary text still
-     matches every stock preference on this screen) - needed because the info button has to live
-     in its own independently-clickable region (the "content" area, where the title/summary
-     already are) rather than crammed next to the switch in the widget_frame. Confirmed on-device
-     that a small gap there still wasn't enough: the switch and info button remained two small
-     adjacent targets at the row's far edge, easy to miss the right one. Putting the info
-     affordance over on the title/summary side, with a real gap before the switch, structurally
-     can't be mistaken for the switch anymore. -->
-<!-- No <include layout="@layout/image_frame"/> (unlike the stock layout this is modeled on):
-     these rows never show a leading icon, and isIconSpaceReserved=false didn't stop it reserving
-     space anyway, so the element is left out of the layout entirely instead. -->
-<!-- The title needs BOTH layout_alignParentStart and layout_toStartOf(button_info): with only
-     the latter (confirmed on-device, a real bug not just theory - the title and summary both
-     rendered shifted right by a consistent amount whenever the title text was shorter than the
-     full available row width), RelativeLayout had only a right-edge anchor to work from and
-     floated the text block right-aligned toward the icon instead of flush left. -->
+<!-- InfoSwitchPreference's row: every switch row on the Clipboard settings screen uses it, so they
+     all share one exact height (not a minimum - rows wrapping to their own natural size read as
+     uneven) and the same 2-line summary cap.
 
-<!-- widgetLayoutResource is deliberately left as whatever SwitchPreference's own style already
-     provides (preference_widget_switch.xml, the stock Switch) - not overridden here, so this
-     switch's own rendering has zero chance of diverging from "skip sensitive" or any other
-     SwitchPreference on this screen. -->
-<!-- minHeight=88dp and the summary's 2-line cap match preference_fixed_height.xml /
-     preference_fixed_height_with_icon.xml, used by every other preference on this screen - so
-     every row ends up the same height instead of each wrapping to its own natural size (which
-     read as visibly uneven, especially for a long title/summary like this one's). Truncating the
-     summary is safe here specifically because there's still the (i) button for the full text. -->
+     The (i) button sits next to the title, away from the switch (an earlier version beside the
+     switch was too easy to mis-tap), and is shown only when there's more to read: an explicit
+     longer explanation, or a title/summary actually cut short by the caps. See
+     InfoSwitchPreference.
+
+     No <include layout="@layout/image_frame"/>: these rows never show a leading icon, and that
+     frame reserved leading space even when hidden. Title needs both alignParentStart and
+     toStartOf(button_info): with only the latter, RelativeLayout floated it right-aligned. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:minHeight="88dp"
+    android:layout_height="@dimen/weld_settings_row_height"
     android:gravity="center_vertical"
     android:paddingLeft="?android:attr/listPreferredItemPaddingLeft"
     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
@@ -46,19 +30,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     android:clipToPadding="false"
     android:baselineAligned="false">
 
-    <!-- Deliberately no <include layout="@layout/image_frame"/> here (unlike the stock
-         preference_material.xml this is otherwise modeled on): setting isIconSpaceReserved=false
-         in InfoSwitchPreference was confirmed on-device to NOT stop this from reserving leading
-         icon space anyway - rather than chase why, dropping the element from the layout entirely
-         removes any possibility of it reserving space, regardless of that property's behavior. -->
-
     <RelativeLayout
         android:id="@+id/content"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
-        android:paddingTop="16dp"
-        android:paddingBottom="16dp"
+        android:gravity="center_vertical"
         android:paddingEnd="12dp"
         android:background="?android:attr/selectableItemBackground">
 
@@ -80,6 +57,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:layout_alignTop="@android:id/title"
             android:layout_alignBottom="@android:id/title"
             android:layout_marginStart="8dp"
+            android:visibility="gone"
             android:contentDescription="@string/clipboard_preference_info_content_description"
             android:src="@drawable/ic_baseline_info_24"
             android:tint="?android:attr/colorControlNormal" />
@@ -89,9 +67,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_below="@android:id/title"
-            android:layout_alignLeft="@android:id/title"
             android:layout_alignStart="@android:id/title"
-            android:layout_gravity="start"
             android:textAlignment="viewStart"
             android:textColor="?android:attr/textColorSecondary"
             android:maxLines="2"
@@ -100,7 +76,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     </RelativeLayout>
 
-    <!-- Preference places the stock switch widget here, untouched. -->
+    <!-- Stock switch widget, untouched. -->
     <LinearLayout
         android:id="@android:id/widget_frame"
         android:layout_width="wrap_content"
@@ -108,8 +84,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         android:gravity="end|center_vertical"
         android:paddingLeft="16dp"
         android:paddingStart="16dp"
-        android:paddingRight="0dp"
-        android:paddingEnd="0dp"
         android:orientation="vertical" />
 
 </LinearLayout>

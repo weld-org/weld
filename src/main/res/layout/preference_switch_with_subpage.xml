@@ -5,15 +5,17 @@ SPDX-FileCopyrightText: 2026 Marco
 SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 -->
 
-<!-- SubpageSwitchPreference: Android Settings' "primary switch" row. The left part (icon, title,
-     summary) is its own tap target that opens a sub-page; the switch past the divider toggles.
-     Same fixed height and summary cap as preference_fixed_height.xml, so it lines up with the
-     other rows on the screen. -->
+<!-- SubpageSwitchPreference: Android Settings' "primary switch" row. The left part (title, summary,
+     icon) is its own tap target that opens a sub-page; the switch past the divider toggles. Same
+     exact height and summary cap as preference_switch_with_info.xml, so it lines up with the other
+     rows on the screen.
+
+     The icon (the Shizuku status dot) sits at the *end* of the left part, just before the divider,
+     rather than leading it - leading, it pushed this row's title right of every other row's title. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:minHeight="88dp"
+    android:layout_height="@dimen/weld_settings_row_height"
     android:gravity="center_vertical"
     android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
     android:paddingRight="?android:attr/listPreferredItemPaddingRight"
@@ -24,40 +26,18 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <LinearLayout
         android:id="@+id/content"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
-        android:minHeight="88dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="?android:attr/listPreferredItemPaddingStart"
         android:paddingLeft="?android:attr/listPreferredItemPaddingLeft"
         android:background="?android:attr/selectableItemBackground">
 
-        <!-- Compact icon frame sized to the status dot, instead of the library's image_frame
-             (which reserves a 56dp-wide slot and pushed the title far right of every other row's).
-             Same ids the base Preference looks up to bind/hide the icon. -->
-        <LinearLayout
-            android:id="@android:id/icon_frame"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingEnd="12dp"
-            android:paddingRight="12dp">
-
-            <ImageView
-                android:id="@android:id/icon"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:importantForAccessibility="no" />
-        </LinearLayout>
-
         <RelativeLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:paddingTop="16dp"
-            android:paddingBottom="16dp"
-            android:paddingEnd="16dp">
+            android:layout_weight="1">
 
             <TextView
                 android:id="@android:id/title"
@@ -81,6 +61,24 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
                 style="@style/PreferenceSummaryTextStyle" />
 
         </RelativeLayout>
+
+        <!-- Same ids the base Preference looks up to bind/hide the icon. -->
+        <LinearLayout
+            android:id="@android:id/icon_frame"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingLeft="12dp"
+            android:paddingEnd="16dp"
+            android:paddingRight="16dp">
+
+            <ImageView
+                android:id="@android:id/icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
     </LinearLayout>
 
     <View

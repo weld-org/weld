@@ -147,6 +147,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         bottomNav = WeldBottomNav.attachIfEnabled(
             this, mDrawerLayout, mNavigationView, root.findViewById(R.id.weld_bottom_nav), root.findViewById(R.id.container),
             WeldBottomNav.MenuIds(MENU_ENTRY_ADD_DEVICE, MENU_ENTRY_CLIPBOARD_DEVICES, MENU_ENTRY_SETTINGS, MENU_ENTRY_ABOUT, MENU_ENTRY_DEVICE_FIRST_ID),
+            currentDevice = { mCurrentDevice },
+            // Only reopen a device that still exists (it may have been unpaired meanwhile).
+            openDevice = { id ->
+                if (KdeConnect.getInstance().getDevice(id) != null) onDeviceSelected(id, fromDeviceList = true)
+                else mNavigationView.menu.performIdentifierAction(MENU_ENTRY_ADD_DEVICE, 0)
+            },
         )
 
         // Note: The preference changed listener should be registered before getting the name, because getting

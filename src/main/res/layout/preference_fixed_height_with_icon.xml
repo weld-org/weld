@@ -5,14 +5,13 @@ SPDX-FileCopyrightText: 2026 Marco
 SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 -->
 
-<!-- Same as preference_fixed_height.xml (same minHeight, same summary line cap), but keeping
-     the leading <include layout="@layout/image_frame"/> - for ShizukuStatusPreference, which
-     genuinely needs it for its status-color dot, unlike every other preference on this screen. -->
+<!-- ShizukuStatusPreference's row on the Shizuku sub-page: the same exact height and summary cap
+     as the switch rows on the Clipboard settings screen, with a leading icon frame for its
+     status-color dot (the only row on that page, so nothing else to misalign against). -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:minHeight="88dp"
+    android:layout_height="@dimen/weld_settings_row_height"
     android:gravity="center_vertical"
     android:paddingLeft="?android:attr/listPreferredItemPaddingLeft"
     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
@@ -27,9 +26,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <RelativeLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:paddingTop="16dp"
-        android:paddingBottom="16dp">
+        android:layout_weight="1">
 
         <TextView
             android:id="@android:id/title"

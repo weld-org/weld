@@ -80,6 +80,8 @@ class WeldBottomNav private constructor(
     private val barView: ComposeView,
     private val contentView: View,
     private val ids: MenuIds,
+    private val currentDevice: () -> String?,
+    private val openDevice: (String) -> Unit,
 ) {
     /** Upstream's (private) menu ids, handed over by MainActivity. */
     data class MenuIds(val devices: Int, val controls: Int, val settings: Int, val about: Int, val firstDeviceId: Int)
@@ -89,6 +91,11 @@ class WeldBottomNav private constructor(
     private var selectedEntry by mutableIntStateOf(0)
     private var extraEntries by mutableStateOf<List<ExtraEntry>>(emptyList())
     private var active = true
+
+    // Where each tab was last left, so switching away and back returns there instead of to the
+    // tab's top level. Controls has no sub-pages inside this screen, so nothing to remember.
+    private var lastDevice: String? = null
+    private var lastSettingsEntry = ids.settings
 
     /** With the bar, every device is opened from the Devices list, so back from one should return
      * there - upstream only does that for unconnected devices (connected ones are drawer entries). */
@@ -103,6 +110,11 @@ class WeldBottomNav private constructor(
 
     fun onEntrySelected(entry: Int) {
         selectedEntry = entry
+        when {
+            entry == ids.devices -> lastDevice = null
+            entry >= ids.firstDeviceId -> lastDevice = currentDevice()
+            entry == ids.settings || entry == ids.about -> lastSettingsEntry = entry
+        }
         aboutBackCallback.isEnabled = active && entry == ids.about
     }
 
@@ -179,7 +191,12 @@ class WeldBottomNav private constructor(
                         icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.devices),
                         modifier = Modifier.weight(1f),
-                        onClick = { open(ids.devices) },
+                        onClick = {
+                            val here = entry == ids.devices || entry >= ids.firstDeviceId
+                            // Tapping the current tab goes to its top level; another tab, to where it was left.
+                            val device = lastDevice
+                            if (!here && device != null) openDevice(device) else open(ids.devices)
+                        },
                     )
                     Tab(
                         selected = entry == ids.controls,
@@ -193,7 +210,10 @@ class WeldBottomNav private constructor(
                         icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.settings),
                         modifier = Modifier.weight(1f),
-                        onClick = { open(ids.settings) },
+                        onClick = {
+                            val here = entry == ids.settings || entry == ids.about
+                            open(if (here) ids.settings else lastSettingsEntry)
+                        },
                     )
                     val extras = extraEntries
                     if (extras.isNotEmpty()) {
@@ -284,12 +304,14 @@ class WeldBottomNav private constructor(
             barView: ComposeView?,
             contentView: View,
             ids: MenuIds,
+            currentDevice: () -> String?,
+            openDevice: (String) -> Unit,
         ): WeldBottomNav? {
             if (drawerLayout == null || barView == null || !isEnabled(activity)) {
                 barView?.isVisible = false
                 return null
             }
-            return WeldBottomNav(activity, drawerLayout, navigationView, barView, contentView, ids).also { it.attach() }
+            return WeldBottomNav(activity, drawerLayout, navigationView, barView, contentView, ids, currentDevice, openDevice).also { it.attach() }
         }
 
         private fun flatten(menu: Menu): List<MenuItem> = buildList {
