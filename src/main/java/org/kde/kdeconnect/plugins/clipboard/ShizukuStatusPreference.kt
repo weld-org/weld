@@ -40,6 +40,13 @@ class ShizukuStatusPreference(context: Context, attrs: AttributeSet?) : Preferen
         val button = holder.findViewById(R.id.button_refresh)
         button.visibility = if (showRecheckButton) View.VISIBLE else View.GONE
         button.contentDescription = context.getString(R.string.clipboard_preference_title_shizuku_recheck)
-        button.setOnClickListener { onRecheckClick?.invoke() }
+        button.setOnClickListener {
+            // The recheck is often effectively instant (already connected, nothing to do), so
+            // without this the button just sat still after being tapped - no feedback that
+            // anything happened at all until the Snackbar (which itself only shows briefly).
+            // A quick spin is a cheap, immediate "yes, this did something" regardless of outcome.
+            button.animate().rotationBy(360f).setDuration(400).start()
+            onRecheckClick?.invoke()
+        }
     }
 }
