@@ -12,9 +12,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,8 +29,6 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreference
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.color.MaterialColors
-import com.google.android.material.snackbar.Snackbar
 import org.kde.kdeconnect.NetworkPacket
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
@@ -59,37 +54,40 @@ class ClipboardPlugin : Plugin() {
     }
 
     /**
-     * Wires up the "Sync automatically via Shizuku" switch. Everything else on this screen is
-     * handled by the base [PluginSettingsFragment] as usual; this preference alone is special
-     * because Shizuku access applies to this whole device, not just the PC being configured
-     * here (see the `persistent="false"` on it in clipboardplugin_preferences.xml and
-     * [ClipboardListener.setShizukuSyncEnabled]).
+     * Wires up the global (not per-device) switches on this screen - Shizuku sync and the
+     * experimental options - which need manual persistence, since this screen's own preference
+     * store is per-device (see `persistent="false"` on them in clipboardplugin_preferences.xml).
+     * Everything Shizuku-specific beyond the switch itself lives on [ShizukuSettingsFragment],
+     * opened by tapping the switch row's body; this screen only keeps a status dot on that row.
      */
     class ClipboardSettingsFragment : PluginSettingsFragment() {
         private val statusHandler = Handler(Looper.getMainLooper())
         private val statusRefreshRunnable: Runnable = Runnable {
-            updateShizukuStatus()
-            statusHandler.postDelayed(statusRefreshRunnable, STATUS_POLL_INTERVAL_MS)
+            updateShizukuDot()
+            statusHandler.postDelayed(statusRefreshRunnable, ShizukuSettingsFragment.STATUS_POLL_INTERVAL_MS)
         }
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             super.onCreatePreferences(savedInstanceState, rootKey)
-            findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))?.apply {
+            findPreference<SubpageSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))?.apply {
                 isChecked = ClipboardListener.isShizukuSyncPreferenceEnabled(requireContext())
-                fullDescription = getString(R.string.clipboard_preference_full_description_enable_shizuku)
                 onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
                     val enabled = newValue as Boolean
                     ClipboardListener.instance(requireContext()).setShizukuSyncEnabled(enabled)
                     if (enabled) {
                         promptForOverlayPermissionIfNeeded()
                     }
-                    updateShizukuStatus()
+                    updateShizukuDot()
                     true
                 }
+                onOpenSubpage = {
+                    parentFragmentManager.beginTransaction()
+                        .setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right)
+                        .replace(R.id.fragmentPlaceHolder, ShizukuSettingsFragment())
+                        .addToBackStack(null)
+                        .commit()
+                }
             }
-            // persistent="false", same as the switch above and for the same reason (this is a
-            // global, not per-device, choice) - so it needs the same manual read/write instead of
-            // relying on the Preference framework's own persistence.
             findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_shizuku_direct_read))?.apply {
                 isChecked = ClipboardListener.isShizukuDirectReadPreferenceEnabled(requireContext())
                 fullDescription = getString(R.string.clipboard_preference_full_description_shizuku_direct_read)
@@ -109,65 +107,19 @@ class ClipboardPlugin : Plugin() {
                     true
                 }
             }
-            findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status))?.apply {
-                onRecheckClick = {
-                    ClipboardListener.instance(requireContext()).recheckShizukuConnection()
-                    updateShizukuStatus()
-                    // Reports the actual resulting status, not a generic "checking..." placeholder -
-                    // the recheck is synchronous in the common case (already connected, nothing to
-                    // do), so by this point the status already reflects the outcome.
-                    val (textRes, _) = shizukuStatusTextAndColor(requireContext())
-                    Snackbar.make(requireView(), textRes, Snackbar.LENGTH_SHORT).show()
-                }
-            }
-
         }
 
-        // A plain hairline divider between each top-level row - the standard Android Settings
-        // look (lighter than wrapping each row in its own bordered/elevated card, which was the
-        // other option on the table). Preference.mAllowDividerAbove/Below turned out to be
-        // private fields with no public setter in this androidx.preference version (confirmed by
-        // decompiling the library, not assumed) - likely only ever set internally at
-        // PreferenceCategory boundaries, not something preference authors can opt individual rows
-        // into. Drawing the line directly via ItemDecoration.onDraw() instead, replacing the
-        // earlier spacing-only attempt (which read as too light even at 20dp).
-        override fun onCreateRecyclerView(
-            inflater: LayoutInflater,
-            parent: ViewGroup,
-            savedInstanceState: Bundle?,
-        ): RecyclerView {
-            val recyclerView = super.onCreateRecyclerView(inflater, parent, savedInstanceState)
-            val dividerColor = MaterialColors.getColor(
-                recyclerView,
-                com.google.android.material.R.attr.colorOutlineVariant,
-                Color.GRAY,
-            )
-            val paint = Paint().apply {
-                color = dividerColor
-                strokeWidth = resources.displayMetrics.density
-            }
-            recyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
-                override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-                    // Skip the line below the last child - nothing to separate it from.
-                    for (i in 0 until parent.childCount - 1) {
-                        val child = parent.getChildAt(i)
-                        val y = child.bottom.toFloat()
-                        canvas.drawLine(child.left.toFloat(), y, child.right.toFloat(), y, paint)
-                    }
-                }
-            })
-            return recyclerView
-        }
+        override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView =
+            super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addHairlineDividers() }
 
         override fun onResume() {
             super.onResume()
             // The "draw over other apps" grant screen is a separate system Activity, so refresh
             // when coming back to this one in case the user just granted it there. The poll loop
-            // then keeps the status dot live (e.g. "Connecting..." -> "Working") while the
-            // screen stays open, since nothing here pushes state-change events to the fragment.
+            // then keeps the status dot live while the screen stays open.
             updateShizukuSummary()
-            updateShizukuStatus()
-            statusHandler.postDelayed(statusRefreshRunnable, STATUS_POLL_INTERVAL_MS)
+            updateShizukuDot()
+            statusHandler.postDelayed(statusRefreshRunnable, ShizukuSettingsFragment.STATUS_POLL_INTERVAL_MS)
         }
 
         override fun onPause() {
@@ -184,70 +136,10 @@ class ClipboardPlugin : Plugin() {
                 }
         }
 
-        private fun isShizukuAppInstalled(ctx: Context): Boolean {
-            return try {
-                ctx.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
-                true
-            } catch (_: PackageManager.NameNotFoundException) {
-                false
-            }
-        }
-
-        /** Shared by the status row's own summary/icon and the recheck button's Snackbar, so the
-         * two can never disagree about what the current status actually is. */
-        private fun shizukuStatusTextAndColor(ctx: Context): Pair<Int, Int> {
-            val shizukuStatus = ClipboardListener.instance(ctx).shizukuMonitorStatus()
-            val overlayGranted = Settings.canDrawOverlays(ctx)
-            val shizukuInstalled = isShizukuAppInstalled(ctx)
-
-            return when {
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.DISABLED ->
-                    R.string.clipboard_shizuku_status_disabled to COLOR_GRAY
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING && !shizukuInstalled ->
-                    R.string.clipboard_shizuku_status_not_installed to COLOR_RED
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING ->
-                    R.string.clipboard_shizuku_status_not_running to COLOR_RED
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.AWAITING_PERMISSION ->
-                    R.string.clipboard_shizuku_status_awaiting_permission to COLOR_AMBER
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.CONNECTING ->
-                    R.string.clipboard_shizuku_status_connecting to COLOR_AMBER
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.NO_DEVICE_ENABLED ->
-                    R.string.clipboard_shizuku_status_no_device_enabled to COLOR_AMBER
-                shizukuStatus == ClipboardListener.ShizukuMonitorStatus.CONNECTED && !overlayGranted ->
-                    R.string.clipboard_shizuku_status_needs_overlay to COLOR_AMBER
-                else ->
-                    R.string.clipboard_shizuku_status_working to COLOR_GREEN
-            }
-        }
-
-        private fun updateShizukuStatus() {
-            val statusPreference = findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status)) ?: return
-            val ctx = requireContext()
-            val shizukuStatus = ClipboardListener.instance(ctx).shizukuMonitorStatus()
-            val (textRes, color) = shizukuStatusTextAndColor(ctx)
-            statusPreference.summary = getString(textRes)
-            statusPreference.icon?.mutate()?.setTint(color)
-
-            // Nothing to retry if the switch itself is off.
-            statusPreference.showRecheckButton = shizukuStatus != ClipboardListener.ShizukuMonitorStatus.DISABLED
-
-            // Tapping the row is always the single most useful next step for whatever state
-            // it's showing: get Shizuku if it's missing, or jump straight to it to start/check
-            // on it otherwise (nothing useful to do once everything's already connected, but
-            // opening Shizuku's own status screen doesn't hurt).
-            statusPreference.onPreferenceClickListener = Preference.OnPreferenceClickListener {
-                val launchIntent = ctx.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-                try {
-                    if (launchIntent != null) {
-                        startActivity(launchIntent)
-                    } else {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SHIZUKU_DOWNLOAD_URL)))
-                    }
-                } catch (_: Throwable) {
-                    Toast.makeText(ctx, R.string.clipboard_shizuku_open_failed_toast, Toast.LENGTH_SHORT).show()
-                }
-                true
-            }
+        private fun updateShizukuDot() {
+            val ctx = context ?: return
+            val row = findPreference<SubpageSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku)) ?: return
+            row.icon?.mutate()?.setTint(ShizukuSettingsFragment.statusTextAndColor(ctx).second)
         }
 
         /**
@@ -269,16 +161,6 @@ class ClipboardPlugin : Plugin() {
         }
 
         companion object {
-            private const val STATUS_POLL_INTERVAL_MS = 1000L
-            private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-            // Shizuku's own docs site, which links out to Play Store/F-Droid/GitHub Releases -
-            // not tied to one store, matching how this fork itself gets distributed.
-            private const val SHIZUKU_DOWNLOAD_URL = "https://shizuku.rikka.app/download/"
-            private val COLOR_GREEN = Color.parseColor("#4CAF50")
-            private val COLOR_AMBER = Color.parseColor("#FFA000")
-            private val COLOR_RED = Color.parseColor("#F44336")
-            private val COLOR_GRAY = Color.parseColor("#9E9E9E")
-
             fun newInstance(pluginKey: String, deviceId: String, vararg settingsLayout: Int): ClipboardSettingsFragment {
                 val fragment = ClipboardSettingsFragment()
                 fragment.setArguments(pluginKey, deviceId, *settingsLayout)

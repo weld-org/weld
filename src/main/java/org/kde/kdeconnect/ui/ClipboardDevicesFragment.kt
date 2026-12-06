@@ -24,7 +24,13 @@ class ClipboardDevicesFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { KdeTheme(requireContext()) { ClipboardDevicesPageContent() } }
+            setContent {
+                KdeTheme(requireContext()) {
+                    ClipboardDevicesPageContent(onOpenDevice = { device ->
+                        (activity as? MainActivity)?.onDeviceSelected(device.deviceId, fromDeviceList = true)
+                    })
+                }
+            }
         }
 
     override fun onResume() {

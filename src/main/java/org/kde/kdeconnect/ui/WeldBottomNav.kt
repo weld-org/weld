@@ -11,10 +11,16 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import androidx.activity.OnBackPressedCallback
-import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,22 +31,25 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
@@ -148,80 +157,105 @@ class WeldBottomNav private constructor(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         ) {
+            // Depth without decoration: a slightly raised surface tone, a real shadow, and a
+            // hairline edge so the bar reads as an object sitting above the content rather than
+            // a flat strip painted onto it.
             Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                NavigationBar(
-                    containerColor = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    windowInsets = WindowInsets(0),
+                Row(
+                    modifier = Modifier.padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Tab(
                         selected = entry == ids.devices || entry >= ids.firstDeviceId,
-                        icon = R.drawable.ic_phonelink_36dp,
-                        label = R.string.devices,
+                        icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
+                        label = stringResource(R.string.devices),
+                        modifier = Modifier.weight(1f),
                         onClick = { open(ids.devices) },
                     )
                     Tab(
                         selected = entry == ids.controls,
-                        icon = R.drawable.ic_baseline_content_paste_24,
-                        label = R.string.bottom_nav_controls,
+                        icon = { Icon(painterResource(R.drawable.ic_baseline_content_paste_24), null, Modifier.size(24.dp)) },
+                        label = stringResource(R.string.bottom_nav_controls),
+                        modifier = Modifier.weight(1f),
                         onClick = { open(ids.controls) },
                     )
                     Tab(
                         selected = entry == ids.settings || entry == ids.about,
-                        icon = R.drawable.ic_settings_24dp,
-                        label = R.string.settings,
+                        icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
+                        label = stringResource(R.string.settings),
+                        modifier = Modifier.weight(1f),
                         onClick = { open(ids.settings) },
                     )
                     val extras = extraEntries
                     if (extras.isNotEmpty()) {
                         var expanded by remember { mutableStateOf(false) }
-                        NavigationBarItem(
-                            selected = extras.any { it.id == entry },
-                            onClick = { expanded = true },
-                            icon = {
-                                Box {
-                                    Icon(Icons.Default.MoreVert, contentDescription = null)
-                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                        extras.forEach { extra ->
-                                            DropdownMenuItem(
-                                                text = { Text(extra.title) },
-                                                onClick = {
-                                                    expanded = false
-                                                    open(extra.id)
-                                                },
-                                            )
-                                        }
-                                    }
+                        Box(Modifier.weight(1f)) {
+                            Tab(
+                                selected = extras.any { it.id == entry },
+                                icon = { Icon(Icons.Default.MoreVert, null, Modifier.size(24.dp)) },
+                                label = stringResource(R.string.bottom_nav_more),
+                                onClick = { expanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                extras.forEach { extra ->
+                                    DropdownMenuItem(
+                                        text = { Text(extra.title) },
+                                        onClick = {
+                                            expanded = false
+                                            open(extra.id)
+                                        },
+                                    )
                                 }
-                            },
-                            label = { Text(stringResource(R.string.bottom_nav_more)) },
-                        )
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
+    /** One tab: the selection highlight wraps icon *and* label as a single pill - Material3's
+     * NavigationBarItem only highlights the icon, which left the label hanging outside it. */
     @Composable
-    private fun androidx.compose.foundation.layout.RowScope.Tab(
+    private fun Tab(
         selected: Boolean,
-        @DrawableRes icon: Int,
-        label: Int,
+        icon: @Composable () -> Unit,
+        label: String,
         onClick: () -> Unit,
+        modifier: Modifier,
     ) {
-        NavigationBarItem(
-            selected = selected,
-            onClick = onClick,
-            icon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.padding(2.dp)) },
-            label = { Text(stringResource(label)) },
-        )
+        val colors = MaterialTheme.colorScheme
+        val container by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, label = "tabContainer")
+        val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, label = "tabContent")
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(22.dp))
+                .background(container)
+                .clickable(onClick = onClick)
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides content) {
+                icon()
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 
     companion object {

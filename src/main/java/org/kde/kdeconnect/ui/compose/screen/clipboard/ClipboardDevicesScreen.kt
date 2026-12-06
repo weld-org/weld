@@ -75,6 +75,7 @@ import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
+import org.kde.kdeconnect.ui.MainActivity
 import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect.ui.compose.KdeTopAppBar
 import org.kde.kdeconnect_tp.R
@@ -91,6 +92,7 @@ private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.ja
  */
 @Composable
 fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
+    val context = LocalContext.current
     Scaffold(
         topBar = {
             KdeTopAppBar(
@@ -100,14 +102,22 @@ fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
             )
         },
     ) { innerPadding ->
-        ClipboardDevicesPageContent(Modifier.padding(innerPadding))
+        ClipboardDevicesPageContent(
+            // Opened from the tile, outside MainActivity: start it on top, so back returns here.
+            onOpenDevice = { device ->
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEVICE_ID, device.deviceId),
+                )
+            },
+            modifier = Modifier.padding(innerPadding),
+        )
     }
 }
 
 /** The page's body without a toolbar - also used as the Controls tab's content inside
  * MainActivity, whose own toolbar is already there. */
 @Composable
-fun ClipboardDevicesPageContent(modifier: Modifier = Modifier) {
+fun ClipboardDevicesPageContent(onOpenDevice: (Device) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -115,6 +125,8 @@ fun ClipboardDevicesPageContent(modifier: Modifier = Modifier) {
         ClipboardDeviceList(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
             roundLastRowBottom = false,
+            comfortable = true,
+            onOpenDevice = onOpenDevice,
             // A normal launch within our own task - back returns here, unlike the popup path.
             onOpenSettings = { device ->
                 context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY))
@@ -133,6 +145,8 @@ private fun ClipboardDeviceList(
     roundLastRowBottom: Boolean,
     onOpenSettings: (Device) -> Unit,
     onMessage: (String) -> Unit,
+    onOpenDevice: (Device) -> Unit,
+    comfortable: Boolean = false,
 ) {
     val context = LocalContext.current
     var devices by remember {
@@ -177,7 +191,8 @@ private fun ClipboardDeviceList(
 
     LazyColumn(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        // The full page has room to breathe; the popup stays compact.
+        verticalArrangement = Arrangement.spacedBy(if (comfortable) 12.dp else 8.dp),
     ) {
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
             DeviceRow(
@@ -186,6 +201,8 @@ private fun ClipboardDeviceList(
                 roundBottomCorners = roundLastRowBottom && index == devices.lastIndex,
                 onOpenSettings = onOpenSettings,
                 onMessage = onMessage,
+                onOpenDevice = onOpenDevice,
+                comfortable = comfortable,
             )
         }
     }
@@ -305,6 +322,14 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
                     onClose()
                 },
                 onMessage = showMessage,
+                onOpenDevice = { device ->
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java)
+                            .putExtra(MainActivity.EXTRA_DEVICE_ID, device.deviceId)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                    onClose()
+                },
             )
         }
 
@@ -322,6 +347,8 @@ private fun DeviceRow(
     roundBottomCorners: Boolean,
     onOpenSettings: (Device) -> Unit,
     onMessage: (String) -> Unit,
+    onOpenDevice: (Device) -> Unit,
+    comfortable: Boolean,
 ) {
     val context = LocalContext.current
     val connected = device.isPaired && device.isReachable
@@ -364,7 +391,10 @@ private fun DeviceRow(
     // Elevation (tonal + shadow) is the same technique the outer Card already uses to separate
     // itself from the screen behind it - applying it again here, at a lower elevation, gives a
     // nested "card on a card" depth cue instead of a flat line.
+    // The whole row opens the device's own page (same one the Devices tab opens); the buttons on
+    // it handle their own taps first, so they keep doing just their own thing.
     Surface(
+        onClick = { onOpenDevice(device) },
         shape = rowShape,
         tonalElevation = 3.dp,
         shadowElevation = 2.dp,
@@ -373,7 +403,7 @@ private fun DeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (comfortable) 64.dp else 52.dp)
             .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
