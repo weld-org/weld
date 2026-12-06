@@ -46,10 +46,16 @@ class ClipboardSyncTileService : TileService() {
         val tile = qsTile ?: return
         val status = ClipboardListener.instance(applicationContext).shizukuMonitorStatus()
 
-        tile.state = if (status == ClipboardListener.ShizukuMonitorStatus.CONNECTED) {
-            Tile.STATE_ACTIVE
-        } else {
+        // Deliberately tracks only whether the global "Sync via Shizuku" preference is on - not
+        // whether any device currently has clipboard sharing enabled (that's reported via the
+        // subtitle below instead). A toggle tile that can flip to "off" on its own just because
+        // every device happened to get disabled elsewhere - without the user ever touching this
+        // tile - was confusing; WiFi/Bluetooth tiles show "on" based on what you set, not on
+        // whether anything is currently making use of it.
+        tile.state = if (status == ClipboardListener.ShizukuMonitorStatus.DISABLED) {
             Tile.STATE_INACTIVE
+        } else {
+            Tile.STATE_ACTIVE
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
