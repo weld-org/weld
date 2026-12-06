@@ -91,9 +91,6 @@ private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.ja
  */
 @Composable
 fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
-    val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
     Scaffold(
         topBar = {
             KdeTopAppBar(
@@ -102,10 +99,21 @@ fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
                 navIconOnClick = onNavigateUp,
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
+        ClipboardDevicesPageContent(Modifier.padding(innerPadding))
+    }
+}
+
+/** The page's body without a toolbar - also used as the Controls tab's content inside
+ * MainActivity, whose own toolbar is already there. */
+@Composable
+fun ClipboardDevicesPageContent(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    Box(modifier.fillMaxSize()) {
         ClipboardDeviceList(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
             roundLastRowBottom = false,
             // A normal launch within our own task - back returns here, unlike the popup path.
             onOpenSettings = { device ->
@@ -113,6 +121,7 @@ fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
             },
             onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } },
         )
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 }
 

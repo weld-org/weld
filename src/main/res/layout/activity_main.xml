@@ -30,6 +30,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             app:layout_behavior="@string/appbar_scrolling_view_behavior"
             />
 
+        <!-- Weld: floating bottom navigation bar (WeldBottomNav). Hidden unless enabled. -->
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/weld_bottom_nav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:visibility="gone" />
+
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     <com.google.android.material.navigation.NavigationView

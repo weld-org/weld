@@ -85,8 +85,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         set(value) {
             field = value
             //Enabling "go to default fragment on back" callback when user in settings or "about" fragment
-            mainFragmentCallback.isEnabled = value == MENU_ENTRY_SETTINGS || value == MENU_ENTRY_ABOUT
+            mainFragmentCallback.isEnabled = value == MENU_ENTRY_SETTINGS || value == MENU_ENTRY_ABOUT || value == MENU_ENTRY_CLIPBOARD_DEVICES
+            bottomNav?.onEntrySelected(value)
         }
+    private var bottomNav: WeldBottomNav? = null
     private val preferences: SharedPreferences by lazy { getSharedPreferences("stored_menu_selection", MODE_PRIVATE) }
     private val mMapMenuToDeviceId = HashMap<MenuItem, String>()
 
@@ -142,6 +144,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             supportActionBar?.setDisplayShowHomeEnabled(false)
             supportActionBar?.setHomeButtonEnabled(false)
         }
+        bottomNav = WeldBottomNav.attachIfEnabled(
+            this, mDrawerLayout, mNavigationView, root.findViewById(R.id.weld_bottom_nav), root.findViewById(R.id.container),
+            WeldBottomNav.MenuIds(MENU_ENTRY_ADD_DEVICE, MENU_ENTRY_CLIPBOARD_DEVICES, MENU_ENTRY_SETTINGS, MENU_ENTRY_ABOUT, MENU_ENTRY_DEVICE_FIRST_ID),
+        )
 
         // Note: The preference changed listener should be registered before getting the name, because getting
         // it can trigger a background fetch from the internet that will eventually update the preference
@@ -150,15 +156,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         mNavViewDeviceType?.setImageDrawable(DeviceHelper.deviceType.getIcon(this))
         mNavViewDeviceName.text = deviceName
         mNavigationView.setNavigationItemSelectedListener { menuItem: MenuItem ->
-            if (menuItem.itemId == MENU_ENTRY_CLIPBOARD_DEVICES) {
-                // Its own Activity, not a fragment swapped into this screen - so the current
-                // selection stays as it was, and back from it lands here again.
-                startActivity(Intent(this, ClipboardDevicesActivity::class.java))
-                mDrawerLayout?.closeDrawer(mNavigationView)
-                return@setNavigationItemSelectedListener false
-            }
             mCurrentMenuEntry = menuItem.itemId
             when (mCurrentMenuEntry) {
+                MENU_ENTRY_CLIPBOARD_DEVICES -> {
+                    preferences.edit { putString(STATE_SELECTED_DEVICE, null) }
+                    setContentFragment(ClipboardDevicesFragment())
+                }
+
                 MENU_ENTRY_ADD_DEVICE -> {
                     mCurrentDevice = null
                     preferences.edit { putString(STATE_SELECTED_DEVICE, null) }
@@ -372,6 +376,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         addDeviceItem.isCheckable = true
         val clipboardDevicesItem = menu.add(Menu.FIRST, MENU_ENTRY_CLIPBOARD_DEVICES, 1000, R.string.clipboard_devices_menu_entry)
         clipboardDevicesItem.setIcon(R.drawable.ic_baseline_content_paste_24)
+        clipboardDevicesItem.isCheckable = true
         val settingsItem = menu.add(Menu.FIRST, MENU_ENTRY_SETTINGS, 1000, R.string.settings)
         settingsItem.setIcon(R.drawable.ic_settings_white_32dp)
         settingsItem.isCheckable = true
@@ -384,6 +389,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             mCurrentMenuEntry = deviceIdToMenuEntryId(mCurrentDevice)
         }
         mNavigationView.setCheckedItem(mCurrentMenuEntry)
+        bottomNav?.refresh()
+    }
+
+    /** For WeldSettings' About entry: About has no tab of its own with the bottom bar. */
+    fun openAbout() {
+        mNavigationView.menu.performIdentifierAction(MENU_ENTRY_ABOUT, 0)
     }
 
     override fun onStart() {
@@ -394,9 +405,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         onBackPressedDispatcher.addCallback(mainFragmentCallback)
         onBackPressedDispatcher.addCallback(closeDrawerCallback)
         if (mDrawerLayout == null) closeDrawerCallback.isEnabled = false
+        bottomNav?.registerBackCallback()
     }
 
     override fun onStop() {
+        bottomNav?.unregisterBackCallback()
         KdeConnect.getInstance().removeDeviceListChangedCallback("MainActivity")
         mainFragmentCallback.remove()
         closeDrawerCallback.remove()
@@ -413,7 +426,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             } else {
                 mNavigationView.setCheckedItem(mCurrentMenuEntry)
             }
-            setContentFragment(DeviceFragment.newInstance(deviceId, fromDeviceList))
+            setContentFragment(DeviceFragment.newInstance(deviceId, fromDeviceList || bottomNav?.isActive == true))
         } else {
             mCurrentMenuEntry = MENU_ENTRY_ADD_DEVICE
             mNavigationView.setCheckedItem(mCurrentMenuEntry)
