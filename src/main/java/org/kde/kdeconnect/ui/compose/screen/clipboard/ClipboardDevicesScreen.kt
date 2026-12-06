@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
@@ -34,6 +36,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -41,7 +44,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -202,8 +204,8 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
                 modifier = Modifier.heightIn(max = 420.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(devices, key = { it.deviceId }) { device ->
-                    DeviceRow(device, refreshTick, onNavigateAway = onClose)
+                itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
+                    DeviceRow(device, refreshTick, isLast = index == devices.lastIndex, onNavigateAway = onClose)
                 }
             }
         }
@@ -211,7 +213,7 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 }
 
 @Composable
-private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Unit) {
+private fun DeviceRow(device: Device, refreshTick: Int, isLast: Boolean, onNavigateAway: () -> Unit) {
     val context = LocalContext.current
     val connected = device.isPaired && device.isReachable
 
@@ -219,6 +221,7 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     val iconSize = 18.dp
     val buttonShape = MaterialTheme.shapes.small
     val buttonSpacing = 10.dp
+    val rowCornerRadius = 12.dp // matches MaterialTheme.shapes.medium's actual radius
 
     // The gear icon only lands in the same horizontal spot across every row - forming a clean
     // column down the list - if the *total* width of whatever follows the (weight(1f)) device
@@ -230,6 +233,19 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     // gear button left of every connected row's.
     val connectBoxWidth = buttonSize * 2 + buttonSpacing
 
+    // The last row's bottom edge sits close to the outer Card's own bottom corners (just the
+    // LazyColumn's 8dp vertical padding away) - at shapes.medium's 12dp radius there, right next
+    // to the card's much more rounded shapes.extraLarge (28dp) corners, the mismatch reads as
+    // unpleasant specifically at that shared corner. Every other row is far enough from the
+    // card's edge that the same 12dp radius isn't bothered by the comparison. Only the last row's
+    // bottom corners get the increased radius - its top corners, and every corner of every other
+    // row, stay at the normal 12dp.
+    val rowShape = if (isLast) {
+        RoundedCornerShape(topStart = rowCornerRadius, topEnd = rowCornerRadius, bottomStart = 20.dp, bottomEnd = 20.dp)
+    } else {
+        MaterialTheme.shapes.medium
+    }
+
     // A visible "perimeter" per device, sitting between the outer card's large rounding and the
     // buttons' small rounding instead of jumping straight from one to the other - was previously
     // just a bare Row separated by a HorizontalDivider, which read as a flat, undifferentiated
@@ -240,7 +256,7 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     // itself from the screen behind it - applying it again here, at a lower elevation, gives a
     // nested "card on a card" depth cue instead of a flat line.
     Surface(
-        shape = MaterialTheme.shapes.medium,
+        shape = rowShape,
         tonalElevation = 3.dp,
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth(),
@@ -315,23 +331,26 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
         }
 
         if (!connected) {
-            // widthIn(min=), not a hard width(): guarantees the column-alignment case below while
-            // still letting a longer translation of "Connect" grow past it rather than clip.
-            Box(
+            // A filled tonal button, not a plain borderless TextButton: every other button in
+            // this row has a visible filled shape it "sits inside" - a borderless TextButton has
+            // no such shape, so it looked unboxed next to them despite being sized correctly.
+            // widthIn(min=), not a hard width(): guarantees the column-alignment reasoning above
+            // while still letting a longer translation of "Connect" grow past it rather than clip.
+            FilledTonalButton(
+                onClick = { device.requestPairing() },
                 modifier = Modifier.widthIn(min = connectBoxWidth).height(buttonSize),
-                contentAlignment = Alignment.Center,
+                shape = buttonShape,
+                contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
-                TextButton(onClick = { device.requestPairing() }) {
-                    Text(
-                        stringResource(R.string.clipboard_devices_action_connect),
-                        style = LocalTextStyle.current.copy(
-                            lineHeightStyle = LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both,
-                            ),
+                Text(
+                    stringResource(R.string.clipboard_devices_action_connect),
+                    style = LocalTextStyle.current.copy(
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
                         ),
-                    )
-                }
+                    ),
+                )
             }
             return@Row
         }
