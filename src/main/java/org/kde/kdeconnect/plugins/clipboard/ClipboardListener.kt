@@ -359,6 +359,19 @@ class ClipboardListener {
         armShizukuMonitor()
     }
 
+    /**
+     * For the settings screen's "Check connection" row: retries getting the watcher into a
+     * working state (re-pings Shizuku, re-requests permission if needed, re-attempts the bind)
+     * without touching the on/off preference or any device's Clipboard-plugin state - a lighter
+     * nudge than toggling the switch off and back on, which would also cascade the per-device
+     * pause/resume behavior the tile's master switch uses.
+     */
+    fun recheckShizukuConnection() {
+        if (!isShizukuSyncPreferenceEnabled(context)) return
+        armShizukuMonitor()
+        notifyTileStateMayHaveChanged()
+    }
+
     private fun persistShizukuSyncPreference(enabled: Boolean) {
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putBoolean(context.getString(R.string.clipboard_preference_key_enable_shizuku), enabled)
