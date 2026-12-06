@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import android.content.Intent
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.plugins.Plugin
@@ -72,6 +74,7 @@ private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.ja
 
 @Composable
 fun ClipboardDevicesScreen(onClose: () -> Unit) {
+    val context = LocalContext.current
     var devices by remember {
         mutableStateOf(KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired })
     }
@@ -83,13 +86,31 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
     // elsewhere while this popup happens to be open shows stale until it's closed and reopened.
     var refreshTick by remember { mutableStateOf(0) }
 
+    // Reported on-device: right after a cold app start (eg. just reinstalled/force-stopped), the
+    // popup can open with devices missing or stuck unreachable, resolving only once the user
+    // separately opens Weld's own UI and comes back. MainActivity.onStart() already calls this
+    // same refresh unconditionally (confirmed in code - it isn't skipped by the tile's trampoline
+    // redirect, since Android still runs onStart/onResume after an early finish() call in
+    // onCreate()), so this is likely a timing race - discovery's UDP broadcast/reply round trip
+    // competing with the overlay opening on a cold, not-yet-warmed-up process - rather than
+    // discovery never starting at all. Calling it again here directly is a cheap, safe nudge
+    // either way. The logging below is there so a future repro gives real evidence instead of
+    // more guessing.
+    BackgroundService.ForceRefreshConnections(context.applicationContext)
+
     // Reachability can change while this screen is open (a device goes on/offline); cheap enough
     // to just re-poll - same approach the Clipboard plugin's own settings screen already uses for
     // its Shizuku status row.
     LaunchedEffect(Unit) {
         while (true) {
             delay(2000)
-            devices = KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired }
+            val all = KdeConnect.getInstance().devices.values
+            devices = all.filter { it.isReachable || it.isPaired }
+            Log.d(
+                "KdeClipBridge",
+                "ClipboardDevicesScreen poll: total=${all.size} reachable=${all.count { it.isReachable }} " +
+                    "shown=${devices.size} (${devices.joinToString { "${it.name}:paired=${it.isPaired},reachable=${it.isReachable}" }})",
+            )
             refreshTick++
         }
     }
