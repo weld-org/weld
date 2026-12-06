@@ -34,7 +34,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     android:clipToPadding="false"
     android:baselineAligned="false">
 
-    <include layout="@layout/image_frame" />
+    <!-- Deliberately no <include layout="@layout/image_frame"/> here (unlike the stock
+         preference_material.xml this is otherwise modeled on): setting isIconSpaceReserved=false
+         in InfoSwitchPreference was confirmed on-device to NOT stop this from reserving leading
+         icon space anyway - rather than chase why, dropping the element from the layout entirely
+         removes any possibility of it reserving space, regardless of that property's behavior. -->
 
     <RelativeLayout
         android:id="@+id/content"

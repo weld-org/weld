@@ -28,20 +28,17 @@ import org.kde.kdeconnect_tp.R
  * itself still toggles - which several Android settings screens already do for exactly this
  * "row carries extra detail" case.
  *
- * Uses its own layoutResource (preference_switch_with_info.xml, a field-for-field copy of the
- * library's stock preference_material.xml plus the info icon) rather than touching
- * widgetLayoutResource at all - the switch itself keeps the library's own default widget layout
- * completely untouched, so there's no chance of it rendering any differently from "skip sensitive"
- * or any other SwitchPreference on this screen.
+ * Uses its own layoutResource (preference_switch_with_info.xml, modeled on the library's stock
+ * preference_material.xml plus the info icon, minus the leading icon_frame/image_frame - these
+ * rows never show a leading icon, and setting isIconSpaceReserved=false was confirmed on-device to
+ * not stop it reserving space anyway, so the element is just left out entirely) rather than
+ * touching widgetLayoutResource at all - the switch itself keeps the library's own default widget
+ * layout completely untouched, so there's no chance of it rendering any differently from
+ * "skip sensitive" or any other SwitchPreference on this screen.
  */
 class InfoSwitchPreference(context: Context, attrs: AttributeSet?) : SwitchPreference(context, attrs) {
     init {
         layoutResource = R.layout.preference_switch_with_info
-        // Confirmed on-device these two switches otherwise end up with icon space reserved
-        // (a blank 56dp leading gap, pushing title/summary to the right) while "skip sensitive" -
-        // a plain, untouched SwitchPreference, same style chain - does not. Forcing it off here
-        // matches that row's actual rendering regardless of whatever is causing the difference.
-        isIconSpaceReserved = false
     }
 
     var fullDescription: CharSequence? = null

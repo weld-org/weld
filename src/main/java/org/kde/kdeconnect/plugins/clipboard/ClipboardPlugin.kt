@@ -120,7 +120,10 @@ class ClipboardPlugin : Plugin() {
             savedInstanceState: Bundle?,
         ): RecyclerView {
             val recyclerView = super.onCreateRecyclerView(inflater, parent, savedInstanceState)
-            val spacing = (8 * resources.displayMetrics.density).toInt()
+            // 8dp was tried first and reported as not visible at all - these rows already carry
+            // 16dp of their own top/bottom padding, so a small addition on top of that didn't read
+            // as a distinct new gap. This is clearly larger than that existing padding instead.
+            val spacing = (20 * resources.displayMetrics.density).toInt()
             recyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
                 override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
                     outRect.top = spacing
