@@ -36,12 +36,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_preference_summary_skip_sensitive">Don\'t auto-sync passwords or other content marked as sensitive</string>
     <string name="clipboard_preference_key_enable_shizuku" translatable="false">clipboard_enable_shizuku_sync</string>
     <string name="clipboard_preference_title_enable_shizuku">Sync automatically via Shizuku</string>
-    <string name="clipboard_preference_summary_enable_shizuku">Requires the Shizuku app to be running. Lets this device\'s clipboard sync to the PC in the background, with no need to grant the READ_LOGS permission over adb. Applies to this device, not just the currently selected PC.</string>
-    <string name="clipboard_preference_summary_enable_shizuku_needs_overlay">Requires the Shizuku app to be running, and \"Display over other apps\" granted below (tap to grant it now).</string>
+    <string name="clipboard_preference_summary_enable_shizuku">Requires the Shizuku app to be running</string>
+    <string name="clipboard_preference_summary_enable_shizuku_needs_overlay">Needs \"Display over other apps\" granted below (tap to grant it now)</string>
+    <string name="clipboard_preference_full_description_enable_shizuku">Requires the Shizuku app to be running. Lets this device\'s clipboard sync to the PC in the background, with no need to grant the READ_LOGS permission over adb. Applies to this device, not just the currently selected PC.</string>
     <string name="clipboard_shizuku_needs_overlay_toast">One more step: allow \"Display over other apps\" for Weld on the next screen, then come back</string>
     <string name="clipboard_preference_key_shizuku_direct_read" translatable="false">clipboard_shizuku_direct_read</string>
     <string name="clipboard_preference_title_shizuku_direct_read">Experimental: reduce clipboard flicker</string>
-    <string name="clipboard_preference_summary_shizuku_direct_read">Reads the clipboard directly from the shell process instead of briefly stealing window focus, which should reduce or remove the brief keyboard dismiss/reopen on phone-side copies. Newer, less-tested code path than the default. Takes effect the next time Shizuku sync (re)connects, eg. after toggling the switch above off and on.</string>
+    <string name="clipboard_preference_summary_shizuku_direct_read">Reads the clipboard directly from the shell process</string>
+    <string name="clipboard_preference_full_description_shizuku_direct_read">Reads the clipboard directly from the shell process instead of briefly stealing window focus, which should reduce or remove the brief keyboard dismiss/reopen on phone-side copies. Newer, less-tested code path than the default. Takes effect the next time Shizuku sync (re)connects, eg. after toggling the switch above off and on.</string>
     <string name="clipboard_preference_key_shizuku_status" translatable="false">clipboard_shizuku_status</string>
     <string name="clipboard_shizuku_status_title">Shizuku sync status</string>
     <string name="clipboard_shizuku_status_disabled">Off</string>

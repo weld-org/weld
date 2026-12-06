@@ -67,8 +67,9 @@ class ClipboardPlugin : Plugin() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             super.onCreatePreferences(savedInstanceState, rootKey)
-            findPreference<SwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))?.apply {
+            findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))?.apply {
                 isChecked = ClipboardListener.isShizukuSyncPreferenceEnabled(requireContext())
+                fullDescription = getString(R.string.clipboard_preference_full_description_enable_shizuku)
                 onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
                     val enabled = newValue as Boolean
                     ClipboardListener.instance(requireContext()).setShizukuSyncEnabled(enabled)
@@ -82,8 +83,9 @@ class ClipboardPlugin : Plugin() {
             // persistent="false", same as the switch above and for the same reason (this is a
             // global, not per-device, choice) - so it needs the same manual read/write instead of
             // relying on the Preference framework's own persistence.
-            findPreference<SwitchPreference>(getString(R.string.clipboard_preference_key_shizuku_direct_read))?.apply {
+            findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_shizuku_direct_read))?.apply {
                 isChecked = ClipboardListener.isShizukuDirectReadPreferenceEnabled(requireContext())
+                fullDescription = getString(R.string.clipboard_preference_full_description_shizuku_direct_read)
                 onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
                     PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
                         putBoolean(getString(R.string.clipboard_preference_key_shizuku_direct_read), newValue as Boolean)
