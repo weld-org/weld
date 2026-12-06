@@ -333,9 +333,7 @@ class ClipboardListener {
      * is exactly backwards from what a quick-settings kill switch should do.
      */
     fun setShizukuSyncEnabled(enabled: Boolean) {
-        PreferenceManager.getDefaultSharedPreferences(context).edit {
-            putBoolean(context.getString(R.string.clipboard_preference_key_enable_shizuku), enabled)
-        }
+        persistShizukuSyncPreference(enabled)
         if (!enabled) {
             pauseClipboardOnAllDevices(context)
             stopShizukuClipboardMonitor()
@@ -343,6 +341,31 @@ class ClipboardListener {
             return
         }
         resumeClipboardOnAllDevices(context)
+        armShizukuMonitor()
+    }
+
+    /**
+     * Called from the long-press popup when the user manually re-enables a single device's
+     * Clipboard plugin while the global watcher happens to be off. Without this, the watcher
+     * (and so the tile, since its status check looks at the global preference first) stayed off
+     * regardless - re-enabling a device never implied "and also restart the thing that actually
+     * detects/relays local copies". Deliberately *not* setShizukuSyncEnabled(true): that also
+     * cascades every other device from the tile's last pause snapshot back on, which would
+     * override the one-device choice the user just made here.
+     */
+    fun reArmShizukuSyncIfNeeded() {
+        if (isShizukuSyncPreferenceEnabled(context)) return
+        persistShizukuSyncPreference(true)
+        armShizukuMonitor()
+    }
+
+    private fun persistShizukuSyncPreference(enabled: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit {
+            putBoolean(context.getString(R.string.clipboard_preference_key_enable_shizuku), enabled)
+        }
+    }
+
+    private fun armShizukuMonitor() {
         if (!isShizukuAvailable()) {
             Log.w(TAG, "Shizuku sync enabled but Shizuku is not running")
             return

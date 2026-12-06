@@ -74,6 +74,7 @@ class ClipboardDevicesOverlayService : Service() {
     private var dismissing = false
     private var baselineForegroundPackage: String? = null
     private var foregroundCheckRunnable: Runnable? = null
+    private var windowAttachedAtMs: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -138,7 +139,17 @@ class ClipboardDevicesOverlayService : Service() {
             // anything taking the user away - home gesture, switching apps, pulling down the
             // notification shade - genuinely steals window focus from it, unlike the broadcast.
             viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
-                if (!hasFocus) {
+                val sinceAttach = System.currentTimeMillis() - windowAttachedAtMs
+                if (!hasFocus && sinceAttach < FOCUS_LOSS_GRACE_PERIOD_MS) {
+                    // Seen on-device as the popup appearing for a split second then vanishing,
+                    // especially right after a cold app start (fresh install/force-stop): the
+                    // trampoline MainActivity's window is still tearing down and the Quick
+                    // Settings panel's own collapse animation is still settling at the same time
+                    // this window is added, and that churn can cost it focus for an instant before
+                    // things actually settle - indistinguishable from a real focus loss to this
+                    // listener unless we give it a moment first.
+                    Log.d(TAG, "window focus lost ${sinceAttach}ms after attach - within grace period, ignoring")
+                } else if (!hasFocus) {
                     dismiss()
                 }
             }
@@ -204,6 +215,7 @@ class ClipboardDevicesOverlayService : Service() {
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         windowManager.addView(composeView, params)
+        windowAttachedAtMs = System.currentTimeMillis()
         // Posted rather than set before addView: needs the view actually attached first so
         // AnimatedVisibility has something to animate from (false -> true), not just appear
         // already-visible with no transition to play.
@@ -226,11 +238,26 @@ class ClipboardDevicesOverlayService : Service() {
             Toast.makeText(this, R.string.clipboard_devices_needs_usage_access_toast, Toast.LENGTH_LONG).show()
             return
         }
-        baselineForegroundPackage = currentForegroundPackage()
-        Log.d(TAG,"foreground watch baseline=$baselineForegroundPackage")
+        // Baseline is established by the *first poll tick*, not a synchronous call here - confirmed
+        // on-device that UsageEvents.queryEvents() has its own ingestion lag, so a query made right
+        // as the overlay opens can still miss the "switched into the app you were already sitting
+        // in" event even though it genuinely happened well before this point. That made the baseline
+        // come back null, and the very next poll - once that same old event finally became visible -
+        // looked exactly like a fresh switch and triggered an immediate false dismiss (seen on-device
+        // as the popup appearing for a split second then vanishing). Waiting one full poll interval
+        // before ever comparing gives that lag time to settle first.
+        baselineForegroundPackage = null
+        var baselineEstablished = false
         val runnable = object : Runnable {
             override fun run() {
                 val current = currentForegroundPackage()
+                if (!baselineEstablished) {
+                    baselineEstablished = true
+                    baselineForegroundPackage = current
+                    Log.d(TAG, "foreground watch baseline=$current (from first poll)")
+                    mainHandler.postDelayed(this, FOREGROUND_POLL_INTERVAL_MS)
+                    return
+                }
                 Log.d(TAG,"foreground watch current=$current baseline=$baselineForegroundPackage")
                 if (current != null && current != packageName && current != baselineForegroundPackage) {
                     dismiss()
@@ -351,6 +378,7 @@ class ClipboardDevicesOverlayService : Service() {
     companion object {
         private const val TAG = "KdeClipBridge"
         private const val EXIT_ANIMATION_DURATION_MS = 200L
+        private const val FOCUS_LOSS_GRACE_PERIOD_MS = 400L
         private const val FOREGROUND_POLL_INTERVAL_MS = 500L
         private const val FOREGROUND_QUERY_WINDOW_MS = 10_000L
         private const val SYSTEMUI_PACKAGE = "com.android.systemui"

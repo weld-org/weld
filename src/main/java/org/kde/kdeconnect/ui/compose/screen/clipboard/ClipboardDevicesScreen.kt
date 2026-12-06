@@ -53,6 +53,7 @@ import kotlinx.coroutines.delay
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.plugins.Plugin
+import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect_tp.R
@@ -212,6 +213,12 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
             onCheckedChange = {
                 clipboardEnabled = it
                 device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
+                if (it) {
+                    // Re-arm the global watcher if the quick tile had turned it off - otherwise
+                    // the tile (and the actual phone -> PC auto-detection) stays dormant even
+                    // though this device is now nominally "enabled" again.
+                    ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                }
             },
         ) {
             Icon(
@@ -232,6 +239,12 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
                     device.pauseAllPlugins()
                 }
                 clipboardEnabled = device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY)
+                if (clipboardEnabled) {
+                    // Same reasoning as the clipboard toggle above: resuming "all features" can
+                    // bring Clipboard back on for this device too (if it was on before pausing),
+                    // and that should likewise re-arm a dormant global watcher.
+                    ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                }
             },
         ) {
             Icon(
