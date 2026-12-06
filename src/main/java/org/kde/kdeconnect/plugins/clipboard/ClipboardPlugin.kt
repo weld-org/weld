@@ -91,11 +91,10 @@ class ClipboardPlugin : Plugin() {
                     true
                 }
             }
-            findPreference<Preference>(getString(R.string.clipboard_preference_key_shizuku_recheck))?.apply {
-                onPreferenceClickListener = Preference.OnPreferenceClickListener {
+            findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status))?.apply {
+                onRecheckClick = {
                     ClipboardListener.instance(requireContext()).recheckShizukuConnection()
                     updateShizukuStatus()
-                    true
                 }
             }
         }
@@ -135,7 +134,7 @@ class ClipboardPlugin : Plugin() {
         }
 
         private fun updateShizukuStatus() {
-            val statusPreference = findPreference<Preference>(getString(R.string.clipboard_preference_key_shizuku_status)) ?: return
+            val statusPreference = findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status)) ?: return
             val ctx = requireContext()
             val shizukuStatus = ClipboardListener.instance(ctx).shizukuMonitorStatus()
             val overlayGranted = Settings.canDrawOverlays(ctx)
@@ -163,8 +162,7 @@ class ClipboardPlugin : Plugin() {
             statusPreference.icon?.mutate()?.setTint(color)
 
             // Nothing to retry if the switch itself is off.
-            findPreference<Preference>(getString(R.string.clipboard_preference_key_shizuku_recheck))?.isVisible =
-                shizukuStatus != ClipboardListener.ShizukuMonitorStatus.DISABLED
+            statusPreference.showRecheckButton = shizukuStatus != ClipboardListener.ShizukuMonitorStatus.DISABLED
 
             // Tapping the row is always the single most useful next step for whatever state
             // it's showing: get Shizuku if it's missing, or jump straight to it to start/check
