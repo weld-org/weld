@@ -27,11 +27,16 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
      provides (preference_widget_switch.xml, the stock Switch) - not overridden here, so this
      switch's own rendering has zero chance of diverging from "skip sensitive" or any other
      SwitchPreference on this screen. -->
+<!-- minHeight=88dp and the summary's 2-line cap match preference_fixed_height.xml /
+     preference_fixed_height_with_icon.xml, used by every other preference on this screen - so
+     every row ends up the same height instead of each wrapping to its own natural size (which
+     read as visibly uneven, especially for a long title/summary like this one's). Truncating the
+     summary is safe here specifically because there's still the (i) button for the full text. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="?android:attr/listPreferredItemHeightSmall"
+    android:minHeight="88dp"
     android:gravity="center_vertical"
     android:paddingLeft="?android:attr/listPreferredItemPaddingLeft"
     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
@@ -65,7 +70,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:layout_toStartOf="@+id/button_info"
             android:singleLine="true"
             android:textAppearance="?android:attr/textAppearanceListItem"
-            android:ellipsize="marquee" />
+            android:ellipsize="end" />
 
         <ImageView
             android:id="@+id/button_info"
@@ -89,7 +94,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:layout_gravity="start"
             android:textAlignment="viewStart"
             android:textColor="?android:attr/textColorSecondary"
-            android:maxLines="10"
+            android:maxLines="2"
+            android:ellipsize="end"
             style="@style/PreferenceSummaryTextStyle" />
 
     </RelativeLayout>

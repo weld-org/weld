@@ -21,6 +21,7 @@ import org.kde.kdeconnect_tp.R
  */
 class ShizukuStatusPreference(context: Context, attrs: AttributeSet?) : Preference(context, attrs) {
     init {
+        layoutResource = R.layout.preference_fixed_height_with_icon
         widgetLayoutResource = R.layout.preference_widget_refresh_button
     }
 
