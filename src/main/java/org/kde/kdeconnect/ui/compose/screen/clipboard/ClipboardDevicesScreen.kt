@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -217,6 +218,17 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     val buttonSize = 36.dp
     val iconSize = 18.dp
     val buttonShape = MaterialTheme.shapes.small
+    val buttonSpacing = 10.dp
+
+    // The gear icon only lands in the same horizontal spot across every row - forming a clean
+    // column down the list - if the *total* width of whatever follows the (weight(1f)) device
+    // name is the same regardless of row type. A connected row's trailing width is
+    // gear + gap + clipboard + gap + wrench; reserving that same total width for the "Connect"
+    // affordance on a disconnected row (instead of letting it size to its own text) is what keeps
+    // the gear column aligned - confirmed on-device that without this, a disconnected row's
+    // narrower trailing content let its own weight(1f) name take extra space, nudging that row's
+    // gear button left of every connected row's.
+    val connectBoxWidth = buttonSize * 2 + buttonSpacing
 
     // A visible "perimeter" per device, sitting between the outer card's large rounding and the
     // buttons' small rounding instead of jumping straight from one to the other - was previously
@@ -239,7 +251,7 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
             .heightIn(min = 52.dp)
             .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
         Text(
             device.name,
@@ -303,7 +315,12 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
         }
 
         if (!connected) {
-            Box(modifier = Modifier.height(buttonSize), contentAlignment = Alignment.Center) {
+            // widthIn(min=), not a hard width(): guarantees the column-alignment case below while
+            // still letting a longer translation of "Connect" grow past it rather than clip.
+            Box(
+                modifier = Modifier.widthIn(min = connectBoxWidth).height(buttonSize),
+                contentAlignment = Alignment.Center,
+            ) {
                 TextButton(onClick = { device.requestPairing() }) {
                     Text(
                         stringResource(R.string.clipboard_devices_action_connect),
