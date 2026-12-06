@@ -110,7 +110,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        if (redirectClipboardSyncTileLongPress()) {
+        if (isClipboardSyncTileLongPress() && ClipboardListener.isDevicesPopupPreferenceEnabled(this)) {
+            showDevicesPopupAndFinish()
             return
         }
 
@@ -202,6 +203,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 mNavigationView.setCheckedItem(mCurrentMenuEntry)
             }
 
+            isClipboardSyncTileLongPress() -> showDevicesPage()
+
             !showScreenFromIntent(intent) -> {
                 Log.i(TAG, "Loading selected device from persistent storage")
                 onDeviceSelected(preferences.getString(STATE_SELECTED_DEVICE, null))
@@ -239,7 +242,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // long-press redirect silently never matched whenever MainActivity was already in the
         // foreground (singleTop delivers here instead of onCreate in that case).
         setIntent(intent)
-        if (redirectClipboardSyncTileLongPress()) {
+        if (isClipboardSyncTileLongPress()) {
+            if (ClipboardListener.isDevicesPopupPreferenceEnabled(this)) showDevicesPopupAndFinish() else showDevicesPage()
             return
         }
         showScreenFromIntent(intent)
@@ -258,43 +262,42 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * back-stack/window ever becomes visible or part of this interaction at all. Returns true if
      * it did so, meaning this Activity should do nothing else with the intent.
      */
-    private fun redirectClipboardSyncTileLongPress(): Boolean {
+    /** Whether this launch is ClipboardSyncTileService's long-press (vs upstream's own
+     * ClipboardTileService, which shares this Activity's QS_TILE_PREFERENCES intent-filter - only
+     * one activity per app may declare it - and is told apart by EXTRA_COMPONENT_NAME). */
+    private fun isClipboardSyncTileLongPress(): Boolean {
+        if (intent?.action != TileService.ACTION_QS_TILE_PREFERENCES) return false
         val tileComponent = intent?.getParcelableExtraCompat<ComponentName>(Intent.EXTRA_COMPONENT_NAME)
-        Log.d(TAG, "redirectClipboardSyncTileLongPress: action=${intent?.action} component=$tileComponent")
-        if (intent?.action != TileService.ACTION_QS_TILE_PREFERENCES) {
-            return false
+        return tileComponent?.className == ClipboardSyncTileService::class.java.name
+    }
+
+    /** The tile long-press's default: Weld's Devices page, right here in the app - the Devices tab
+     * with the bottom bar, or the "Device controls" entry with the classic drawer. */
+    private fun showDevicesPage() {
+        if (bottomNav?.isActive == true) {
+            onDeviceSelected(null) // shown as Weld's Devices page, see WeldBottomNav.substitute
+        } else {
+            mCurrentMenuEntry = MENU_ENTRY_CLIPBOARD_DEVICES
+            mNavigationView.setCheckedItem(MENU_ENTRY_CLIPBOARD_DEVICES)
+            setContentFragment(ClipboardDevicesFragment())
         }
-        if (tileComponent?.className != ClipboardSyncTileService::class.java.name) {
-            return false
-        }
-        if (!ClipboardListener.isDevicesPopupPreferenceEnabled(this)) {
-            // Default: the in-app Devices page, started inside this same task, then MainActivity
-            // steps out of the way - plain finish(), not finishAndRemoveTask(), which would take
-            // the just-started page down with it. Back from the page returns to whatever app the
-            // user was in, like any page opened from a notification.
-            startActivity(Intent(this, ClipboardDevicesActivity::class.java))
-            finish()
-            return true
-        }
+    }
+
+    /**
+     * The tile long-press with the opt-in floating popup: starts ClipboardDevicesOverlayService
+     * and gets out of the way without ever showing any of this Activity's own UI.
+     */
+    private fun showDevicesPopupAndFinish() {
         startService(Intent(this, ClipboardDevicesOverlayService::class.java))
         if (!isFinishing) {
-            // finishAndRemoveTask(), not plain finish(): confirmed via logging that whenever this
-            // function actually runs, it always matches correctly - so the real, intermittent bug
-            // was never a matching failure. It was the task surviving a plain finish() and
-            // lingering in Recents, which let the system sometimes just resurface that existing
-            // task directly on a later long-press (showing whatever was last on top of it)
-            // instead of redelivering the tile's intent to any MainActivity callback at all - so
-            // this code never even ran in the failure case, no matter what it checked for. Leaving
-            // no task behind forces every long-press to go through a fresh onCreate() every time.
+            // finishAndRemoveTask(), not plain finish(): a task surviving a plain finish() lingers
+            // in Recents, and the system could then resurface it directly on a later long-press
+            // (showing whatever was last on top) instead of redelivering the tile's intent here.
             finishAndRemoveTask()
-            // Without this, the system still plays its normal activity-transition animation for
-            // MainActivity's launch-then-immediate-finish (even though it never draws anything) -
-            // seen on-device as whatever app was in the foreground visibly sliding out and back in.
-            // Suppresses both the (invisible) enter and the exit transition for this finish().
+            // Suppresses this launch-then-immediate-finish's own activity transition.
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
         }
-        return true
     }
 
     /**
@@ -446,7 +449,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun setContentFragment(fragment: Fragment) {
         supportFragmentManager
             .beginTransaction()
-            .replace(R.id.container, fragment)
+            .replace(R.id.container, bottomNav?.substitute(fragment) ?: fragment)
             .commit()
     }
 

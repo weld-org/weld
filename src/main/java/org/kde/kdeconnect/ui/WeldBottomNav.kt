@@ -54,13 +54,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import com.google.android.material.navigation.NavigationView
 import org.kde.kdeconnect.ui.compose.KdeTheme
 import org.kde.kdeconnect_tp.R
 
 /**
- * Weld's floating bottom navigation bar for phones, replacing upstream's hamburger drawer.
+ * Weld's floating bottom navigation bar for phones (Devices, Settings), replacing upstream's
+ * hamburger drawer.
  *
  * Compatibility layer, so upstream changes to the drawer flow through instead of conflicting:
  * upstream keeps building its drawer menu and handling selections exactly as before - the drawer
@@ -111,12 +113,21 @@ class WeldBottomNav private constructor(
     fun onEntrySelected(entry: Int) {
         selectedEntry = entry
         when {
-            entry == ids.devices -> lastDevice = null
+            entry == ids.devices || entry == ids.controls -> lastDevice = null
             entry >= ids.firstDeviceId -> lastDevice = currentDevice()
             entry == ids.settings || entry == ids.about -> lastSettingsEntry = entry
         }
         aboutBackCallback.isEnabled = active && entry == ids.about
     }
+
+    /**
+     * Called by MainActivity for every fragment it's about to show. Wherever upstream would show
+     * its own device list (PairingFragment) - the Devices entry, the default screen, back from a
+     * device - Weld's Devices page is shown instead: one device list, with the clipboard and
+     * all-features toggles on each row. Upstream's list still shows in classic-drawer mode.
+     */
+    fun substitute(fragment: Fragment): Fragment =
+        if (active && fragment is PairingFragment) ClipboardDevicesFragment() else fragment
 
     fun registerBackCallback() = activity.onBackPressedDispatcher.addCallback(aboutBackCallback)
 
@@ -186,24 +197,18 @@ class WeldBottomNav private constructor(
                     modifier = Modifier.padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    val onDevicesTab = entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId
                     Tab(
-                        selected = entry == ids.devices || entry >= ids.firstDeviceId,
+                        selected = onDevicesTab,
                         icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.devices),
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            val here = entry == ids.devices || entry >= ids.firstDeviceId
+                            val here = onDevicesTab
                             // Tapping the current tab goes to its top level; another tab, to where it was left.
                             val device = lastDevice
                             if (!here && device != null) openDevice(device) else open(ids.devices)
                         },
-                    )
-                    Tab(
-                        selected = entry == ids.controls,
-                        icon = { Icon(painterResource(R.drawable.ic_baseline_content_paste_24), null, Modifier.size(24.dp)) },
-                        label = stringResource(R.string.bottom_nav_controls),
-                        modifier = Modifier.weight(1f),
-                        onClick = { open(ids.controls) },
                     )
                     Tab(
                         selected = entry == ids.settings || entry == ids.about,

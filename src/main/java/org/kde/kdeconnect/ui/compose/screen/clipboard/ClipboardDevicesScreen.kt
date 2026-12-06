@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalButton
@@ -43,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -77,47 +78,22 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.ui.MainActivity
 import org.kde.kdeconnect.ui.PluginSettingsActivity
-import org.kde.kdeconnect.ui.compose.KdeTopAppBar
 import org.kde.kdeconnect_tp.R
 import kotlin.math.roundToInt
 
 private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.java)
 
 /**
- * Full-page version of the devices list, hosted by ClipboardDevicesActivity - the default target of
- * the quick tile's long-press. Same rows/behavior as the floating popup ([ClipboardDevicesScreen]),
- * which is now opt-in: a normal in-app page has none of the overlay's platform problems (the OS
- * force-hiding third-party overlays over sensitive screens, the trampoline's open-then-close task
- * transition), just an ordinary "app opens" transition.
+ * The in-app Devices page (the bottom bar's Devices tab, or the "Device controls" drawer entry in
+ * classic-drawer mode), hosted by ClipboardDevicesFragment. Same rows as the floating popup
+ * ([ClipboardDevicesScreen]), plus a [header] slot for the page's warnings/empty-state text.
  */
 @Composable
-fun ClipboardDevicesPage(onNavigateUp: () -> Unit) {
-    val context = LocalContext.current
-    Scaffold(
-        topBar = {
-            KdeTopAppBar(
-                title = stringResource(R.string.clipboard_devices_title),
-                navIconDescription = stringResource(androidx.appcompat.R.string.abc_action_bar_up_description),
-                navIconOnClick = onNavigateUp,
-            )
-        },
-    ) { innerPadding ->
-        ClipboardDevicesPageContent(
-            // Opened from the tile, outside MainActivity: start it on top, so back returns here.
-            onOpenDevice = { device ->
-                context.startActivity(
-                    Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEVICE_ID, device.deviceId),
-                )
-            },
-            modifier = Modifier.padding(innerPadding),
-        )
-    }
-}
-
-/** The page's body without a toolbar - also used as the Controls tab's content inside
- * MainActivity, whose own toolbar is already there. */
-@Composable
-fun ClipboardDevicesPageContent(onOpenDevice: (Device) -> Unit, modifier: Modifier = Modifier) {
+fun ClipboardDevicesPageContent(
+    onOpenDevice: (Device) -> Unit,
+    modifier: Modifier = Modifier,
+    header: @Composable (isEmpty: Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -127,9 +103,10 @@ fun ClipboardDevicesPageContent(onOpenDevice: (Device) -> Unit, modifier: Modifi
             roundLastRowBottom = false,
             comfortable = true,
             onOpenDevice = onOpenDevice,
+            header = header,
             // A normal launch within our own task - back returns here, unlike the popup path.
-            onOpenSettings = { device ->
-                context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY))
+            onOpenSettings = { device, pluginKey ->
+                context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
             },
             onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } },
         )
@@ -143,10 +120,11 @@ fun ClipboardDevicesPageContent(onOpenDevice: (Device) -> Unit, modifier: Modifi
 private fun ClipboardDeviceList(
     modifier: Modifier,
     roundLastRowBottom: Boolean,
-    onOpenSettings: (Device) -> Unit,
+    onOpenSettings: (Device, pluginKey: String?) -> Unit,
     onMessage: (String) -> Unit,
     onOpenDevice: (Device) -> Unit,
     comfortable: Boolean = false,
+    header: @Composable (isEmpty: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var devices by remember {
@@ -194,6 +172,7 @@ private fun ClipboardDeviceList(
         // The full page has room to breathe; the popup stays compact.
         verticalArrangement = Arrangement.spacedBy(if (comfortable) 12.dp else 8.dp),
     ) {
+        item(key = "header") { header(devices.isEmpty()) }
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
             DeviceRow(
                 device,
@@ -308,12 +287,12 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
             ClipboardDeviceList(
                 modifier = Modifier.heightIn(max = 420.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 roundLastRowBottom = true,
-                onOpenSettings = { device ->
+                onOpenSettings = { device, pluginKey ->
                     // PluginSettingsActivity shares MainActivity's default taskAffinity, so
                     // FLAG_ACTIVITY_NEW_TASK alone isn't enough - Android's task-matching would
                     // just find and reuse MainActivity's existing task (if still around) instead
                     // of creating a separate one. MULTIPLE_TASK forces a genuinely new task.
-                    val intent = PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY).apply {
+                    val intent = PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                     }
                     context.startActivity(intent)
@@ -345,7 +324,7 @@ private fun DeviceRow(
     device: Device,
     refreshTick: Int,
     roundBottomCorners: Boolean,
-    onOpenSettings: (Device) -> Unit,
+    onOpenSettings: (Device, pluginKey: String?) -> Unit,
     onMessage: (String) -> Unit,
     onOpenDevice: (Device) -> Unit,
     comfortable: Boolean,
@@ -446,16 +425,35 @@ private fun DeviceRow(
         // (FilledIconButton vs FilledIconToggleButton vs TextButton). This Box is an external,
         // consistent bounding box none of that internal variation can affect.
         Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+            // A small menu rather than a second button: both destinations stay one tap away
+            // without crowding the row (a fourth button would break the gear-column alignment).
+            var settingsMenuOpen by remember { mutableStateOf(false) }
             FilledIconButton(
                 modifier = Modifier.size(buttonSize),
                 shape = buttonShape,
                 colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                onClick = { onOpenSettings(device) },
+                onClick = { settingsMenuOpen = true },
             ) {
                 Icon(
                     painterResource(R.drawable.ic_settings_24dp),
                     contentDescription = stringResource(R.string.settings),
                     modifier = Modifier.size(iconSize),
+                )
+            }
+            DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.clipboard_devices_menu_clipboard_settings)) },
+                    onClick = {
+                        settingsMenuOpen = false
+                        onOpenSettings(device, CLIPBOARD_PLUGIN_KEY)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.clipboard_devices_menu_plugin_settings)) },
+                    onClick = {
+                        settingsMenuOpen = false
+                        onOpenSettings(device, null)
+                    },
                 )
             }
         }
