@@ -103,7 +103,11 @@ class ClipboardPlugin : Plugin() {
                 onRecheckClick = {
                     ClipboardListener.instance(requireContext()).recheckShizukuConnection()
                     updateShizukuStatus()
-                    Snackbar.make(requireView(), R.string.clipboard_shizuku_recheck_snackbar, Snackbar.LENGTH_SHORT).show()
+                    // Reports the actual resulting status, not a generic "checking..." placeholder -
+                    // the recheck is synchronous in the common case (already connected, nothing to
+                    // do), so by this point the status already reflects the outcome.
+                    val (textRes, _) = shizukuStatusTextAndColor(requireContext())
+                    Snackbar.make(requireView(), textRes, Snackbar.LENGTH_SHORT).show()
                 }
             }
         }
@@ -166,14 +170,14 @@ class ClipboardPlugin : Plugin() {
             }
         }
 
-        private fun updateShizukuStatus() {
-            val statusPreference = findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status)) ?: return
-            val ctx = requireContext()
+        /** Shared by the status row's own summary/icon and the recheck button's Snackbar, so the
+         * two can never disagree about what the current status actually is. */
+        private fun shizukuStatusTextAndColor(ctx: Context): Pair<Int, Int> {
             val shizukuStatus = ClipboardListener.instance(ctx).shizukuMonitorStatus()
             val overlayGranted = Settings.canDrawOverlays(ctx)
             val shizukuInstalled = isShizukuAppInstalled(ctx)
 
-            val (textRes, color) = when {
+            return when {
                 shizukuStatus == ClipboardListener.ShizukuMonitorStatus.DISABLED ->
                     R.string.clipboard_shizuku_status_disabled to COLOR_GRAY
                 shizukuStatus == ClipboardListener.ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING && !shizukuInstalled ->
@@ -191,6 +195,13 @@ class ClipboardPlugin : Plugin() {
                 else ->
                     R.string.clipboard_shizuku_status_working to COLOR_GREEN
             }
+        }
+
+        private fun updateShizukuStatus() {
+            val statusPreference = findPreference<ShizukuStatusPreference>(getString(R.string.clipboard_preference_key_shizuku_status)) ?: return
+            val ctx = requireContext()
+            val shizukuStatus = ClipboardListener.instance(ctx).shizukuMonitorStatus()
+            val (textRes, color) = shizukuStatusTextAndColor(ctx)
             statusPreference.summary = getString(textRes)
             statusPreference.icon?.mutate()?.setTint(color)
 

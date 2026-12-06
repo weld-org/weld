@@ -5,18 +5,25 @@ SPDX-FileCopyrightText: 2026 Marco
 SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 -->
 
-<!-- A full-row layoutResource for InfoSwitchPreference, replacing the library's own
-     preference_material.xml (reproduced here field-for-field, including the shared
-     @layout/image_frame include and PreferenceSummaryTextStyle, so title/icon/summary still
-     render identically to every stock preference on this screen) - needed because the info
-     button has to live in its own independently-clickable region (the "content" area, where the
-     title/summary already are) rather than crammed next to the switch in the widget_frame.
-     Confirmed on-device that a small gap there still wasn't enough: the switch and info button
-     remained two small adjacent targets at the row's far edge, easy to miss the right one.
-     Putting the info affordance over on the title/summary side, with a real gap before the
-     switch, structurally can't be mistaken for the switch anymore.
+<!-- A full-row layoutResource for InfoSwitchPreference, modeled on the library's own
+     preference_material.xml (reusing its PreferenceSummaryTextStyle, so summary text still
+     matches every stock preference on this screen) - needed because the info button has to live
+     in its own independently-clickable region (the "content" area, where the title/summary
+     already are) rather than crammed next to the switch in the widget_frame. Confirmed on-device
+     that a small gap there still wasn't enough: the switch and info button remained two small
+     adjacent targets at the row's far edge, easy to miss the right one. Putting the info
+     affordance over on the title/summary side, with a real gap before the switch, structurally
+     can't be mistaken for the switch anymore. -->
+<!-- No <include layout="@layout/image_frame"/> (unlike the stock layout this is modeled on):
+     these rows never show a leading icon, and isIconSpaceReserved=false didn't stop it reserving
+     space anyway, so the element is left out of the layout entirely instead. -->
+<!-- The title needs BOTH layout_alignParentStart and layout_toStartOf(button_info): with only
+     the latter (confirmed on-device, a real bug not just theory - the title and summary both
+     rendered shifted right by a consistent amount whenever the title text was shorter than the
+     full available row width), RelativeLayout had only a right-edge anchor to work from and
+     floated the text block right-aligned toward the icon instead of flush left. -->
 
-     widgetLayoutResource is deliberately left as whatever SwitchPreference's own style already
+<!-- widgetLayoutResource is deliberately left as whatever SwitchPreference's own style already
      provides (preference_widget_switch.xml, the stock Switch) - not overridden here, so this
      switch's own rendering has zero chance of diverging from "skip sensitive" or any other
      SwitchPreference on this screen. -->
@@ -54,6 +61,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:id="@android:id/title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
             android:layout_toStartOf="@+id/button_info"
             android:singleLine="true"
             android:textAppearance="?android:attr/textAppearanceListItem"
