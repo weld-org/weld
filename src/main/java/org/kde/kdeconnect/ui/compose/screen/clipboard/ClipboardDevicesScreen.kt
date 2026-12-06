@@ -170,7 +170,11 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
                 // find and reuse MainActivity's existing task (if still around) instead of
                 // creating a separate one, leaving PluginSettingsActivity tangled up with whatever
                 // that task last showed. MULTIPLE_TASK forces a genuinely new task regardless.
-                val intent = PluginSettingsActivity.createIntent(context, device.deviceId).apply {
+                // pluginKey deep-links straight to the Clipboard plugin's own settings fragment
+                // (Shizuku toggle, experimental direct-read switch, etc.) instead of landing on
+                // the generic "all plugins for this device" list first - this button is reached
+                // from a clipboard-specific popup, so that's the page it should actually open.
+                val intent = PluginSettingsActivity.createIntent(context, device.deviceId, CLIPBOARD_PLUGIN_KEY).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                 }
                 context.startActivity(intent)
