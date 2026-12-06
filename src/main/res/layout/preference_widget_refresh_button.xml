@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+
+<!-- Placed into the standard android:id/widget_frame of ShizukuStatusPreference's row - see
+     Preference.widgetLayoutResource. A plain framework ImageButton, matching the rest of this
+     settings screen's framework-Preference look rather than pulling in a Material button just
+     for one icon. -->
+<ImageButton
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/button_refresh"
+    android:layout_width="48dp"
+    android:layout_height="48dp"
+    android:background="?android:attr/selectableItemBackgroundBorderless"
+    android:scaleType="centerInside"
+    android:padding="12dp"
+    android:src="@drawable/ic_action_refresh_24dp"
+    android:tint="?android:attr/colorControlNormal" />
