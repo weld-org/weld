@@ -43,6 +43,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
@@ -117,6 +121,15 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
             )
             refreshTick++
         }
+    }
+
+    // Confirms what a toggle tap in the list below actually did ("Clipboard sharing turned off
+    // for <device>") - there's no other feedback for that otherwise, since the toggle's own
+    // visual state change is easy to miss in a list that can already be re-polling/animating.
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { message ->
+        coroutineScope.launch { snackbarHostState.showSnackbar(message) }
     }
 
     // Lets the card be dragged by its title bar - plain Compose offset, not a WindowManager move:
@@ -206,15 +219,32 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
-                    DeviceRow(device, refreshTick, isLast = index == devices.lastIndex, onNavigateAway = onClose)
+                    DeviceRow(
+                        device,
+                        refreshTick,
+                        isLast = index == devices.lastIndex,
+                        onNavigateAway = onClose,
+                        onMessage = showMessage,
+                    )
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(bottom = 16.dp),
+        )
     }
 }
 
 @Composable
-private fun DeviceRow(device: Device, refreshTick: Int, isLast: Boolean, onNavigateAway: () -> Unit) {
+private fun DeviceRow(
+    device: Device,
+    refreshTick: Int,
+    isLast: Boolean,
+    onNavigateAway: () -> Unit,
+    onMessage: (String) -> Unit,
+) {
     val context = LocalContext.current
     val connected = device.isPaired && device.isReachable
 
@@ -394,6 +424,12 @@ private fun DeviceRow(device: Device, refreshTick: Int, isLast: Boolean, onNavig
                         // dormant even though this device is now nominally "enabled" again.
                         ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
                     }
+                    onMessage(
+                        context.getString(
+                            if (it) R.string.clipboard_devices_toast_clipboard_on else R.string.clipboard_devices_toast_clipboard_off,
+                            device.name,
+                        ),
+                    )
                 },
             ) {
                 Icon(
@@ -422,6 +458,12 @@ private fun DeviceRow(device: Device, refreshTick: Int, isLast: Boolean, onNavig
                         // pausing), and that should likewise re-arm a dormant global watcher.
                         ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
                     }
+                    onMessage(
+                        context.getString(
+                            if (checked) R.string.clipboard_devices_toast_all_on else R.string.clipboard_devices_toast_all_off,
+                            device.name,
+                        ),
+                    )
                 },
             ) {
                 Icon(

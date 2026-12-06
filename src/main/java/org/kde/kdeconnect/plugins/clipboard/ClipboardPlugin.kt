@@ -12,8 +12,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Rect
+import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,7 +22,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.VisibleForTesting
@@ -32,6 +32,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreference
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.snackbar.Snackbar
 import org.kde.kdeconnect.NetworkPacket
 import org.kde.kdeconnect.plugins.Plugin
@@ -110,27 +111,40 @@ class ClipboardPlugin : Plugin() {
                     Snackbar.make(requireView(), textRes, Snackbar.LENGTH_SHORT).show()
                 }
             }
+
         }
 
-        // A plain visual gap between every top-level row, not a hairline divider line - this
-        // screen already uses spacing (not dividers) for separation elsewhere in the app (the
-        // popup's device rows), so matching that instead of introducing a new visual element
-        // here. RecyclerView ItemDecoration is the standard way to add spacing without touching
-        // every individual Preference's own layoutResource (including the stock ones this screen
-        // doesn't otherwise customize, eg. "skip sensitive").
+        // A plain hairline divider between each top-level row - the standard Android Settings
+        // look (lighter than wrapping each row in its own bordered/elevated card, which was the
+        // other option on the table). Preference.mAllowDividerAbove/Below turned out to be
+        // private fields with no public setter in this androidx.preference version (confirmed by
+        // decompiling the library, not assumed) - likely only ever set internally at
+        // PreferenceCategory boundaries, not something preference authors can opt individual rows
+        // into. Drawing the line directly via ItemDecoration.onDraw() instead, replacing the
+        // earlier spacing-only attempt (which read as too light even at 20dp).
         override fun onCreateRecyclerView(
             inflater: LayoutInflater,
             parent: ViewGroup,
             savedInstanceState: Bundle?,
         ): RecyclerView {
             val recyclerView = super.onCreateRecyclerView(inflater, parent, savedInstanceState)
-            // 8dp was tried first and reported as not visible at all - these rows already carry
-            // 16dp of their own top/bottom padding, so a small addition on top of that didn't read
-            // as a distinct new gap. This is clearly larger than that existing padding instead.
-            val spacing = (20 * resources.displayMetrics.density).toInt()
+            val dividerColor = MaterialColors.getColor(
+                recyclerView,
+                com.google.android.material.R.attr.colorOutlineVariant,
+                Color.GRAY,
+            )
+            val paint = Paint().apply {
+                color = dividerColor
+                strokeWidth = resources.displayMetrics.density
+            }
             recyclerView.addItemDecoration(object : RecyclerView.ItemDecoration() {
-                override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
-                    outRect.top = spacing
+                override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+                    // Skip the line below the last child - nothing to separate it from.
+                    for (i in 0 until parent.childCount - 1) {
+                        val child = parent.getChildAt(i)
+                        val y = child.bottom.toFloat()
+                        canvas.drawLine(child.left.toFloat(), y, child.right.toFloat(), y, paint)
+                    }
                 }
             })
             return recyclerView
