@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -33,6 +34,7 @@ import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -178,10 +181,14 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     // A visible "perimeter" per device, sitting between the outer card's large rounding and the
     // buttons' small rounding instead of jumping straight from one to the other - was previously
     // just a bare Row separated by a HorizontalDivider, which read as a flat, undifferentiated
-    // list rather than distinct device entries.
+    // list rather than distinct device entries. A tonal fill (surfaceVariant) was tried first and
+    // confirmed on-device to be indistinguishable from the outer card's own background in both
+    // light and dark theme - an outline reads reliably regardless of how close those two tones
+    // happen to land, so this uses a border instead of a background color.
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
     Row(
@@ -191,7 +198,17 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
     ) {
         Text(
             device.name,
-            style = MaterialTheme.typography.titleMedium,
+            // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at
+            // the row's vertical center, matching the icon buttons next to it - without this, the
+            // text's layout box (which CenterVertically actually centers) is taller and offset
+            // from its visible glyphs, so the name looked vertically misaligned from the buttons
+            // despite the Row's own centering being correct (confirmed on-device, both themes).
+            style = MaterialTheme.typography.titleMedium.copy(
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -230,7 +247,15 @@ private fun DeviceRow(device: Device, refreshTick: Int, onNavigateAway: () -> Un
 
         if (!connected) {
             TextButton(onClick = { device.requestPairing() }) {
-                Text(stringResource(R.string.clipboard_devices_action_connect))
+                Text(
+                    stringResource(R.string.clipboard_devices_action_connect),
+                    style = LocalTextStyle.current.copy(
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both,
+                        ),
+                    ),
+                )
             }
             return@Row
         }
