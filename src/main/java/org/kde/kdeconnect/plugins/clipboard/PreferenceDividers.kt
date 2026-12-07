@@ -96,6 +96,31 @@ fun RecyclerView.addCardGroups() {
                 maxLines = if (uniform) 2 else Int.MAX_VALUE
                 ellipsize = if (uniform) android.text.TextUtils.TruncateAt.END else null
             }
+            // A switch row whose text got cut: tapping the text shows all of it, the rest of the
+            // row (the switch side) still toggles. Weld's own rows handle this themselves; rows
+            // without a switch keep their tap for their own action.
+            val block = (view.findViewById<android.view.View>(android.R.id.title))?.parent as? android.view.View
+            if (block != null && block !== view && preference !is InfoSwitchPreference && preference !is SubpageSwitchPreference) {
+                block.setOnClickListener(null)
+                block.isClickable = false
+                if (uniform && preference is androidx.preference.TwoStatePreference) {
+                    block.post {
+                        val cut = listOf(android.R.id.title, android.R.id.summary).any { id ->
+                            val layout = (view.findViewById<android.view.View>(id) as? android.widget.TextView)?.layout
+                            layout != null && (0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 }
+                        }
+                        if (cut) {
+                            block.setOnClickListener {
+                                com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                                    .setTitle(preference.title)
+                                    .setMessage(preference.summary)
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .show()
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
