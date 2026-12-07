@@ -8,6 +8,7 @@ package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import android.content.Intent
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
@@ -48,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +79,7 @@ import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
+import org.kde.kdeconnect.ui.CustomDevicesActivity
 import org.kde.kdeconnect.ui.MainActivity
 import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect_tp.R
@@ -102,8 +106,10 @@ fun ClipboardDevicesPageContent(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
             roundLastRowBottom = false,
             comfortable = true,
+            pullToRefresh = true,
             onOpenDevice = onOpenDevice,
             header = header,
+            footer = { AddDevicesByIpRow() },
             // A normal launch within our own task - back returns here, unlike the popup path.
             onOpenSettings = { device, pluginKey ->
                 context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
@@ -124,9 +130,12 @@ private fun ClipboardDeviceList(
     onMessage: (String) -> Unit,
     onOpenDevice: (Device) -> Unit,
     comfortable: Boolean = false,
+    pullToRefresh: Boolean = false,
     header: @Composable (isEmpty: Boolean) -> Unit = {},
+    footer: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var devices by remember {
         mutableStateOf(KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired })
     }
@@ -147,8 +156,26 @@ private fun ClipboardDeviceList(
     // competing with the overlay opening on a cold, not-yet-warmed-up process - rather than
     // discovery never starting at all. Calling it again here directly is a cheap, safe nudge
     // either way. The logging below is there so a future repro gives real evidence instead of
-    // more guessing.
-    BackgroundService.ForceRefreshConnections(context.applicationContext)
+    // more guessing. In a LaunchedEffect so it runs once when the list appears - called straight
+    // from the composable body it re-ran on every recomposition, ie. every 2s poll below.
+    LaunchedEffect(Unit) { BackgroundService.ForceRefreshConnections(context.applicationContext) }
+
+    fun reloadDevices() {
+        devices = KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired }
+        refreshTick++
+    }
+
+    // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
+    var isRefreshing by remember { mutableStateOf(false) }
+    val onRefresh: () -> Unit = {
+        coroutineScope.launch {
+            isRefreshing = true
+            BackgroundService.ForceRefreshConnections(context.applicationContext)
+            delay(1500)
+            reloadDevices()
+            isRefreshing = false
+        }
+    }
 
     // Reachability can change while this screen is open (a device goes on/offline); cheap enough
     // to just re-poll - same approach the Clipboard plugin's own settings screen already uses for
@@ -167,8 +194,9 @@ private fun ClipboardDeviceList(
         }
     }
 
+    val list = @Composable { listModifier: Modifier ->
     LazyColumn(
-        modifier = modifier,
+        modifier = listModifier,
         // The full page has room to breathe; the popup stays compact.
         verticalArrangement = Arrangement.spacedBy(if (comfortable) 12.dp else 8.dp),
     ) {
@@ -184,11 +212,44 @@ private fun ClipboardDeviceList(
                 comfortable = comfortable,
             )
         }
+        item(key = "footer") { footer() }
+    }
+    }
+
+    if (pullToRefresh) {
+        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = modifier) {
+            list(Modifier.fillMaxSize())
+        }
+    } else {
+        list(modifier)
+    }
+}
+
+/** Upstream's "Add devices by IP" screen, previously only in its device list's overflow menu -
+ * here as the last entry of the list, in the same shape as the device rows. */
+@Composable
+private fun AddDevicesByIpRow() {
+    val context = LocalContext.current
+    Surface(
+        onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
+        shape = MaterialTheme.shapes.medium,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.custom_device_list), style = MaterialTheme.typography.titleSmall)
+        }
     }
 }
 
 /** The floating-overlay version, hosted by ClipboardDevicesOverlayService - opt-in via the
- * Clipboard settings' "open as a floating popup" switch; the default is [ClipboardDevicesPage]. */
+ * Clipboard settings' "open as a floating popup" switch; the default is [ClipboardDevicesPageContent]. */
 @Composable
 fun ClipboardDevicesScreen(onClose: () -> Unit) {
     val context = LocalContext.current
@@ -332,10 +393,12 @@ private fun DeviceRow(
     val context = LocalContext.current
     val connected = device.isPaired && device.isReachable
 
-    val buttonSize = 36.dp
-    val iconSize = 18.dp
+    // The full page scales every part of a row together (buttons, icons, gaps, dot, height), so
+    // alignment and proportions stay exactly as in the compact popup - just easier to hit.
+    val buttonSize = if (comfortable) 40.dp else 36.dp
+    val iconSize = if (comfortable) 20.dp else 18.dp
     val buttonShape = MaterialTheme.shapes.small
-    val buttonSpacing = 10.dp
+    val buttonSpacing = if (comfortable) 12.dp else 10.dp
     val rowCornerRadius = 12.dp // matches MaterialTheme.shapes.medium's actual radius
 
     // The gear icon only lands in the same horizontal spot across every row - forming a clean
@@ -382,7 +445,7 @@ private fun DeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (comfortable) 64.dp else 52.dp)
+            .heightIn(min = if (comfortable) 76.dp else 52.dp)
             .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
@@ -393,7 +456,7 @@ private fun DeviceRow(
         // reopen that same bug from the other side of the row.
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .size(if (comfortable) 10.dp else 8.dp)
                 .background(
                     color = if (connected) Color(0xFF4CAF50) else MaterialTheme.colorScheme.outlineVariant,
                     shape = CircleShape,
