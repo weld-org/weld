@@ -1,0 +1,325 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.kde.kdeconnect.ui.compose.screen.device
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.kde.kdeconnect.Device
+import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
+import org.kde.kdeconnect.plugins.Plugin
+import org.kde.kdeconnect.plugins.PluginFactory
+import org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceState
+import org.kde.kdeconnect.ui.compose.screen.clipboard.PowerButton
+import org.kde.kdeconnect_tp.R
+
+/** A tappable entry on the page: one of a plugin's buttons or menu entries. */
+class WeldDeviceAction(val name: String, val iconRes: Int?, val onClick: () -> Unit)
+
+/**
+ * Weld's page for a paired, reachable device (WeldDeviceFragment), in place of upstream's big
+ * button tiles and permission list: a status card, the device's actions as a list, missing
+ * permissions only when there are any, and every feature with its switch and settings - the
+ * page upstream keeps behind "Plugin settings".
+ */
+@Composable
+fun WeldDeviceScreen(
+    device: Device,
+    refreshTick: Int,
+    statusLine: String,
+    detailLine: String?,
+    actions: List<WeldDeviceAction>,
+    needPermissions: List<Plugin>,
+    needOptionalPermissions: List<Plugin>,
+    onPowerClick: () -> Unit,
+    onNeedPermission: (Plugin) -> Unit,
+    onNeedOptionalPermission: (Plugin) -> Unit,
+    onFeatureToggled: (pluginKey: String, enabled: Boolean) -> Unit,
+    onOpenFeatureSettings: (pluginKey: String) -> Unit,
+) {
+    val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
+    val paused = remember(device.deviceId, refreshTick) { device.isAllPluginsPaused() }
+    val features = remember(device.deviceId, refreshTick) { PluginFactory.sortPluginList(device.supportedPlugins) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item(key = "status") {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 3.dp,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    PowerButton(
+                        state = if (paused) DeviceState.PAUSED else DeviceState.ACTIVE,
+                        size = 48.dp,
+                        iconSize = 24.dp,
+                        onClick = onPowerClick,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(statusLine, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (detailLine != null) {
+                            Text(
+                                detailLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (actions.isNotEmpty()) {
+            item(key = "actions") {
+                Section(stringResource(R.string.weld_device_section_actions)) {
+                    actions.forEachIndexed { index, action ->
+                        if (index > 0) RowDivider()
+                        ActionRow(action)
+                    }
+                }
+            }
+        }
+
+        val permissionCount = needPermissions.size + needOptionalPermissions.size
+        if (permissionCount > 0) {
+            item(key = "permissions") {
+                // More than a couple would push everything else far down: folded behind one row.
+                var expanded by remember { mutableStateOf(permissionCount <= 2) }
+                Section(stringResource(R.string.weld_device_section_permissions)) {
+                    if (permissionCount > 2) {
+                        PermissionSummaryRow(
+                            text = pluralStringResource(R.plurals.weld_device_permissions_summary, permissionCount, permissionCount),
+                            required = needPermissions.isNotEmpty(),
+                            expanded = expanded,
+                            onClick = { expanded = !expanded },
+                        )
+                    }
+                    if (expanded) {
+                        needPermissions.forEachIndexed { index, plugin ->
+                            if (index > 0 || permissionCount > 2) RowDivider()
+                            PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_required), required = true) {
+                                onNeedPermission(plugin)
+                            }
+                        }
+                        needOptionalPermissions.forEachIndexed { index, plugin ->
+                            if (index > 0 || needPermissions.isNotEmpty() || permissionCount > 2) RowDivider()
+                            PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_optional), required = false) {
+                                onNeedOptionalPermission(plugin)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "features") {
+            Section(stringResource(R.string.weld_device_section_features)) {
+                features.forEachIndexed { index, key ->
+                    if (index > 0) RowDivider()
+                    FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            tonalElevation = 3.dp,
+            shadowElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+}
+
+@Composable
+private fun ActionRow(action: WeldDeviceAction) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = action.onClick)
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Icon column kept even when an entry has no icon, so every label starts at the same spot.
+        Box24 {
+            if (action.iconRes != null) {
+                Icon(painterResource(action.iconRes), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            }
+        }
+        Text(action.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 16.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Box24(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun PermissionSummaryRow(text: String, required: Boolean, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box24 {
+            if (required) {
+                Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
+            } else {
+                Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            }
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 16.dp))
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PermissionRow(name: String, hint: String, required: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box24 {
+            if (required) {
+                Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
+            } else {
+                Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Android Settings' primary-switch row: the text opens the feature's settings (when it has
+ * some), the switch on the other side of the divider turns it on or off. */
+@Composable
+private fun FeatureRow(
+    device: Device,
+    pluginKey: String,
+    refreshTick: Int,
+    onToggled: (String, Boolean) -> Unit,
+    onOpenSettings: (String) -> Unit,
+) {
+    val info = remember(pluginKey) { PluginFactory.getPluginInfo(pluginKey) }
+    var enabled by remember(device.deviceId, pluginKey, refreshTick) { mutableStateOf(device.isPluginEnabled(pluginKey)) }
+    val hasSettings = info.hasSettings && enabled
+    val toggle = { value: Boolean ->
+        enabled = value
+        onToggled(pluginKey, value)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { if (hasSettings) onOpenSettings(pluginKey) else toggle(!enabled) }
+            .heightIn(min = 64.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(info.displayName, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                info.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (hasSettings) {
+            VerticalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(horizontal = 12.dp).height(32.dp),
+            )
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+        Switch(checked = enabled, onCheckedChange = toggle)
+    }
+}

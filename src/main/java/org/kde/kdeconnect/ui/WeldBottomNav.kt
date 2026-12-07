@@ -124,6 +124,8 @@ class WeldBottomNav private constructor(
             entry == ids.settings || entry == ids.about -> lastSettingsEntry = entry
         }
         aboutBackCallback.isEnabled = active && entry == ids.about
+        // A back arrow on pages below a tab's top level (a device, About), none on the tabs themselves.
+        if (active) activity.supportActionBar?.setDisplayHomeAsUpEnabled(entry >= ids.firstDeviceId || entry == ids.about)
     }
 
     /**
@@ -132,8 +134,20 @@ class WeldBottomNav private constructor(
      * device - Weld's Devices page is shown instead: one device list, with the clipboard and
      * all-features toggles on each row. Upstream's list still shows in classic-drawer mode.
      */
-    fun substitute(fragment: Fragment): Fragment =
-        if (active && fragment is PairingFragment) ClipboardDevicesFragment() else fragment
+    fun substitute(fragment: Fragment): Fragment = when {
+        !active -> fragment
+        fragment is PairingFragment -> ClipboardDevicesFragment()
+        fragment is DeviceFragment -> WeldDeviceFragment.from(fragment)
+        else -> fragment
+    }
+
+    /** The toolbar's up arrow on pages below a tab's top level; same as back. Returns false when
+     * the bar isn't in charge, leaving the button to upstream (the drawer). */
+    fun onUpPressed(): Boolean {
+        if (!active) return false
+        activity.onBackPressedDispatcher.onBackPressed()
+        return true
+    }
 
     fun registerBackCallback() = activity.onBackPressedDispatcher.addCallback(aboutBackCallback)
 
@@ -170,6 +184,8 @@ class WeldBottomNav private constructor(
     private fun attach() {
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
+        // The drawer toggle set a hamburger as the up icon; sub-pages need the plain back arrow.
+        activity.supportActionBar?.setHomeAsUpIndicator(null)
         barView.isVisible = true
         // The content keeps its full height and scrolls on under the floating bar (visible beside
         // and through its fade, rather than cut off along a straight line). Its screens already

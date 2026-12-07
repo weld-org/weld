@@ -358,6 +358,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return if (item.itemId == android.R.id.home) {
+            if (bottomNav?.onUpPressed() == true) return true
             mDrawerLayout?.openDrawer(mNavigationView)
             true
         } else {

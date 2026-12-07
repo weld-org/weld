@@ -1,0 +1,274 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.kde.kdeconnect.ui
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.core.view.MenuProvider
+import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.kde.kdeconnect.BackgroundService
+import org.kde.kdeconnect.Device
+import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.PairingHandler
+import org.kde.kdeconnect.helpers.security.SslHelper
+import org.kde.kdeconnect.plugins.Plugin
+import org.kde.kdeconnect.plugins.battery.BatteryPlugin
+import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
+import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
+import org.kde.kdeconnect.plugins.connectivityreport.ConnectivityReportPlugin
+import org.kde.kdeconnect.ui.compose.KdeTheme
+import org.kde.kdeconnect.ui.compose.screen.device.DeviceErrorScreen
+import org.kde.kdeconnect.ui.compose.screen.device.DevicePairingScreen
+import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceAction
+import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceScreen
+import org.kde.kdeconnect_tp.R
+
+/**
+ * Weld's device page, standing in for upstream's DeviceFragment while the bottom bar is on (see
+ * WeldBottomNav.substitute). A paired, reachable device gets [WeldDeviceScreen]; pairing and
+ * unreachable states keep upstream's own screens, so their logic stays theirs.
+ */
+class WeldDeviceFragment : Fragment() {
+
+    private val deviceId: String by lazy { requireArguments().getString(ARG_DEVICE_ID)!! }
+    private val device: Device? get() = KdeConnect.getInstance().getDevice(deviceId)
+
+    // Bumped whenever the device's plugins or pairing change, re-reading everything shown.
+    private var tick by mutableIntStateOf(0)
+    private var pairingError by mutableStateOf<String?>(null)
+    private var isRefreshing by mutableStateOf(false)
+
+    private val pluginsChangedListener = Device.PluginsChangedListener { refreshOnUi() }
+
+    private val pairingCallback = object : PairingHandler.PairingCallback {
+        override fun incomingPairRequest() = refreshOnUi()
+        override fun pairingSuccessful() = refreshOnUi()
+        override fun pairingFailed(error: String) {
+            activity?.runOnUiThread { pairingError = error; refresh() }
+        }
+        override fun unpaired(device: Device) {
+            activity?.runOnUiThread { pairingError = null; refresh() }
+        }
+    }
+
+    private fun refreshOnUi() {
+        activity?.runOnUiThread { refresh() }
+    }
+
+    private fun refresh() {
+        tick++
+        activity?.invalidateOptionsMenu()
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        // Back (and the toolbar's up arrow) returns to the Devices list.
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                (activity as? MainActivity)?.onDeviceSelected(null)
+            }
+        })
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { KdeTheme(requireContext()) { PageContent() } }
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val device = device ?: run {
+            (activity as? MainActivity)?.onDeviceSelected(null)
+            return
+        }
+        device.removePairingCallback(pairingCallback)
+        device.addPairingCallback(pairingCallback)
+        device.removePluginsChangedListener(pluginsChangedListener)
+        device.addPluginsChangedListener(pluginsChangedListener)
+        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val device = device ?: return
+        (activity as? AppCompatActivity)?.supportActionBar?.apply {
+            title = device.name
+            subtitle = null
+        }
+        // Once in-app, there is no point in keep displaying the notification if any
+        device.hidePairingNotification()
+        // Permissions or feature settings may have changed on another screen.
+        refresh()
+    }
+
+    override fun onDestroyView() {
+        device?.apply {
+            removePluginsChangedListener(pluginsChangedListener)
+            removePairingCallback(pairingCallback)
+        }
+        super.onDestroyView()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun PageContent() {
+        @Suppress("UNUSED_EXPRESSION") tick // read, so every refresh() recomposes
+        val device = device ?: return
+        when {
+            device.pairStatus == PairingHandler.PairState.Paired && device.isReachable -> PairedPage(device)
+            device.pairStatus == PairingHandler.PairState.Paired -> DeviceErrorScreen(
+                message = stringResource(R.string.unreachable_description),
+                isRefreshing = isRefreshing,
+                onRefresh = ::refreshConnections,
+            )
+            !device.isReachable -> DeviceErrorScreen(
+                message = stringResource(R.string.unreachable_unpaired_description),
+                isRefreshing = isRefreshing,
+                onRefresh = ::refreshConnections,
+            )
+            else -> DevicePairingScreen(
+                pairStatus = device.pairStatus,
+                verificationKey = device.verificationKey ?: "",
+                pairMessage = pairingError,
+                onRequestPairing = {
+                    pairingError = null
+                    device.requestPairing()
+                    refresh()
+                },
+                onAcceptPairing = {
+                    device.acceptPairing()
+                    refresh()
+                },
+                onRejectPairing = {
+                    device.removePluginsChangedListener(pluginsChangedListener)
+                    device.removePairingCallback(pairingCallback)
+                    device.cancelPairing()
+                    (activity as? MainActivity)?.onDeviceSelected(null)
+                },
+            )
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun PairedPage(device: Device) {
+        val activity = requireActivity()
+        val actions = device.loadedPlugins.values.flatMap { plugin ->
+            plugin.getUiButtons().map { b -> WeldDeviceAction(b.name, b.iconRes) { b.onClick(activity) } } +
+                plugin.getUiMenuEntries().map { e -> WeldDeviceAction(e.name, null) { e.onClick(activity) } }
+        }
+        val address = device.lanAddresses.firstOrNull()
+        val state = getString(if (device.isAllPluginsPaused()) R.string.weld_device_state_paused else R.string.weld_device_state_active)
+        WeldDeviceScreen(
+            device = device,
+            refreshTick = tick,
+            statusLine = if (address != null) "$state · $address" else state,
+            detailLine = batteryAndNetwork(device),
+            actions = actions,
+            needPermissions = device.pluginsWithoutPermissions.values.filter { device.isPluginEnabled(it.pluginKey) },
+            needOptionalPermissions = device.pluginsWithoutOptionalPermissions.values.filter { device.isPluginEnabled(it.pluginKey) },
+            onPowerClick = {
+                if (device.isAllPluginsPaused()) device.resumeAllPlugins() else device.pauseAllPlugins()
+                reArmClipboardIfOn(device)
+                refresh()
+            },
+            onNeedPermission = { plugin -> plugin.permissionExplanationDialog.show(childFragmentManager, null) },
+            onNeedOptionalPermission = { plugin -> plugin.optionalPermissionExplanationDialog.show(childFragmentManager, null) },
+            onFeatureToggled = { key, enabled ->
+                device.setPluginEnabled(key, enabled)
+                reArmClipboardIfOn(device)
+            },
+            onOpenFeatureSettings = { key -> startActivity(PluginSettingsActivity.createIntent(activity, deviceId, key)) },
+        )
+    }
+
+    /** Clipboard sharing back on for this device should also re-arm a global watcher the quick
+     * tile may have left dormant - same as the Devices page's toggles. */
+    private fun reArmClipboardIfOn(device: Device) {
+        if (device.isPluginEnabled(Plugin.getPluginKey(ClipboardPlugin::class.java))) {
+            ClipboardListener.instance(requireContext()).reArmShizukuSyncIfNeeded()
+        }
+    }
+
+    private fun refreshConnections() {
+        BackgroundService.ForceRefreshConnections(requireContext())
+        isRefreshing = true
+        view?.postDelayed({ isRefreshing = false }, 1500)
+    }
+
+    /** Same information upstream puts in the toolbar subtitle: battery, then network type. */
+    private fun batteryAndNetwork(device: Device): String? {
+        val battery = device.getPlugin<BatteryPlugin>()?.remoteBatteryInfo?.let { info ->
+            val res = when {
+                info.isCharging -> R.string.battery_status_charging_format
+                BatteryPlugin.isLowBattery(info) -> R.string.battery_status_low_format
+                else -> R.string.battery_status_format
+            }
+            getString(res, info.currentCharge)
+        }
+        val network = device.getPlugin<ConnectivityReportPlugin>()?.remoteConnectivityInfo?.values
+            ?.map { it.networkType }?.filter { it.isNotEmpty() }?.distinct()?.joinToString(", ")?.ifEmpty { null }
+        return listOfNotNull(battery, network).joinToString("  •  ").ifEmpty { null }
+    }
+
+    // Upstream's device menu, minus what the page itself now shows (actions, plugin settings).
+    private val menuProvider = object : MenuProvider {
+        override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+            menu.clear()
+            val device = device ?: return
+            if (device.isReachable) {
+                menu.add(R.string.encryption_info_title).setOnMenuItemClickListener {
+                    MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.encryption_info_title)
+                        .setPositiveButton(R.string.ok) { dialog, _ -> dialog.dismiss() }
+                        .setMessage(
+                            "${getString(R.string.my_device_fingerprint)} \n ${SslHelper.getCertificateHash(SslHelper.certificate)} \n\n " +
+                                "${getString(R.string.remote_device_fingerprint)} \n ${SslHelper.getCertificateHash(device.certificate)} \n\n " +
+                                "${getString(R.string.protocol_version)} ${device.protocolVersion}",
+                        )
+                        .show()
+                    true
+                }
+            }
+            if (device.isPaired) {
+                menu.add(R.string.device_menu_unpair).setOnMenuItemClickListener {
+                    device.removePairingCallback(pairingCallback)
+                    device.removePluginsChangedListener(pluginsChangedListener)
+                    device.unpair()
+                    (activity as? MainActivity)?.onDeviceSelected(null)
+                    true
+                }
+            }
+            if (device.pairStatus == PairingHandler.PairState.Requested) {
+                menu.add(R.string.cancel_pairing).setOnMenuItemClickListener {
+                    device.cancelPairing()
+                    true
+                }
+            }
+        }
+
+        override fun onMenuItemSelected(menuItem: MenuItem): Boolean = true
+    }
+
+    companion object {
+        // Same argument key as upstream's DeviceFragment, whose arguments this takes over as-is.
+        private const val ARG_DEVICE_ID = "deviceId"
+
+        fun from(upstream: DeviceFragment): WeldDeviceFragment = WeldDeviceFragment().apply { arguments = upstream.arguments }
+    }
+}

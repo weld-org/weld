@@ -574,7 +574,7 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 }
 
 /** What a row's power button shows, and what tapping it does. */
-private enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, UNREACHABLE }
+internal enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, UNREACHABLE }
 
 @Composable
 private fun DeviceRow(
@@ -729,7 +729,9 @@ private fun DeviceRow(
                     )
                 }
             }
-            Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+            // The page's rows open the device page, which has every setting; only the popup,
+            // which has no such page, keeps a settings button.
+            if (!comfortable) Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
                 var settingsMenuOpen by remember { mutableStateOf(false) }
                 FilledIconButton(
                     modifier = Modifier.size(buttonSize),
@@ -771,7 +773,7 @@ private fun DeviceRow(
 /** The row's leading button: its color is the device's state, its tap the obvious next step -
  * pause or resume all features when connected, pair when available, search again when not. */
 @Composable
-private fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: () -> Unit) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: () -> Unit) {
     val (container, content) = when (state) {
         DeviceState.ACTIVE -> Color(0xFF43A047) to Color.White
         DeviceState.PAUSED -> Color(0xFFFFB300) to Color(0xFF3E2C00)
