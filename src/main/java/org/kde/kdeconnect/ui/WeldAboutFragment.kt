@@ -17,6 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,21 +30,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -78,12 +85,15 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 KdeTheme(requireContext()) {
+                    // Text outside a Surface would otherwise default to black, unreadable in dark theme.
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                     AnimatedContent(
                         targetState = showingUpstream,
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "about",
                     ) { upstream ->
                         if (upstream) UpstreamAbout() else WeldAbout()
+                    }
                     }
                 }
             }
@@ -162,9 +172,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                 }
             }
             item(key = "weld") {
-                Card {
-                    InfoRow(stringResource(R.string.weld_about_developer_label), stringResource(R.string.weld_about_developer_name))
-                }
+                Card { DeveloperCard() }
             }
             item(key = "links") {
                 Card {
@@ -194,11 +202,62 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
+    /** Who made Weld: a photo (or an initial, until there is one), the name, and links to the
+     * developer's website and GitHub - each shown only once it's filled in (strings.xml). */
     @Composable
-    private fun InfoRow(label: String, value: String) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.Center) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyLarge)
+    private fun DeveloperCard() {
+        val name = stringResource(R.string.weld_about_developer_name)
+        val website = stringResource(R.string.weld_about_developer_website)
+        val github = stringResource(R.string.weld_about_developer_github)
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(name)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(stringResource(R.string.weld_about_developer_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(name, style = MaterialTheme.typography.titleLarge)
+                }
+            }
+            if (website.isNotEmpty() || github.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (website.isNotEmpty()) {
+                        LinkButton(R.drawable.ic_baseline_web_24, stringResource(R.string.weld_about_website), Modifier.weight(1f)) { openUrl(website) }
+                    }
+                    if (github.isNotEmpty()) {
+                        LinkButton(R.drawable.ic_weld_code_24dp, stringResource(R.string.weld_about_github), Modifier.weight(1f)) { openUrl(github) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The developer's photo if the app ships one (res/drawable/weld_developer_photo), otherwise
+     * their initial on the accent colour. Looked up by name so the photo stays optional. */
+    @Composable
+    private fun Avatar(name: String) {
+        val context = requireContext()
+        @Suppress("DiscouragedApi")
+        val photo = remember { context.resources.getIdentifier("weld_developer_photo", "drawable", context.packageName) }
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (photo != 0) {
+                Image(painterResource(photo), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(
+                    name.take(1).uppercase(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun LinkButton(icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
+        FilledTonalButton(onClick = onClick, shape = RoundedCornerShape(28.dp), modifier = modifier.heightIn(min = 44.dp)) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(label, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
         }
     }
 
