@@ -95,6 +95,7 @@ import kotlinx.coroutines.launch
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
+import org.kde.kdeconnect.PairingHandler
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
@@ -656,6 +657,21 @@ private fun DeviceRow(
                         )
                     }
                     DeviceState.UNPAIRED -> {
+                        // Report how the request ends - accepted, rejected or timed out (upstream's
+                        // pairing handler gives up after 30s) - instead of leaving the user guessing.
+                        val main = android.os.Handler(android.os.Looper.getMainLooper())
+                        device.addPairingCallback(object : PairingHandler.PairingCallback {
+                            override fun incomingPairRequest() = Unit
+                            override fun unpaired(device: Device) = Unit
+                            override fun pairingSuccessful() {
+                                device.removePairingCallback(this)
+                                main.post { onMessage(context.getString(R.string.weld_device_toast_paired, device.name)) }
+                            }
+                            override fun pairingFailed(error: String) {
+                                device.removePairingCallback(this)
+                                main.post { onMessage(context.getString(R.string.weld_device_toast_pairing_failed, device.name, error)) }
+                            }
+                        })
                         device.requestPairing()
                         onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
                     }
