@@ -1,0 +1,259 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.kde.kdeconnect.ui.compose.screen.device
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.kde.kdeconnect.PairingHandler
+import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
+import org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceState
+import org.kde.kdeconnect.ui.compose.screen.clipboard.PowerButton
+import org.kde.kdeconnect_tp.R
+
+/** What a device page shows when it can't show the device's features. */
+enum class WeldPairingStage { NOT_PAIRED, REQUESTED, REQUESTED_BY_PEER, UNREACHABLE, PAIRED_UNREACHABLE }
+
+fun weldPairingStage(pairState: PairingHandler.PairState, reachable: Boolean): WeldPairingStage = when {
+    pairState == PairingHandler.PairState.Paired -> WeldPairingStage.PAIRED_UNREACHABLE
+    !reachable -> WeldPairingStage.UNREACHABLE
+    pairState == PairingHandler.PairState.Requested -> WeldPairingStage.REQUESTED
+    pairState == PairingHandler.PairState.RequestedByPeer -> WeldPairingStage.REQUESTED_BY_PEER
+    else -> WeldPairingStage.NOT_PAIRED
+}
+
+/**
+ * Weld's page for a device that isn't paired, is being paired, or can't be reached (in place of
+ * upstream's DevicePairingScreen and DeviceErrorScreen): the same status card as a paired
+ * device's page, then one clear step - pair, compare the key, accept, or search again. The pairing
+ * logic and wording are upstream's; [message] is upstream's reason when a pairing attempt failed.
+ */
+@Composable
+fun WeldPairingScreen(
+    stage: WeldPairingStage,
+    detailLine: String?,
+    verificationKey: String,
+    message: String?,
+    isRefreshing: Boolean,
+    onPair: () -> Unit,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+    onCancel: () -> Unit,
+    onSearchAgain: () -> Unit,
+    onUnpair: () -> Unit,
+) {
+    val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
+    val reachable = stage != WeldPairingStage.UNREACHABLE && stage != WeldPairingStage.PAIRED_UNREACHABLE
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "status") {
+            Card {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PowerButton(
+                        state = if (reachable) DeviceState.UNPAIRED else DeviceState.UNREACHABLE,
+                        size = 48.dp,
+                        iconSize = 24.dp,
+                        onClick = when (stage) {
+                            WeldPairingStage.NOT_PAIRED -> onPair
+                            WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> onSearchAgain
+                            else -> ({})
+                        },
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(
+                                when (stage) {
+                                    WeldPairingStage.NOT_PAIRED -> R.string.device_not_paired
+                                    WeldPairingStage.REQUESTED -> R.string.weld_pairing_waiting
+                                    WeldPairingStage.REQUESTED_BY_PEER -> R.string.pair_requested
+                                    WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> R.string.weld_device_state_unreachable
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val detail = message ?: detailLine
+                        if (detail != null) {
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (message != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                    if (stage == WeldPairingStage.PAIRED_UNREACHABLE) {
+                        FilledIconButton(
+                            onClick = onUnpair,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_reject_pairing_24dp), contentDescription = stringResource(R.string.device_menu_unpair), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "step") {
+            AnimatedContent(stage, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pairingStep") { current ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (current) {
+                        WeldPairingStage.NOT_PAIRED -> {
+                            Explanation(stringResource(R.string.pairing_explanation))
+                            Button(onClick = onPair, shape = Pill, modifier = WideButton) {
+                                Text(stringResource(R.string.request_pairing))
+                            }
+                        }
+                        WeldPairingStage.REQUESTED -> {
+                            KeyCard(verificationKey, waiting = true)
+                            OutlinedButton(onClick = onCancel, shape = Pill, modifier = WideButton) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        }
+                        WeldPairingStage.REQUESTED_BY_PEER -> {
+                            KeyCard(verificationKey, waiting = false)
+                            Explanation(stringResource(R.string.pairing_explanation))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                OutlinedButton(onClick = onReject, shape = Pill, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                                    Text(stringResource(R.string.pairing_reject))
+                                }
+                                Button(onClick = onAccept, shape = Pill, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                                    Text(stringResource(R.string.pairing_accept))
+                                }
+                            }
+                        }
+                        WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> {
+                            Explanation(
+                                stringResource(
+                                    if (current == WeldPairingStage.PAIRED_UNREACHABLE) R.string.unreachable_description else R.string.unreachable_unpaired_description,
+                                ),
+                            )
+                            FilledTonalButton(onClick = onSearchAgain, enabled = !isRefreshing, shape = Pill, modifier = WideButton) {
+                                if (isRefreshing) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                                } else {
+                                    Text(stringResource(R.string.weld_device_action_search))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val Pill = RoundedCornerShape(28.dp)
+private val WideButton = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 3.dp,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) { content() }
+}
+
+@Composable
+private fun Explanation(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+    )
+}
+
+/** The key both devices show while pairing, large enough to compare at a glance. */
+@Composable
+private fun KeyCard(key: String, waiting: Boolean) {
+    Card {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_key), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.weld_pairing_key_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+            Box(Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    key.ifEmpty { "…" },
+                    style = MaterialTheme.typography.headlineLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 4.sp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (waiting) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                }
+                Text(
+                    stringResource(if (waiting) R.string.weld_pairing_key_waiting else R.string.weld_pairing_key_compare),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(start = if (waiting) 8.dp else 0.dp),
+                )
+            }
+        }
+    }
+}

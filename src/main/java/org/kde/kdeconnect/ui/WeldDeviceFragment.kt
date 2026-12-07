@@ -38,8 +38,8 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.plugins.connectivityreport.ConnectivityReportPlugin
 import org.kde.kdeconnect.ui.compose.KdeTheme
-import org.kde.kdeconnect.ui.compose.screen.device.DeviceErrorScreen
-import org.kde.kdeconnect.ui.compose.screen.device.DevicePairingScreen
+import org.kde.kdeconnect.ui.compose.screen.device.WeldPairingScreen
+import org.kde.kdeconnect.ui.compose.screen.device.weldPairingStage
 import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceAction
 import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceScreen
 import org.kde.kdeconnect_tp.R
@@ -134,35 +134,33 @@ class WeldDeviceFragment : Fragment() {
         val device = device ?: return
         when {
             device.pairStatus == PairingHandler.PairState.Paired && device.isReachable -> PairedPage(device)
-            device.pairStatus == PairingHandler.PairState.Paired -> DeviceErrorScreen(
-                message = stringResource(R.string.unreachable_description),
-                isRefreshing = isRefreshing,
-                onRefresh = ::refreshConnections,
-            )
-            !device.isReachable -> DeviceErrorScreen(
-                message = stringResource(R.string.unreachable_unpaired_description),
-                isRefreshing = isRefreshing,
-                onRefresh = ::refreshConnections,
-            )
-            else -> DevicePairingScreen(
-                pairStatus = device.pairStatus,
+            else -> WeldPairingScreen(
+                stage = weldPairingStage(device.pairStatus, device.isReachable),
+                detailLine = device.lanAddresses.firstOrNull(),
                 verificationKey = device.verificationKey ?: "",
-                pairMessage = pairingError,
-                onRequestPairing = {
+                message = pairingError,
+                isRefreshing = isRefreshing,
+                onPair = {
                     pairingError = null
                     device.requestPairing()
                     refresh()
                 },
-                onAcceptPairing = {
+                onAccept = {
                     device.acceptPairing()
                     refresh()
                 },
-                onRejectPairing = {
+                onReject = {
                     device.removePluginsChangedListener(pluginsChangedListener)
                     device.removePairingCallback(pairingCallback)
                     device.cancelPairing()
                     (activity as? MainActivity)?.onDeviceSelected(null)
                 },
+                onCancel = {
+                    device.cancelPairing()
+                    refresh()
+                },
+                onSearchAgain = ::refreshConnections,
+                onUnpair = { confirmUnpair(device) },
             )
         }
     }
@@ -269,14 +267,9 @@ class WeldDeviceFragment : Fragment() {
     // applies while a pairing request is pending.
     private val menuProvider = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+            // Upstream's device menu has nothing this page doesn't show itself (cancelling a pair
+            // request is the page's own Cancel button).
             menu.clear()
-            val device = device ?: return
-            if (device.pairStatus == PairingHandler.PairState.Requested) {
-                menu.add(R.string.cancel_pairing).setOnMenuItemClickListener {
-                    device.cancelPairing()
-                    true
-                }
-            }
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean = true
