@@ -56,6 +56,51 @@ fun RecyclerView.addCardGroups() {
     fun isCategory(adapter: PreferenceGroupAdapter?, position: Int): Boolean =
         position < 0 || adapter == null || position >= adapter.itemCount || adapter.getItem(position) is PreferenceCategory
 
+    // Every tappable row gets the same height - one-line title, summary capped at two lines and
+    // ended with "..." - however long its text, so the list reads evenly. Plain explanation text
+    // (non-selectable rows) keeps its natural height. Applied on attach, after the row is bound;
+    // views are recycled between row kinds, so both cases set their values explicitly.
+    val rowHeight = resources.getDimensionPixelSize(org.kde.kdeconnect_tp.R.dimen.weld_settings_row_height)
+    addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: android.view.View) {
+            val adapter = adapter as? PreferenceGroupAdapter ?: return
+            val position = getChildAdapterPosition(view)
+            if (position == RecyclerView.NO_POSITION || position >= adapter.itemCount) return
+            val preference = adapter.getItem(position) ?: return
+            if (preference is PreferenceCategory) return
+            val uniform = preference.isSelectable
+            view.layoutParams = view.layoutParams.apply {
+                height = if (uniform) rowHeight else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            // Upstream's row layout pads the text block 16dp above and below; within the fixed
+            // height that would cut the summary's second line in half, so it's centered instead.
+            ((view.findViewById<android.view.View>(android.R.id.title))?.parent as? android.view.View)?.let { block ->
+                if (block !== view) {
+                    val original = block.getTag(org.kde.kdeconnect_tp.R.id.weld_original_vertical_padding) as? IntArray
+                        ?: intArrayOf(block.paddingTop, block.paddingBottom).also {
+                            block.setTag(org.kde.kdeconnect_tp.R.id.weld_original_vertical_padding, it)
+                        }
+                    block.setPaddingRelative(
+                        block.paddingStart,
+                        if (uniform) 0 else original[0],
+                        block.paddingEnd,
+                        if (uniform) 0 else original[1],
+                    )
+                }
+            }
+            (view.findViewById<android.view.View>(android.R.id.title) as? android.widget.TextView)?.apply {
+                maxLines = if (uniform) 1 else Int.MAX_VALUE
+                ellipsize = if (uniform) android.text.TextUtils.TruncateAt.END else null
+            }
+            (view.findViewById<android.view.View>(android.R.id.summary) as? android.widget.TextView)?.apply {
+                maxLines = if (uniform) 2 else Int.MAX_VALUE
+                ellipsize = if (uniform) android.text.TextUtils.TruncateAt.END else null
+            }
+        }
+
+        override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
+    })
+
     addItemDecoration(object : RecyclerView.ItemDecoration() {
         override fun getItemOffsets(outRect: Rect, view: android.view.View, parent: RecyclerView, state: RecyclerView.State) {
             val adapter = parent.adapter as? PreferenceGroupAdapter

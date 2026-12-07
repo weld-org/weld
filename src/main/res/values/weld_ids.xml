@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<resources>
+    <!-- View tag: a settings row's text block padding before Weld's uniform-height rows changed it. -->
+    <item name="weld_original_vertical_padding" type="id" />
+</resources>

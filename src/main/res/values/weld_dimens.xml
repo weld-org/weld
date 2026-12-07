@@ -7,5 +7,5 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 <resources>
     <!-- Exact height of every row on Weld's settings screens: room for a one-line title and a
          two-line summary, vertically centered. -->
-    <dimen name="weld_settings_row_height">88dp</dimen>
+    <dimen name="weld_settings_row_height">80dp</dimen>
 </resources>

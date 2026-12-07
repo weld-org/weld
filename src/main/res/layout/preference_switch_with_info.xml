@@ -9,14 +9,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
      all share one exact height (not a minimum - rows wrapping to their own natural size read as
      uneven) and the same 2-line summary cap.
 
-     The (i) button sits next to the title, away from the switch (an earlier version beside the
-     switch was too easy to mis-tap), and is shown only when there's more to read: an explicit
-     longer explanation, or a title/summary actually cut short by the caps. See
-     InfoSwitchPreference.
+     The (i) button has its own centered column, separated from the switch by a divider, and is
+     shown only when there's more to read: an explicit longer explanation, or a title/summary
+     actually cut short by the caps. See InfoSwitchPreference.
 
      No <include layout="@layout/image_frame"/>: these rows never show a leading icon, and that
      frame reserved leading space even when hidden. Title needs both alignParentStart and
-     toStartOf(button_info): with only the latter, RelativeLayout floated it right-aligned. -->
+     alignParentEnd, so it can't float right-aligned. -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -44,23 +43,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_alignParentStart="true"
-            android:layout_toStartOf="@+id/button_info"
+            android:layout_alignParentEnd="true"
             android:singleLine="true"
             android:textAppearance="?android:attr/textAppearanceListItem"
             android:ellipsize="end" />
 
-        <ImageView
-            android:id="@+id/button_info"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_alignParentEnd="true"
-            android:layout_alignTop="@android:id/title"
-            android:layout_alignBottom="@android:id/title"
-            android:layout_marginStart="8dp"
-            android:visibility="gone"
-            android:contentDescription="@string/clipboard_preference_info_content_description"
-            android:src="@drawable/ic_baseline_info_24"
-            android:tint="?android:attr/colorControlNormal" />
+
 
         <TextView
             android:id="@android:id/summary"
@@ -75,6 +63,28 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             style="@style/PreferenceSummaryTextStyle" />
 
     </RelativeLayout>
+
+    <!-- The (i) in its own column, vertically centered with a full-size touch target, then a
+         divider before the switch - the same split as the primary-switch rows: text and (i) read
+         more, the switch toggles. Both shown only when there's more to read. -->
+    <ImageView
+        android:id="@+id/button_info"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="10dp"
+        android:visibility="gone"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/clipboard_preference_info_content_description"
+        android:src="@drawable/ic_baseline_info_24"
+        android:tint="?android:attr/colorControlNormal" />
+
+    <View
+        android:id="@+id/info_divider"
+        android:layout_width="1dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="8dp"
+        android:visibility="gone"
+        android:background="?attr/colorOutlineVariant" />
 
     <!-- Stock switch widget, untouched. -->
     <LinearLayout

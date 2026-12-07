@@ -38,8 +38,12 @@ class InfoSwitchPreference(context: Context, attrs: AttributeSet?) : SwitchPrefe
         val titleView = holder.findViewById(android.R.id.title) as? TextView
         val summaryView = holder.findViewById(android.R.id.summary) as? TextView
 
+        val divider = holder.findViewById(R.id.info_divider)
+        info.setOnClickListener { showDialog() }
+
         fun showInfo(show: Boolean) {
             info.visibility = if (show) View.VISIBLE else View.GONE
+            divider?.visibility = info.visibility
             if (show) {
                 content.setOnClickListener { showDialog() }
             } else {
