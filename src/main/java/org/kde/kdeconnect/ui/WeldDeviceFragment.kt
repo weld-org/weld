@@ -179,8 +179,8 @@ class WeldDeviceFragment : Fragment() {
         WeldDeviceScreen(
             device = device,
             refreshTick = tick,
-            statusLine = if (address != null) "$state · $address" else state,
-            detailLine = batteryAndNetwork(device),
+            statusLine = state,
+            detailLine = listOfNotNull(address, batteryAndNetwork(device)).joinToString("  •  ").ifEmpty { null },
             actions = actions,
             needPermissions = device.pluginsWithoutPermissions.values.filter { device.isPluginEnabled(it.pluginKey) },
             needOptionalPermissions = device.pluginsWithoutOptionalPermissions.values.filter { device.isPluginEnabled(it.pluginKey) },
@@ -189,6 +189,8 @@ class WeldDeviceFragment : Fragment() {
                 reArmClipboardIfOn(device)
                 refresh()
             },
+            onEncryptionInfo = { showEncryptionInfo(device) },
+            onUnpair = { confirmUnpair(device) },
             onNeedPermission = { plugin -> plugin.permissionExplanationDialog.show(childFragmentManager, null) },
             onNeedOptionalPermission = { plugin -> plugin.optionalPermissionExplanationDialog.show(childFragmentManager, null) },
             onFeatureToggled = { key, enabled ->
@@ -236,34 +238,39 @@ class WeldDeviceFragment : Fragment() {
         return listOfNotNull(battery, network).joinToString("  •  ").ifEmpty { null }
     }
 
-    // Upstream's device menu, minus what the page itself now shows (actions, plugin settings).
+    private fun showEncryptionInfo(device: Device) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.encryption_info_title)
+            .setPositiveButton(R.string.ok) { dialog, _ -> dialog.dismiss() }
+            .setMessage(
+                "${getString(R.string.my_device_fingerprint)} \n ${SslHelper.getCertificateHash(SslHelper.certificate)} \n\n " +
+                    "${getString(R.string.remote_device_fingerprint)} \n ${SslHelper.getCertificateHash(device.certificate)} \n\n " +
+                    "${getString(R.string.protocol_version)} ${device.protocolVersion}",
+            )
+            .show()
+    }
+
+    /** Asked first: the button is one tap away on the page, and pairing again needs both devices. */
+    private fun confirmUnpair(device: Device) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.weld_device_unpair_title, device.name))
+            .setMessage(R.string.weld_device_unpair_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.device_menu_unpair) { _, _ ->
+                device.removePairingCallback(pairingCallback)
+                device.removePluginsChangedListener(pluginsChangedListener)
+                device.unpair()
+                (activity as? MainActivity)?.onDeviceSelected(null)
+            }
+            .show()
+    }
+
+    // Encryption info and unpairing are buttons on the page now; the menu is left with what only
+    // applies while a pairing request is pending.
     private val menuProvider = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
             menu.clear()
             val device = device ?: return
-            if (device.isReachable) {
-                menu.add(R.string.encryption_info_title).setOnMenuItemClickListener {
-                    MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(R.string.encryption_info_title)
-                        .setPositiveButton(R.string.ok) { dialog, _ -> dialog.dismiss() }
-                        .setMessage(
-                            "${getString(R.string.my_device_fingerprint)} \n ${SslHelper.getCertificateHash(SslHelper.certificate)} \n\n " +
-                                "${getString(R.string.remote_device_fingerprint)} \n ${SslHelper.getCertificateHash(device.certificate)} \n\n " +
-                                "${getString(R.string.protocol_version)} ${device.protocolVersion}",
-                        )
-                        .show()
-                    true
-                }
-            }
-            if (device.isPaired) {
-                menu.add(R.string.device_menu_unpair).setOnMenuItemClickListener {
-                    device.removePairingCallback(pairingCallback)
-                    device.removePluginsChangedListener(pluginsChangedListener)
-                    device.unpair()
-                    (activity as? MainActivity)?.onDeviceSelected(null)
-                    true
-                }
-            }
             if (device.pairStatus == PairingHandler.PairState.Requested) {
                 menu.add(R.string.cancel_pairing).setOnMenuItemClickListener {
                     device.cancelPairing()

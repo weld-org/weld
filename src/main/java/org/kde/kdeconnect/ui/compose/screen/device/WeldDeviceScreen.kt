@@ -35,7 +35,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,6 +84,8 @@ fun WeldDeviceScreen(
     needPermissions: List<Plugin>,
     needOptionalPermissions: List<Plugin>,
     onPowerClick: () -> Unit,
+    onEncryptionInfo: () -> Unit,
+    onUnpair: () -> Unit,
     onNeedPermission: (Plugin) -> Unit,
     onNeedOptionalPermission: (Plugin) -> Unit,
     onFeatureToggled: (pluginKey: String, enabled: Boolean) -> Unit,
@@ -104,7 +110,7 @@ fun WeldDeviceScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PowerButton(
                         state = if (paused) DeviceState.PAUSED else DeviceState.ACTIVE,
@@ -124,6 +130,18 @@ fun WeldDeviceScreen(
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
+                    }
+                    FilledTonalIconButton(onClick = onEncryptionInfo) {
+                        Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.encryption_info_title), modifier = Modifier.size(20.dp))
+                    }
+                    FilledIconButton(
+                        onClick = onUnpair,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_reject_pairing_24dp), contentDescription = stringResource(R.string.device_menu_unpair), modifier = Modifier.size(20.dp))
                     }
                 }
             }
