@@ -32,6 +32,8 @@ import org.kde.kdeconnect.PairingHandler
 import org.kde.kdeconnect.helpers.security.SslHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.battery.BatteryPlugin
+import org.kde.kdeconnect.plugins.findremotedevice.FindRemoteDevicePlugin
+import org.kde.kdeconnect.plugins.ping.PingPlugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.plugins.connectivityreport.ConnectivityReportPlugin
@@ -170,7 +172,7 @@ class WeldDeviceFragment : Fragment() {
         val activity = requireActivity()
         val actions = device.loadedPlugins.values.flatMap { plugin ->
             plugin.getUiButtons().map { b -> WeldDeviceAction(b.name, b.iconRes) { b.onClick(activity) } } +
-                plugin.getUiMenuEntries().map { e -> WeldDeviceAction(e.name, null) { e.onClick(activity) } }
+                plugin.getUiMenuEntries().map { e -> WeldDeviceAction(e.name, menuEntryIcon(plugin)) { e.onClick(activity) } }
         }
         val address = device.lanAddresses.firstOrNull()
         val state = getString(if (device.isAllPluginsPaused()) R.string.weld_device_state_paused else R.string.weld_device_state_active)
@@ -195,6 +197,14 @@ class WeldDeviceFragment : Fragment() {
             },
             onOpenFeatureSettings = { key -> startActivity(PluginSettingsActivity.createIntent(activity, deviceId, key)) },
         )
+    }
+
+    /** Upstream's menu entries carry no icon; the ones it ships get one by plugin so the list reads evenly. */
+    private fun menuEntryIcon(plugin: Plugin): Int? = when (plugin) {
+        is FindRemoteDevicePlugin -> R.drawable.ic_volume
+        is ClipboardPlugin -> R.drawable.ic_baseline_content_paste_24
+        is PingPlugin -> R.drawable.ic_baseline_send_24
+        else -> null
     }
 
     /** Clipboard sharing back on for this device should also re-arm a global watcher the quick

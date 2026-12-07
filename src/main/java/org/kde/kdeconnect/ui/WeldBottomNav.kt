@@ -58,6 +58,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 import androidx.preference.PreferenceManager
 import com.google.android.material.navigation.NavigationView
 import org.kde.kdeconnect.ui.compose.KdeTheme
@@ -124,8 +125,16 @@ class WeldBottomNav private constructor(
             entry == ids.settings || entry == ids.about -> lastSettingsEntry = entry
         }
         aboutBackCallback.isEnabled = active && entry == ids.about
-        // A back arrow on pages below a tab's top level (a device, About), none on the tabs themselves.
-        if (active) activity.supportActionBar?.setDisplayHomeAsUpEnabled(entry >= ids.firstDeviceId || entry == ids.about)
+    }
+
+    /** A back arrow on pages below a tab's top level (a device, About), none on the tabs themselves.
+     * Applied when the new page is resumed - the same moment it sets its own title - rather than
+     * when the entry is selected, which is a frame earlier: that showed the arrow next to the
+     * previous page's title for an instant. */
+    private fun updateUpArrow() {
+        if (!active) return
+        val entry = selectedEntry
+        activity.supportActionBar?.setDisplayHomeAsUpEnabled(entry >= ids.firstDeviceId || entry == ids.about)
     }
 
     /**
@@ -186,6 +195,14 @@ class WeldBottomNav private constructor(
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
         // The drawer toggle set a hamburger as the up icon; sub-pages need the plain back arrow.
         activity.supportActionBar?.setHomeAsUpIndicator(null)
+        activity.supportFragmentManager.registerFragmentLifecycleCallbacks(
+            object : FragmentManager.FragmentLifecycleCallbacks() {
+                override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
+                    if (f.id == contentView.id) updateUpArrow()
+                }
+            },
+            false,
+        )
         barView.isVisible = true
         // The content keeps its full height and scrolls on under the floating bar (visible beside
         // and through its fade, rather than cut off along a straight line). Its screens already

@@ -205,7 +205,7 @@ private fun AutoClipboardSyncCard(onChanged: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -213,11 +213,11 @@ private fun AutoClipboardSyncCard(onChanged: () -> Unit) {
                 painterResource(R.drawable.ic_baseline_content_paste_24),
                 contentDescription = null,
                 tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(20.dp),
             )
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.clipboard_sync_tile_label), style = MaterialTheme.typography.titleMedium)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(R.string.clipboard_sync_tile_label), style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     Box(Modifier.size(8.dp).background(Color(status.second), CircleShape))
                     Text(
                         stringResource(status.first),
@@ -408,31 +408,33 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
 @Composable
 private fun AddByIpButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    Surface(
-        onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+    // A centered pill, narrower than the bottom bar and rounded like it, rather than a second
+    // full-width slab right next to it.
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            shadowElevation = 2.dp,
         ) {
-            Box(
-                modifier = Modifier
-                    .border(1.5.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            Row(
+                modifier = Modifier.heightIn(min = 48.dp).padding(start = 20.dp, end = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("IP", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                Box(
+                    modifier = Modifier
+                        .border(1.5.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                ) {
+                    Text("IP", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                }
+                Text(
+                    stringResource(R.string.weld_add_by_ip),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
             }
-            Text(
-                stringResource(R.string.weld_add_by_ip),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 10.dp),
-            )
         }
     }
 }
