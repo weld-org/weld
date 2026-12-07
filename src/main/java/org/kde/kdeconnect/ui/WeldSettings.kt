@@ -19,6 +19,11 @@ import org.kde.kdeconnect_tp.R
  */
 object WeldSettings {
     private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
+    private const val KEY_ANIMATIONS = "weld_animations"
+
+    /** Page transitions between Weld's pages (see WeldBottomNav.animate). */
+    fun isAnimationsEnabled(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ANIMATIONS, true)
 
     /** Devices page layout: devices stacked up from the bottom instead of listed from the top. */
     fun isDevicesFromBottom(context: Context): Boolean =
@@ -35,6 +40,12 @@ object WeldSettings {
         if (!WeldBottomNav.isPhoneLayout(context)) return listOf(devicesFromBottom)
         return buildList {
             add(devicesFromBottom)
+            add(SwitchPreference(context).apply {
+                key = KEY_ANIMATIONS
+                setDefaultValue(true)
+                setTitle(R.string.settings_animations_title)
+                setSummary(R.string.settings_animations_summary)
+            })
             add(SwitchPreference(context).apply {
                 isPersistent = false
                 setTitle(R.string.settings_classic_drawer_title)

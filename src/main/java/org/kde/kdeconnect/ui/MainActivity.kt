@@ -450,6 +450,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun setContentFragment(fragment: Fragment) {
         supportFragmentManager
             .beginTransaction()
+            .also { bottomNav?.animate(it, currentFragment, fragment) }
             .replace(R.id.container, bottomNav?.substitute(fragment) ?: fragment)
             .commit()
     }

@@ -59,6 +59,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.FragmentTransaction
 import androidx.preference.PreferenceManager
 import com.google.android.material.navigation.NavigationView
 import org.kde.kdeconnect.ui.compose.KdeTheme
@@ -148,6 +149,22 @@ class WeldBottomNav private constructor(
         fragment is PairingFragment -> ClipboardDevicesFragment()
         fragment is DeviceFragment -> WeldDeviceFragment.from(fragment)
         else -> fragment
+    }
+
+    /** Page transitions (Settings > Animations): into a sub-page (a device, About) it fades in
+     * from slightly right, back out it drifts right and fades, between tabs a quick crossfade.
+     * Called with the page being left and upstream's page about to be shown. */
+    fun animate(transaction: FragmentTransaction, from: Fragment?, to: Fragment) {
+        if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
+        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment
+        when {
+            isSubPage(to) && !isSubPage(from) ->
+                transaction.setCustomAnimations(R.anim.weld_page_in_deeper, R.anim.weld_page_fade_out)
+            !isSubPage(to) && isSubPage(from) ->
+                transaction.setCustomAnimations(R.anim.weld_page_fade_in, R.anim.weld_page_out_shallower)
+            else ->
+                transaction.setCustomAnimations(R.anim.weld_page_fade_in, R.anim.weld_page_fade_out)
+        }
     }
 
     /** The toolbar's up arrow on pages below a tab's top level; same as back. Returns false when
