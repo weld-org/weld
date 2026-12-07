@@ -15,10 +15,17 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,12 +36,16 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.view.MenuProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.fragment.app.Fragment
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.helpers.TrustedNetworkHelper
 import org.kde.kdeconnect.ui.compose.KdeTheme
 import org.kde.kdeconnect.ui.compose.screen.clipboard.ClipboardDevicesPageContent
+import org.kde.kdeconnect.ui.compose.screen.clipboard.WeldAddByIpScreen
+import org.kde.kdeconnect.ui.compose.screen.customdevices.CustomDevicesViewModel
 import org.kde.kdeconnect.ui.compose.screen.pairing.DuplicateNamesWarning
 import org.kde.kdeconnect.ui.compose.screen.pairing.EmptyPlaceholder
 import org.kde.kdeconnect.ui.compose.screen.pairing.PairingExplanationRow
@@ -47,7 +58,11 @@ import org.kde.kdeconnect_tp.R
  * untrusted-network warnings, and help text when no devices are found - reusing upstream's own
  * composables for them so they look the same and pick up upstream's future changes.
  */
-class ClipboardDevicesFragment : Fragment() {
+class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
+    /** "Add by IP", opened in place from the toolbar's IP+ button so the bottom bar stays. */
+    private var showingAddByIp by mutableStateOf(false)
+    /** Each opening gets a fresh view model, so its hosts are pinged again. */
+    private var addByIpSession = 0
     private var hasNotificationsPermission by mutableStateOf(true)
     private var hasLocalNetworkPermission by mutableStateOf(true)
     private var isWifiAvailable by mutableStateOf(true)
@@ -70,12 +85,22 @@ class ClipboardDevicesFragment : Fragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 KdeTheme(requireContext()) {
-                    ClipboardDevicesPageContent(
-                        onOpenDevice = { device ->
-                            (activity as? MainActivity)?.onDeviceSelected(device.deviceId, fromDeviceList = true)
-                        },
-                        header = { isEmpty -> Header(isEmpty) },
-                    )
+                    AnimatedContent(
+                        targetState = showingAddByIp,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "devices",
+                    ) { addByIp ->
+                        if (addByIp) {
+                            WeldAddByIpScreen(viewModel<CustomDevicesViewModel>(key = "add_by_ip_$addByIpSession"))
+                        } else {
+                            ClipboardDevicesPageContent(
+                                onOpenDevice = { device ->
+                                    (activity as? MainActivity)?.onDeviceSelected(device.deviceId, fromDeviceList = true)
+                                },
+                                header = { isEmpty -> Header(isEmpty) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -85,14 +110,63 @@ class ClipboardDevicesFragment : Fragment() {
         BackgroundService.instance?.isConnectedToNonCellularNetwork?.observe(viewLifecycleOwner) { connected ->
             isWifiAvailable = connected
         }
+        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner)
+        // Without the bottom bar (classic drawer layout) nothing else closes Add by IP on back;
+        // with it, the bar's own callback is registered later and so is asked first.
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, addByIpBackCallback)
+    }
+
+    private val addByIpBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            handleWeldBack()
+        }
+    }
+
+    private val menuProvider = object : MenuProvider {
+        override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+            if (showingAddByIp) return
+            menu.add(Menu.NONE, R.id.weld_menu_add_by_ip, Menu.NONE, R.string.weld_add_by_ip).apply {
+                setIcon(R.drawable.ic_weld_add_ip_24dp)
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
+        }
+
+        override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+            if (menuItem.itemId != R.id.weld_menu_add_by_ip) return false
+            setAddByIp(true)
+            return true
+        }
+    }
+
+    override val hasWeldBack: Boolean get() = showingAddByIp
+
+    override fun handleWeldBack(): Boolean {
+        if (!showingAddByIp) return false
+        setAddByIp(false)
+        // Pick up hosts added or changed while it was open.
+        BackgroundService.ForceRefreshConnections(requireContext())
+        return true
+    }
+
+    private fun setAddByIp(show: Boolean) {
+        if (show) addByIpSession++
+        showingAddByIp = show
+        addByIpBackCallback.isEnabled = show
+        updateTitle()
+        requireActivity().invalidateOptionsMenu()
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
+    }
+
+    private fun updateTitle() {
+        (activity as? AppCompatActivity)?.supportActionBar?.apply {
+            setTitle(if (showingAddByIp) R.string.weld_add_by_ip else R.string.clipboard_devices_title)
+            subtitle = null
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        (activity as? AppCompatActivity)?.supportActionBar?.apply {
-            setTitle(R.string.clipboard_devices_title)
-            subtitle = null
-        }
+        updateTitle()
         // Permissions can be granted from system settings while this screen is in the background.
         refreshStatus()
     }

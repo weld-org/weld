@@ -73,10 +73,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.kde.kdeconnect.ui.WeldSettings
 import org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Switch
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.VerticalDivider
@@ -99,7 +98,6 @@ import org.kde.kdeconnect.PairingHandler
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
-import org.kde.kdeconnect.ui.CustomDevicesActivity
 import org.kde.kdeconnect.ui.MainActivity
 import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect_tp.R
@@ -124,28 +122,24 @@ fun ClipboardDevicesPageContent(
     // Bottom inset includes the floating bottom bar (WeldBottomNav), so content can scroll under
     // it and still end clear of it.
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
-    // Default: devices read top-down, "Add by IP" stays put above the bar. Optional (Settings):
-    // devices stack up from the bar, within thumb reach, and "Add by IP" moves to the top - so in
-    // both layouts it keeps a fixed spot instead of shifting with the number of devices.
+    // Default: devices read top-down. Optional (Settings): they stack up from the bar, within
+    // thumb reach. ("Add by IP" is the toolbar's IP+ button, see ClipboardDevicesFragment.)
     val fromBottom = remember { WeldSettings.isDevicesFromBottom(context) }
     // Bumped when the global sync switch changes, so device rows show its cascade immediately.
     var syncTick by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            Column(
+            AutoClipboardSyncTile(
+                onChanged = { syncTick++ },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AutoClipboardSyncCard(onChanged = { syncTick++ })
-                if (fromBottom) AddByIpButton()
-            }
+            )
             ClipboardDeviceList(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
                     top = 16.dp,
-                    bottom = if (fromBottom) 8.dp + bottomInset else 16.dp,
+                    bottom = 16.dp + bottomInset,
                 ),
                 roundLastRowBottom = false,
                 comfortable = true,
@@ -164,9 +158,6 @@ fun ClipboardDevicesPageContent(
                     snackbarHostState.showSnackbar(message)
                 } },
             )
-            if (!fromBottom) {
-                AddByIpButton(Modifier.padding(start = 16.dp, end = 16.dp, bottom = (bottomInset - 12.dp).coerceAtLeast(12.dp)))
-            }
         }
         // On the side away from the device rows, so they stay visible and tappable.
         SnackbarHost(
@@ -176,10 +167,11 @@ fun ClipboardDevicesPageContent(
     }
 }
 
-/** The same switch as the "Auto Clipboard Sync" quick settings tile - same state, same effect
- * (turning it off pauses clipboard sharing on every device) - with its live status underneath. */
+/** The "Auto Clipboard Sync" quick settings tile, on the page: same state, same effect (turning it
+ * off pauses clipboard sharing on every device), drawn like a tile - the whole thing is the
+ * switch, filled with the accent colour while on - with its live status underneath. */
 @Composable
-private fun AutoClipboardSyncCard(onChanged: () -> Unit) {
+private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val listener = remember { ClipboardListener.instance(context) }
     var status by remember { mutableStateOf(ShizukuSettingsFragment.statusTextAndColor(context)) }
@@ -192,45 +184,51 @@ private fun AutoClipboardSyncCard(onChanged: () -> Unit) {
             delay(1000)
         }
     }
-    val toggle = { enabled: Boolean ->
-        listener.setShizukuSyncEnabled(enabled)
-        on = enabled
-        status = ShizukuSettingsFragment.statusTextAndColor(context)
-        onChanged()
-    }
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(if (on) colors.primaryContainer else colors.surfaceContainerHigh, label = "tile")
+    val content by animateColorAsState(if (on) colors.onPrimaryContainer else colors.onSurface, label = "tileContent")
+    val badge by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, label = "tileBadge")
+    val badgeIcon by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, label = "tileBadgeIcon")
     Surface(
-        onClick = { toggle(!on) },
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 3.dp,
+        checked = on,
+        onCheckedChange = { enabled ->
+            listener.setShizukuSyncEnabled(enabled)
+            on = enabled
+            status = ShizukuSettingsFragment.statusTextAndColor(context)
+            onChanged()
+        },
+        shape = RoundedCornerShape(28.dp),
+        color = container,
+        contentColor = content,
         shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                painterResource(R.drawable.ic_baseline_content_paste_24),
-                contentDescription = null,
-                tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(Modifier.weight(1f)) {
+            Box(Modifier.size(40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.ic_baseline_content_paste_24),
+                    contentDescription = null,
+                    tint = badgeIcon,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(stringResource(R.string.clipboard_sync_tile_label), style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     Box(Modifier.size(8.dp).background(Color(status.second), CircleShape))
                     Text(
                         stringResource(status.first),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = LocalContentColor.current.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
             }
-            Switch(checked = on, onCheckedChange = { toggle(it) })
         }
     }
 }
@@ -400,42 +398,6 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
             } else {
                 CircularProgressIndicator(progress = fraction, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
-        }
-    }
-}
-
-/** Upstream's "Add devices by IP" screen, previously only in its device list's overflow menu.
- * A tonal, slightly raised button with an "IP" badge, at a fixed spot on the page. */
-@Composable
-private fun AddByIpButton(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    // As wide as the bottom bar (same 16dp side margins) and rounded like it (28dp), so the two
-    // read as a matching pair rather than two different shapes stacked together.
-    Surface(
-        onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.heightIn(min = 52.dp).padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .border(1.5.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-            ) {
-                Text("IP", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-            }
-            Text(
-                stringResource(R.string.weld_add_by_ip),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(start = 10.dp),
-            )
         }
     }
 }

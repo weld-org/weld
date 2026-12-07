@@ -95,10 +95,13 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 
     /** Back (and the toolbar arrow) first leaves the nested KDE Connect page. */
+    override val hasWeldBack: Boolean get() = showingUpstream
+
     override fun handleWeldBack(): Boolean {
         if (!showingUpstream) return false
         showingUpstream = false
         updateTitle()
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
         return true
     }
 
@@ -168,6 +171,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                     LinkRow(stringResource(R.string.weld_about_based_on), stringResource(R.string.weld_about_based_on_summary)) {
                         showingUpstream = true
                         updateTitle()
+                        WeldBottomNav.of(activity)?.pageBackStateChanged()
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
                     LinkRow(stringResource(R.string.licenses), null) {

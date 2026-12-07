@@ -111,22 +111,33 @@ class WeldBottomNav private constructor(
      * there - upstream only does that for unconnected devices (connected ones are drawer entries). */
     val isActive: Boolean get() = active
 
-    /** About lives inside Settings in this layout, so back from it returns to Settings rather
-     * than upstream's default (the device list). Registered after upstream's own back callbacks
-     * so it takes priority while enabled. */
-    private val aboutBackCallback = object : OnBackPressedCallback(false) {
+    /** Back handled by the bar: a page's own inner view first (see [BackHandler]), then About
+     * returns to Settings (it lives inside Settings in this layout) rather than upstream's
+     * default, the device list. Registered after upstream's own back callbacks so it takes
+     * priority while enabled. */
+    private val pageBackCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            // A page with something of its own open (WeldAboutFragment's nested KDE Connect page)
-            // closes that first.
-            val page = activity.supportFragmentManager.findFragmentById(contentView.id)
-            if (page is BackHandler && page.handleWeldBack()) return
-            open(ids.settings)
+            val page = currentPage()
+            if (page is BackHandler && page.hasWeldBack && page.handleWeldBack()) return
+            if (selectedEntry == ids.about) open(ids.settings)
         }
     }
 
-    /** A Weld page that can consume back itself before the bar's own back handling applies. */
+    /** A Weld page with an inner view of its own (Devices > Add by IP, About > KDE Connect): while
+     * [hasWeldBack], back and the toolbar arrow close that view first. Call [pageBackStateChanged]
+     * when it changes. */
     interface BackHandler {
+        val hasWeldBack: Boolean
         fun handleWeldBack(): Boolean
+    }
+
+    private fun currentPage(): Fragment? = activity.supportFragmentManager.findFragmentById(contentView.id)
+
+    /** Re-reads whether back/the arrow apply on the current page. */
+    fun pageBackStateChanged() {
+        val pageBack = (currentPage() as? BackHandler)?.hasWeldBack == true
+        pageBackCallback.isEnabled = active && (selectedEntry == ids.about || pageBack)
+        updateUpArrow()
     }
 
     fun onEntrySelected(entry: Int) {
@@ -136,7 +147,7 @@ class WeldBottomNav private constructor(
             entry >= ids.firstDeviceId -> lastDevice = currentDevice()
             entry == ids.settings || entry == ids.about -> lastSettingsEntry = entry
         }
-        aboutBackCallback.isEnabled = active && entry == ids.about
+        pageBackCallback.isEnabled = active && entry == ids.about
     }
 
     /** A back arrow on pages below a tab's top level (a device, About), none on the tabs themselves.
@@ -146,7 +157,8 @@ class WeldBottomNav private constructor(
     private fun updateUpArrow() {
         if (!active) return
         val entry = selectedEntry
-        activity.supportActionBar?.setDisplayHomeAsUpEnabled(entry >= ids.firstDeviceId || entry == ids.about)
+        val pageBack = (currentPage() as? BackHandler)?.hasWeldBack == true
+        activity.supportActionBar?.setDisplayHomeAsUpEnabled(entry >= ids.firstDeviceId || entry == ids.about || pageBack)
     }
 
     /**
@@ -187,9 +199,9 @@ class WeldBottomNav private constructor(
         return true
     }
 
-    fun registerBackCallback() = activity.onBackPressedDispatcher.addCallback(aboutBackCallback)
+    fun registerBackCallback() = activity.onBackPressedDispatcher.addCallback(pageBackCallback)
 
-    fun unregisterBackCallback() = aboutBackCallback.remove()
+    fun unregisterBackCallback() = pageBackCallback.remove()
 
     /** Call after upstream (re)builds its menu. */
     fun refresh() {
@@ -212,7 +224,7 @@ class WeldBottomNav private constructor(
 
     private fun fallBackToDrawer() {
         active = false
-        aboutBackCallback.isEnabled = false
+        pageBackCallback.isEnabled = false
         barView.isVisible = false
         ViewCompat.requestApplyInsets(contentView)
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
@@ -227,7 +239,7 @@ class WeldBottomNav private constructor(
         activity.supportFragmentManager.registerFragmentLifecycleCallbacks(
             object : FragmentManager.FragmentLifecycleCallbacks() {
                 override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
-                    if (f.id == contentView.id) updateUpArrow()
+                    if (f.id == contentView.id) pageBackStateChanged()
                 }
             },
             false,
@@ -399,6 +411,11 @@ class WeldBottomNav private constructor(
 
         /** Returns null (leaving upstream's navigation untouched) when disabled, or on the wide
          * sidebar layout, which has no DrawerLayout and no bar view. */
+        private val instances = java.util.WeakHashMap<android.app.Activity, WeldBottomNav>()
+
+        /** The bar attached to [activity], if any - for Weld pages to report inner-view changes. */
+        fun of(activity: android.app.Activity?): WeldBottomNav? = activity?.let { instances[it] }
+
         fun attachIfEnabled(
             activity: AppCompatActivity,
             drawerLayout: DrawerLayout?,
@@ -413,7 +430,9 @@ class WeldBottomNav private constructor(
                 barView?.isVisible = false
                 return null
             }
-            return WeldBottomNav(activity, drawerLayout, navigationView, barView, contentView, ids, currentDevice, openDevice).also { it.attach() }
+            return WeldBottomNav(activity, drawerLayout, navigationView, barView, contentView, ids, currentDevice, openDevice)
+                .also { it.attach() }
+                .also { instances[activity] = it }
         }
 
         private fun flatten(menu: Menu): List<MenuItem> = buildList {
