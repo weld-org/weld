@@ -329,6 +329,10 @@ class Device : PacketReceiver {
     val isReachable: Boolean
         get() = links.isNotEmpty()
 
+    /** Weld: IP addresses this device is currently reachable at, for display. */
+    val lanAddresses: List<String>
+        get() = links.filterIsInstance<org.kde.kdeconnect.backends.lan.LanLink>().mapNotNull { it.remoteAddress }
+
     fun addLink(link: BaseLink) {
         var unsent = emptyList<NetworkPacketWithCallback>()
         synchronized(sendChannel) {

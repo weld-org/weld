@@ -6,8 +6,10 @@
 
 package org.kde.kdeconnect.ui
 
+import android.content.Context
 import androidx.fragment.app.Fragment
 import androidx.preference.Preference
+import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreference
 import org.kde.kdeconnect_tp.R
 
@@ -16,10 +18,23 @@ import org.kde.kdeconnect_tp.R
  * line there, so upstream changes to their settings list don't conflict with ours.
  */
 object WeldSettings {
+    private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
+
+    /** Devices page layout: devices stacked up from the bottom instead of listed from the top. */
+    fun isDevicesFromBottom(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_DEVICES_FROM_BOTTOM, false)
+
     fun preferences(fragment: Fragment): List<Preference> {
         val context = fragment.requireContext()
-        if (!WeldBottomNav.isPhoneLayout(context)) return emptyList()
+        val devicesFromBottom = SwitchPreference(context).apply {
+            key = KEY_DEVICES_FROM_BOTTOM
+            setDefaultValue(false)
+            setTitle(R.string.settings_devices_from_bottom_title)
+            setSummary(R.string.settings_devices_from_bottom_summary)
+        }
+        if (!WeldBottomNav.isPhoneLayout(context)) return listOf(devicesFromBottom)
         return buildList {
+            add(devicesFromBottom)
             add(SwitchPreference(context).apply {
                 isPersistent = false
                 setTitle(R.string.settings_classic_drawer_title)

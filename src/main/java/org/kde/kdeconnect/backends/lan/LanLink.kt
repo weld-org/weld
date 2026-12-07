@@ -46,6 +46,9 @@ class LanLink(
 
     override val name = "LanLink"
 
+    /** Weld: the peer's IP address, for display. */
+    val remoteAddress: String? get() = socket.inetAddress?.hostAddress
+
     override fun disconnect() {
         Log.i(TAG, "Disconnect socket: ${socket.hashCode()}")
         try {

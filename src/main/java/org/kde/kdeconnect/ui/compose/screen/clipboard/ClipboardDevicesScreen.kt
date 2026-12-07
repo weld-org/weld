@@ -71,6 +71,13 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import org.kde.kdeconnect.ui.WeldSettings
+import org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.CircularProgressIndicator
@@ -113,31 +120,117 @@ fun ClipboardDevicesPageContent(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
-    // Bottom inset includes the floating bottom bar (WeldBottomNav), so the list scrolls under it
-    // and its last entry can still be scrolled clear of it.
+    // Bottom inset includes the floating bottom bar (WeldBottomNav), so content can scroll under
+    // it and still end clear of it.
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
+    // Default: devices read top-down, "Add by IP" stays put above the bar. Optional (Settings):
+    // devices stack up from the bar, within thumb reach, and "Add by IP" moves to the top - so in
+    // both layouts it keeps a fixed spot instead of shifting with the number of devices.
+    val fromBottom = remember { WeldSettings.isDevicesFromBottom(context) }
+    // Bumped when the global sync switch changes, so device rows show its cascade immediately.
+    var syncTick by remember { mutableIntStateOf(0) }
     Box(modifier.fillMaxSize()) {
-        ClipboardDeviceList(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + bottomInset),
-            roundLastRowBottom = false,
-            comfortable = true,
-            pullToRefresh = true,
-            onOpenDevice = onOpenDevice,
-            header = header,
-            footer = { AddDevicesByIpRow() },
-            // A normal launch within our own task - back returns here, unlike the popup path.
-            onOpenSettings = { device, pluginKey ->
-                context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
-            },
-            onMessage = { message -> coroutineScope.launch {
-                // The latest action replaces any message still showing, rather than queueing behind it.
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(message)
-            } },
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AutoClipboardSyncCard(onChanged = { syncTick++ })
+                if (fromBottom) AddByIpButton()
+            }
+            ClipboardDeviceList(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = if (fromBottom) 8.dp + bottomInset else 16.dp,
+                ),
+                roundLastRowBottom = false,
+                comfortable = true,
+                pullToRefresh = true,
+                fromBottom = fromBottom,
+                externalRefreshKey = syncTick,
+                onOpenDevice = onOpenDevice,
+                header = header,
+                // A normal launch within our own task - back returns here, unlike the popup path.
+                onOpenSettings = { device, pluginKey ->
+                    context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
+                },
+                onMessage = { message -> coroutineScope.launch {
+                    // The latest action replaces any message still showing, rather than queueing behind it.
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(message)
+                } },
+            )
+            if (!fromBottom) {
+                AddByIpButton(Modifier.padding(start = 16.dp, end = 16.dp, bottom = (bottomInset - 12.dp).coerceAtLeast(12.dp)))
+            }
+        }
+        // On the side away from the device rows, so they stay visible and tappable.
+        SnackbarHost(
+            snackbarHostState,
+            if (fromBottom) Modifier.align(Alignment.TopCenter) else Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset),
         )
-        // At the top: the device rows sit at the bottom, next to the bar, and must stay tappable.
-        SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/** The same switch as the "Auto Clipboard Sync" quick settings tile - same state, same effect
+ * (turning it off pauses clipboard sharing on every device) - with its live status underneath. */
+@Composable
+private fun AutoClipboardSyncCard(onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val listener = remember { ClipboardListener.instance(context) }
+    var status by remember { mutableStateOf(ShizukuSettingsFragment.statusTextAndColor(context)) }
+    var on by remember { mutableStateOf(ClipboardListener.isShizukuSyncPreferenceEnabled(context)) }
+    // Follows changes made from the tile while this page is open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            on = ClipboardListener.isShizukuSyncPreferenceEnabled(context)
+            status = ShizukuSettingsFragment.statusTextAndColor(context)
+            delay(1000)
+        }
+    }
+    val toggle = { enabled: Boolean ->
+        listener.setShizukuSyncEnabled(enabled)
+        on = enabled
+        status = ShizukuSettingsFragment.statusTextAndColor(context)
+        onChanged()
+    }
+    Surface(
+        onClick = { toggle(!on) },
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 3.dp,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_baseline_content_paste_24),
+                contentDescription = null,
+                tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.clipboard_sync_tile_label), style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Box(Modifier.size(8.dp).background(Color(status.second), CircleShape))
+                    Text(
+                        stringResource(status.first),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+            Switch(checked = on, onCheckedChange = { toggle(it) })
+        }
     }
 }
 
@@ -152,9 +245,10 @@ private fun ClipboardDeviceList(
     onOpenDevice: (Device) -> Unit,
     comfortable: Boolean = false,
     pullToRefresh: Boolean = false,
+    fromBottom: Boolean = false,
+    externalRefreshKey: Int = 0,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     header: @Composable (isEmpty: Boolean) -> Unit = {},
-    footer: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -184,6 +278,8 @@ private fun ClipboardDeviceList(
         devices = visibleDevices()
         refreshTick++
     }
+
+    LaunchedEffect(externalRefreshKey) { if (externalRefreshKey != 0) reloadDevices() }
 
     // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
     var isRefreshing by remember { mutableStateOf(false) }
@@ -218,18 +314,17 @@ private fun ClipboardDeviceList(
     LazyColumn(
         modifier = listModifier,
         contentPadding = contentPadding,
-        // The full page stacks up from the bottom, next to the bar and the thumb: first device
-        // lowest, then "Add devices by IP" and any warnings above. The popup reads top-down.
-        reverseLayout = comfortable,
+        // Optionally stacked up from the bottom, next to the bar and the thumb: first device
+        // lowest, any warnings above the last one.
+        reverseLayout = fromBottom,
         // The full page has room to breathe; the popup stays compact.
-        verticalArrangement = if (comfortable) {
-            // An explicit spacing drops reverseLayout's own bottom alignment - name it again.
-            Arrangement.spacedBy(12.dp, Alignment.Bottom)
-        } else {
-            Arrangement.spacedBy(8.dp)
-        },
+        // (An explicit spacing drops reverseLayout's own bottom alignment - so name it again.)
+        verticalArrangement = Arrangement.spacedBy(
+            if (comfortable) 12.dp else 8.dp,
+            if (fromBottom) Alignment.Bottom else Alignment.Top,
+        ),
     ) {
-        if (!comfortable) item(key = "header") { header(devices.isEmpty()) }
+        if (!fromBottom) item(key = "header") { header(devices.isEmpty()) }
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
             DeviceRow(
                 device,
@@ -241,8 +336,7 @@ private fun ClipboardDeviceList(
                 comfortable = comfortable,
             )
         }
-        item(key = "footer") { footer() }
-        if (comfortable) item(key = "header") { header(devices.isEmpty()) }
+        if (fromBottom) item(key = "header") { header(devices.isEmpty()) }
     }
     }
 
@@ -254,7 +348,8 @@ private fun ClipboardDeviceList(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             state = pullState,
-            modifier = modifier.fadeTopEdge(16.dp),
+            // Faded where the list meets the elements above and (top-down layout) below it.
+            modifier = modifier.fadeEdges(top = 16.dp, bottom = if (fromBottom) 0.dp else 16.dp),
             indicator = { RefreshIndicator(pullState, isRefreshing, Modifier.align(Alignment.TopCenter)) },
         ) {
             list(Modifier.fillMaxSize())
@@ -308,27 +403,36 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
     }
 }
 
-/** Upstream's "Add devices by IP" screen, previously only in its device list's overflow menu -
- * here as the last entry of the list, in the same shape as the device rows. */
+/** Upstream's "Add devices by IP" screen, previously only in its device list's overflow menu.
+ * A tonal, slightly raised button with an "IP" badge, at a fixed spot on the page. */
 @Composable
-private fun AddDevicesByIpRow() {
+private fun AddByIpButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Surface(
         onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
         shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        // Transparent has no matching content color, so name one - else the text stays dark in dark theme.
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(stringResource(R.string.custom_device_list), style = MaterialTheme.typography.titleSmall)
+            Box(
+                modifier = Modifier
+                    .border(1.5.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                Text("IP", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+            }
+            Text(
+                stringResource(R.string.weld_add_by_ip),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = 10.dp),
+            )
         }
     }
 }
@@ -577,15 +681,17 @@ private fun DeviceRow(
             )
             // The state in words too, not only as the button's color.
             if (comfortable) {
+                val stateText = stringResource(
+                    when (state) {
+                        DeviceState.ACTIVE -> R.string.weld_device_state_active
+                        DeviceState.PAUSED -> R.string.weld_device_state_paused
+                        DeviceState.UNPAIRED -> R.string.weld_device_state_unpaired
+                        DeviceState.UNREACHABLE -> R.string.weld_device_state_unreachable
+                    },
+                )
+                val address = remember(device.deviceId, refreshTick) { device.lanAddresses.firstOrNull() }
                 Text(
-                    stringResource(
-                        when (state) {
-                            DeviceState.ACTIVE -> R.string.weld_device_state_active
-                            DeviceState.PAUSED -> R.string.weld_device_state_paused
-                            DeviceState.UNPAIRED -> R.string.weld_device_state_unpaired
-                            DeviceState.UNREACHABLE -> R.string.weld_device_state_unreachable
-                        },
-                    ),
+                    if (address != null) "$stateText · $address" else stateText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -638,8 +744,10 @@ private fun DeviceRow(
                     )
                 }
                 DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
+                    // Only there while this device's clipboard sharing is on - greyed out otherwise.
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.clipboard_devices_menu_clipboard_settings)) },
+                        enabled = clipboardEnabled,
                         onClick = {
                             settingsMenuOpen = false
                             onOpenSettings(device, CLIPBOARD_PLUGIN_KEY)
@@ -708,13 +816,21 @@ private fun OpenChevron() {
     }
 }
 
-/** Fades whatever is drawn in the top [height] of this element in from transparent. */
-private fun Modifier.fadeTopEdge(height: Dp): Modifier = this
+/** Fades whatever is drawn in the top [top] and bottom [bottom] of this element in from transparent. */
+private fun Modifier.fadeEdges(top: Dp, bottom: Dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        drawRect(
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = height.toPx()),
-            blendMode = BlendMode.DstIn,
-        )
+        if (top > 0.dp) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = top.toPx()),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (bottom > 0.dp) {
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - bottom.toPx(), endY = size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
     }
