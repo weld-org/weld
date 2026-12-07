@@ -22,10 +22,12 @@ import com.google.android.material.color.MaterialColors
  * of each section sit on one rounded, slightly raised card, inset from the screen edges, with
  * hairlines between rows; category headings stay outside the cards, above them. Done purely as a
  * RecyclerView decoration, so the preference screens themselves - upstream's included - keep
- * their own code and only need this one call.
+ * their own code and only need this one call. Skipped in the classic design.
  */
 @SuppressLint("RestrictedApi") // PreferenceGroupAdapter.getItem: only used to spot category headings
 fun RecyclerView.addCardGroups() {
+    // The classic design (Settings) keeps upstream's own flat lists.
+    if (org.kde.kdeconnect.ui.WeldBottomNav.isClassicDrawerPreferred(context)) return
     val density = resources.displayMetrics.density
     val margin = (16 * density).toInt()
     val gap = (8 * density).toInt()

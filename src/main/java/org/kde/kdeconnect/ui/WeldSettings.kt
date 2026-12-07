@@ -40,12 +40,15 @@ object WeldSettings {
         if (!WeldBottomNav.isPhoneLayout(context)) return listOf(devicesFromBottom)
         return buildList {
             add(devicesFromBottom)
-            add(SwitchPreference(context).apply {
-                key = KEY_ANIMATIONS
-                setDefaultValue(true)
-                setTitle(R.string.settings_animations_title)
-                setSummary(R.string.settings_animations_summary)
-            })
+            // Transitions are between the bottom bar's pages, which the classic design doesn't use.
+            if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
+                add(SwitchPreference(context).apply {
+                    key = KEY_ANIMATIONS
+                    setDefaultValue(true)
+                    setTitle(R.string.settings_animations_title)
+                    setSummary(R.string.settings_animations_summary)
+                })
+            }
             add(SwitchPreference(context).apply {
                 isPersistent = false
                 setTitle(R.string.settings_classic_drawer_title)
