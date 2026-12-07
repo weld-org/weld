@@ -115,7 +115,18 @@ class WeldBottomNav private constructor(
      * than upstream's default (the device list). Registered after upstream's own back callbacks
      * so it takes priority while enabled. */
     private val aboutBackCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = open(ids.settings)
+        override fun handleOnBackPressed() {
+            // A page with something of its own open (WeldAboutFragment's nested KDE Connect page)
+            // closes that first.
+            val page = activity.supportFragmentManager.findFragmentById(contentView.id)
+            if (page is BackHandler && page.handleWeldBack()) return
+            open(ids.settings)
+        }
+    }
+
+    /** A Weld page that can consume back itself before the bar's own back handling applies. */
+    interface BackHandler {
+        fun handleWeldBack(): Boolean
     }
 
     fun onEntrySelected(entry: Int) {
@@ -148,6 +159,7 @@ class WeldBottomNav private constructor(
         !active -> fragment
         fragment is PairingFragment -> ClipboardDevicesFragment()
         fragment is DeviceFragment -> WeldDeviceFragment.from(fragment)
+        fragment is org.kde.kdeconnect.ui.about.AboutFragment -> WeldAboutFragment()
         else -> fragment
     }
 
@@ -156,7 +168,7 @@ class WeldBottomNav private constructor(
      * Called with the page being left and upstream's page about to be shown. */
     fun animate(transaction: FragmentTransaction, from: Fragment?, to: Fragment) {
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
-        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment
+        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment
         when {
             isSubPage(to) && !isSubPage(from) ->
                 transaction.setCustomAnimations(R.anim.weld_page_in_deeper, R.anim.weld_page_fade_out)
