@@ -73,6 +73,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -127,9 +130,14 @@ fun ClipboardDevicesPageContent(
             onOpenSettings = { device, pluginKey ->
                 context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
             },
-            onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } },
+            onMessage = { message -> coroutineScope.launch {
+                // The latest action replaces any message still showing, rather than queueing behind it.
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            } },
         )
-        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
+        // At the top: the device rows sit at the bottom, next to the bar, and must stay tappable.
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -150,9 +158,7 @@ private fun ClipboardDeviceList(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var devices by remember {
-        mutableStateOf(KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired })
-    }
+    var devices by remember { mutableStateOf(visibleDevices()) }
 
     // Bumped alongside the reachability poll below and threaded into DeviceRow as a remember()
     // key, so the per-device toggle buttons also pick up state changed from outside this screen
@@ -175,7 +181,7 @@ private fun ClipboardDeviceList(
     LaunchedEffect(Unit) { BackgroundService.ForceRefreshConnections(context.applicationContext) }
 
     fun reloadDevices() {
-        devices = KdeConnect.getInstance().devices.values.filter { it.isReachable || it.isPaired }
+        devices = visibleDevices()
         refreshTick++
     }
 
@@ -198,7 +204,7 @@ private fun ClipboardDeviceList(
         while (true) {
             delay(2000)
             val all = KdeConnect.getInstance().devices.values
-            devices = all.filter { it.isReachable || it.isPaired }
+            devices = visibleDevices()
             Log.d(
                 "KdeClipBridge",
                 "ClipboardDevicesScreen poll: total=${all.size} reachable=${all.count { it.isReachable }} " +
@@ -212,10 +218,18 @@ private fun ClipboardDeviceList(
     LazyColumn(
         modifier = listModifier,
         contentPadding = contentPadding,
+        // The full page stacks up from the bottom, next to the bar and the thumb: first device
+        // lowest, then "Add devices by IP" and any warnings above. The popup reads top-down.
+        reverseLayout = comfortable,
         // The full page has room to breathe; the popup stays compact.
-        verticalArrangement = Arrangement.spacedBy(if (comfortable) 12.dp else 8.dp),
+        verticalArrangement = if (comfortable) {
+            // An explicit spacing drops reverseLayout's own bottom alignment - name it again.
+            Arrangement.spacedBy(12.dp, Alignment.Bottom)
+        } else {
+            Arrangement.spacedBy(8.dp)
+        },
     ) {
-        item(key = "header") { header(devices.isEmpty()) }
+        if (!comfortable) item(key = "header") { header(devices.isEmpty()) }
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
             DeviceRow(
                 device,
@@ -228,17 +242,69 @@ private fun ClipboardDeviceList(
             )
         }
         item(key = "footer") { footer() }
+        if (comfortable) item(key = "header") { header(devices.isEmpty()) }
     }
     }
 
     if (pullToRefresh) {
         // The top edge fades, so the refresh wheel (and rows scrolling up) appear gradually
         // instead of being cut by a hard line under the title.
-        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = modifier.fadeTopEdge(16.dp)) {
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            state = pullState,
+            modifier = modifier.fadeTopEdge(16.dp),
+            indicator = { RefreshIndicator(pullState, isRefreshing, Modifier.align(Alignment.TopCenter)) },
+        ) {
             list(Modifier.fillMaxSize())
         }
     } else {
         list(modifier)
+    }
+}
+
+/** Shown devices: connected first, then those waiting to pair, then known-but-unreachable ones;
+ * by name within each group. */
+private fun visibleDevices(): List<Device> =
+    KdeConnect.getInstance().devices.values
+        .filter { it.isReachable || it.isPaired }
+        .sortedWith(
+            compareBy<Device> {
+                when {
+                    it.isPaired && it.isReachable -> 0
+                    it.isReachable -> 1
+                    else -> 2
+                }
+            }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+        )
+
+/** The pull-to-refresh wheel, growing and fading in where it stops instead of sliding down from
+ * under the title: it follows the pull, then spins while refreshing, then fades back out. */
+@Composable
+private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, modifier: Modifier) {
+    val fraction = { if (isRefreshing) 1f else state.distanceFraction.coerceIn(0f, 1f) }
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 3.dp,
+        modifier = modifier
+            .padding(top = 16.dp)
+            .size(40.dp)
+            .graphicsLayer {
+                val f = fraction()
+                alpha = f
+                scaleX = 0.5f + 0.5f * f
+                scaleY = 0.5f + 0.5f * f
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (isRefreshing) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            } else {
+                CircularProgressIndicator(progress = fraction, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            }
+        }
     }
 }
 
@@ -279,7 +345,11 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message ->
-        coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+        coroutineScope.launch {
+                // The latest action replaces any message still showing, rather than queueing behind it.
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            }
     }
 
     // Lets the card be dragged by its title bar - plain Compose offset, not a WindowManager move:
@@ -399,6 +469,9 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
     }
 }
 
+/** What a row's power button shows, and what tapping it does. */
+private enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, UNREACHABLE }
+
 @Composable
 private fun DeviceRow(
     device: Device,
@@ -410,9 +483,8 @@ private fun DeviceRow(
     comfortable: Boolean,
 ) {
     val context = LocalContext.current
-    val connected = device.isPaired && device.isReachable
 
-    // The full page scales every part of a row together (buttons, icons, gaps, dot, height), so
+    // The full page scales every part of a row together (buttons, icons, gaps, height), so
     // alignment and proportions stay exactly as in the compact popup - just easier to hit.
     val buttonSize = if (comfortable) 40.dp else 36.dp
     val iconSize = if (comfortable) 20.dp else 18.dp
@@ -420,40 +492,26 @@ private fun DeviceRow(
     val buttonSpacing = if (comfortable) 12.dp else 10.dp
     val rowCornerRadius = 12.dp // matches MaterialTheme.shapes.medium's actual radius
 
-    // The gear icon only lands in the same horizontal spot across every row - forming a clean
-    // column down the list - if the *total* width of whatever follows the (weight(1f)) device
-    // name is the same regardless of row type. A connected row's trailing width is
-    // gear + gap + clipboard + gap + wrench; reserving that same total width for the "Connect"
-    // affordance on a disconnected row (instead of letting it size to its own text) is what keeps
-    // the gear column aligned - confirmed on-device that without this, a disconnected row's
-    // narrower trailing content let its own weight(1f) name take extra space, nudging that row's
-    // gear button left of every connected row's.
-    val connectBoxWidth = buttonSize * 2 + buttonSpacing
+    // Keyed on refreshTick too, so the parent's poll re-reads these from the actual device - state
+    // changed elsewhere (eg. the quick tile cascading to a device's Clipboard plugin) shows here.
+    var paused by remember(device.deviceId, refreshTick) { mutableStateOf(device.isAllPluginsPaused()) }
+    var clipboardEnabled by remember(device.deviceId, refreshTick) {
+        mutableStateOf(device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY))
+    }
+    val state = when {
+        device.isPaired && device.isReachable -> if (paused) DeviceState.PAUSED else DeviceState.ACTIVE
+        device.isReachable -> DeviceState.UNPAIRED
+        else -> DeviceState.UNREACHABLE
+    }
 
-    // The last row's bottom edge sits close to the outer Card's own bottom corners (just the
-    // LazyColumn's 8dp vertical padding away) - at shapes.medium's 12dp radius there, right next
-    // to the card's much more rounded shapes.extraLarge (28dp) corners, the mismatch reads as
-    // unpleasant specifically at that shared corner. Every other row is far enough from the
-    // card's edge that the same 12dp radius isn't bothered by the comparison. Only the last row's
-    // bottom corners get the increased radius - its top corners, and every corner of every other
-    // row, stay at the normal 12dp.
+    // The popup sits on a card with much rounder corners; its last row's bottom corners follow them.
     val rowShape = if (roundBottomCorners) {
         RoundedCornerShape(topStart = rowCornerRadius, topEnd = rowCornerRadius, bottomStart = 20.dp, bottomEnd = 20.dp)
     } else {
         MaterialTheme.shapes.medium
     }
 
-    // A visible "perimeter" per device, sitting between the outer card's large rounding and the
-    // buttons' small rounding instead of jumping straight from one to the other - was previously
-    // just a bare Row separated by a HorizontalDivider, which read as a flat, undifferentiated
-    // list rather than distinct device entries. Went through two looks before this one: a tonal
-    // fill (surfaceVariant) was indistinguishable from the outer card's own background in both
-    // themes, and a flat 1dp outline (no fill) was visible but read as a bare, lifeless rectangle.
-    // Elevation (tonal + shadow) is the same technique the outer Card already uses to separate
-    // itself from the screen behind it - applying it again here, at a lower elevation, gives a
-    // nested "card on a card" depth cue instead of a flat line.
-    // The whole row opens the device's own page (same one the Devices tab opens); the buttons on
-    // it handle their own taps first, so they keep doing just their own thing.
+    // The whole row opens the device's own page; the buttons on it handle their own taps first.
     Surface(
         onClick = { onOpenDevice(device) },
         shape = rowShape,
@@ -465,184 +523,174 @@ private fun DeviceRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (comfortable) 76.dp else 52.dp)
-            .padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
-        // Fixed size and always present (just a different color), regardless of connection state -
-        // the gear-column alignment fix earlier in this file depends on every row reserving the
-        // same amount of space before the weight(1f) name; a dot that only sometimes existed would
-        // reopen that same bug from the other side of the row.
-        Box(
-            modifier = Modifier
-                .size(if (comfortable) 10.dp else 8.dp)
-                .background(
-                    color = if (connected) Color(0xFF4CAF50) else MaterialTheme.colorScheme.outlineVariant,
-                    shape = CircleShape,
-                ),
-        )
-        Text(
-            device.name,
-            // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at
-            // the row's vertical center, matching the icon buttons next to it - without this, the
-            // text's layout box (which CenterVertically actually centers) is taller and offset
-            // from its visible glyphs, so the name looked vertically misaligned from the buttons
-            // despite the Row's own centering being correct (confirmed on-device, both themes).
-            style = MaterialTheme.typography.titleMedium.copy(
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both,
-                ),
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+        PowerButton(
+            state = state,
+            size = buttonSize,
+            iconSize = iconSize,
+            onClick = {
+                when (state) {
+                    DeviceState.ACTIVE, DeviceState.PAUSED -> {
+                        val resume = state == DeviceState.PAUSED
+                        if (resume) device.resumeAllPlugins() else device.pauseAllPlugins()
+                        paused = !resume
+                        clipboardEnabled = device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY)
+                        // Resuming can bring Clipboard back on for this device; re-arm a global
+                        // watcher the quick tile may have left dormant.
+                        if (clipboardEnabled) ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                        onMessage(
+                            context.getString(
+                                if (resume) R.string.clipboard_devices_toast_all_on else R.string.clipboard_devices_toast_all_off,
+                                device.name,
+                            ),
+                        )
+                    }
+                    DeviceState.UNPAIRED -> {
+                        device.requestPairing()
+                        onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
+                    }
+                    DeviceState.UNREACHABLE -> {
+                        BackgroundService.ForceRefreshConnections(context.applicationContext)
+                        onMessage(context.getString(R.string.weld_device_toast_searching, device.name))
+                    }
+                }
+            },
         )
 
-        // Every button in this row sits in its own fixed-size, center-aligned Box rather than
-        // relying solely on the Row's CenterVertically + each button's own .size() modifier -
-        // confirmed on-device that the settings button could still end up visibly offset from the
-        // others despite both having identical size modifiers, most likely from a touch-target
-        // minimum-size inset that isn't applied identically by every Material3 button variant
-        // (FilledIconButton vs FilledIconToggleButton vs TextButton). This Box is an external,
-        // consistent bounding box none of that internal variation can affect.
-        Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
-            // A small menu rather than a second button: both destinations stay one tap away
-            // without crowding the row (a fourth button would break the gear-column alignment).
-            var settingsMenuOpen by remember { mutableStateOf(false) }
-            FilledIconButton(
-                modifier = Modifier.size(buttonSize),
-                shape = buttonShape,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                onClick = { settingsMenuOpen = true },
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_settings_24dp),
-                    contentDescription = stringResource(R.string.settings),
-                    modifier = Modifier.size(iconSize),
-                )
-            }
-            DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.clipboard_devices_menu_clipboard_settings)) },
-                    onClick = {
-                        settingsMenuOpen = false
-                        onOpenSettings(device, CLIPBOARD_PLUGIN_KEY)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.clipboard_devices_menu_plugin_settings)) },
-                    onClick = {
-                        settingsMenuOpen = false
-                        onOpenSettings(device, null)
-                    },
-                )
-            }
-        }
-
-        if (!connected) {
-            // A filled tonal button, not a plain borderless TextButton: every other button in
-            // this row has a visible filled shape it "sits inside" - a borderless TextButton has
-            // no such shape, so it looked unboxed next to them despite being sized correctly.
-            // widthIn(min=), not a hard width(): guarantees the column-alignment reasoning above
-            // while still letting a longer translation of "Connect" grow past it rather than clip.
-            FilledTonalButton(
-                onClick = { device.requestPairing() },
-                modifier = Modifier.widthIn(min = connectBoxWidth).height(buttonSize),
-                shape = buttonShape,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Text(
-                    stringResource(R.string.clipboard_devices_action_connect),
-                    style = LocalTextStyle.current.copy(
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
-                        ),
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                device.name,
+                // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at
+                // the row's vertical center, matching the buttons next to it.
+                style = MaterialTheme.typography.titleMedium.copy(
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both,
                     ),
-                )
-            }
-            if (comfortable) OpenChevron()
-            return@Row
-        }
-
-        // Keyed on refreshTick too, so the poll in the parent screen re-seeds these from the
-        // actual device state - not just device.deviceId, which never changes and so would
-        // otherwise only read this once for the row's whole lifetime.
-        var clipboardEnabled by remember(device.deviceId, refreshTick) {
-            mutableStateOf(device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY))
-        }
-        // "All Weld features" is a pause/resume, not a blunt force-everything-on: resuming
-        // restores exactly whichever plugins were enabled before pausing (see
-        // Device.pauseAllPlugins/resumeAllPlugins), so it never grants something the user had
-        // deliberately left off. "Enabled" here means "not currently paused."
-        var allEnabled by remember(device.deviceId, refreshTick) { mutableStateOf(!device.isAllPluginsPaused()) }
-
-        Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
-            FilledIconToggleButton(
-                modifier = Modifier.size(buttonSize),
-                shape = buttonShape,
-                checked = clipboardEnabled,
-                onCheckedChange = {
-                    clipboardEnabled = it
-                    device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
-                    if (it) {
-                        // Re-arm the global watcher if the quick tile had turned it off -
-                        // otherwise the tile (and the actual phone -> PC auto-detection) stays
-                        // dormant even though this device is now nominally "enabled" again.
-                        ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
-                    }
-                    onMessage(
-                        context.getString(
-                            if (it) R.string.clipboard_devices_toast_clipboard_on else R.string.clipboard_devices_toast_clipboard_off,
-                            device.name,
-                        ),
-                    )
-                },
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_baseline_content_paste_24),
-                    modifier = Modifier.size(iconSize),
-                    contentDescription = stringResource(R.string.clipboard_devices_toggle_clipboard),
+                ),
+                color = if (state == DeviceState.ACTIVE) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // The state in words too, not only as the button's color.
+            if (comfortable) {
+                Text(
+                    stringResource(
+                        when (state) {
+                            DeviceState.ACTIVE -> R.string.weld_device_state_active
+                            DeviceState.PAUSED -> R.string.weld_device_state_paused
+                            DeviceState.UNPAIRED -> R.string.weld_device_state_unpaired
+                            DeviceState.UNREACHABLE -> R.string.weld_device_state_unreachable
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
-        Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
-            FilledIconToggleButton(
-                modifier = Modifier.size(buttonSize),
-                shape = buttonShape,
-                checked = allEnabled,
-                onCheckedChange = { checked ->
-                    allEnabled = checked
-                    if (checked) {
-                        device.resumeAllPlugins()
-                    } else {
-                        device.pauseAllPlugins()
-                    }
-                    clipboardEnabled = device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY)
-                    if (clipboardEnabled) {
-                        // Same reasoning as the clipboard toggle above: resuming "all features"
-                        // can bring Clipboard back on for this device too (if it was on before
-                        // pausing), and that should likewise re-arm a dormant global watcher.
-                        ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
-                    }
-                    onMessage(
-                        context.getString(
-                            if (checked) R.string.clipboard_devices_toast_all_on else R.string.clipboard_devices_toast_all_off,
-                            device.name,
-                        ),
+
+        // Clipboard and settings only mean something for a connected device. Each button sits in
+        // its own fixed-size, centered Box so every Material3 variant lines up the same way.
+        if (state == DeviceState.ACTIVE || state == DeviceState.PAUSED) {
+            Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+                FilledIconToggleButton(
+                    modifier = Modifier.size(buttonSize),
+                    shape = buttonShape,
+                    checked = clipboardEnabled,
+                    onCheckedChange = {
+                        clipboardEnabled = it
+                        device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
+                        // Re-arm the global watcher if the quick tile had turned it off.
+                        if (it) ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                        onMessage(
+                            context.getString(
+                                if (it) R.string.clipboard_devices_toast_clipboard_on else R.string.clipboard_devices_toast_clipboard_off,
+                                device.name,
+                            ),
+                        )
+                    },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_baseline_content_paste_24),
+                        modifier = Modifier.size(iconSize),
+                        contentDescription = stringResource(R.string.clipboard_devices_toggle_clipboard),
                     )
-                },
-            ) {
-                Icon(
-                    Icons.Default.Build,
-                    modifier = Modifier.size(iconSize),
-                    contentDescription = stringResource(R.string.clipboard_devices_toggle_all),
-                )
+                }
+            }
+            Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+                var settingsMenuOpen by remember { mutableStateOf(false) }
+                FilledIconButton(
+                    modifier = Modifier.size(buttonSize),
+                    shape = buttonShape,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                    onClick = { settingsMenuOpen = true },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_settings_24dp),
+                        contentDescription = stringResource(R.string.settings),
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+                DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.clipboard_devices_menu_clipboard_settings)) },
+                        onClick = {
+                            settingsMenuOpen = false
+                            onOpenSettings(device, CLIPBOARD_PLUGIN_KEY)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.clipboard_devices_menu_plugin_settings)) },
+                        onClick = {
+                            settingsMenuOpen = false
+                            onOpenSettings(device, null)
+                        },
+                    )
+                }
             }
         }
         if (comfortable) OpenChevron()
     }
+    }
+}
+
+/** The row's leading button: its color is the device's state, its tap the obvious next step -
+ * pause or resume all features when connected, pair when available, search again when not. */
+@Composable
+private fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: () -> Unit) {
+    val (container, content) = when (state) {
+        DeviceState.ACTIVE -> Color(0xFF43A047) to Color.White
+        DeviceState.PAUSED -> Color(0xFFFFB300) to Color(0xFF3E2C00)
+        DeviceState.UNPAIRED -> Color.Transparent to MaterialTheme.colorScheme.primary
+        DeviceState.UNREACHABLE -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.outline
+    }
+    val description = stringResource(
+        when (state) {
+            DeviceState.ACTIVE -> R.string.weld_device_action_pause
+            DeviceState.PAUSED -> R.string.weld_device_action_resume
+            DeviceState.UNPAIRED -> R.string.weld_device_action_pair
+            DeviceState.UNREACHABLE -> R.string.weld_device_action_search
+        },
+    )
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = container,
+            contentColor = content,
+            border = if (state == DeviceState.UNPAIRED) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+            modifier = Modifier.size(size),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_weld_power_24dp), contentDescription = description, modifier = Modifier.size(iconSize))
+            }
+        }
     }
 }
 
