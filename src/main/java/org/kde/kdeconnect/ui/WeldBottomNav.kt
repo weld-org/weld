@@ -166,8 +166,13 @@ class WeldBottomNav private constructor(
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
         barView.isVisible = true
         // Content ends where the floating bar starts, so nothing scrolls out of reach behind it.
+        // Posted: a padding change made inside a layout pass may never get laid out (seen after
+        // the activity is recreated, e.g. by the classic-drawer toggle, leaving the last settings
+        // row hidden behind the bar).
         barView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (active) contentView.updatePadding(bottom = v.height)
+            contentView.post {
+                if (active && contentView.paddingBottom != v.height) contentView.updatePadding(bottom = v.height)
+            }
         }
         barView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         barView.setContent { KdeTheme(activity) { Bar() } }
