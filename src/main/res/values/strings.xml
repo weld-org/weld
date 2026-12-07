@@ -82,10 +82,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_device_section_actions">Actions</string>
     <string name="weld_device_section_permissions">Permissions</string>
     <string name="weld_device_section_features">Features</string>
-    <plurals name="weld_device_permissions_summary">
-        <item quantity="one">%d feature needs a permission</item>
-        <item quantity="other">%d features need a permission</item>
-    </plurals>
     <string name="weld_device_permission_required">Needs a permission to work</string>
     <string name="weld_device_permission_optional">Some parts need a permission</string>
     <string name="weld_device_state_active">Connected</string>

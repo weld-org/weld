@@ -7,6 +7,16 @@
 package org.kde.kdeconnect.ui.compose.screen.device
 
 import androidx.compose.foundation.clickable
+import androidx.preference.PreferenceManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,8 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +92,7 @@ fun WeldDeviceScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "status") {
             Surface(
@@ -123,7 +131,7 @@ fun WeldDeviceScreen(
 
         if (actions.isNotEmpty()) {
             item(key = "actions") {
-                Section(stringResource(R.string.weld_device_section_actions)) {
+                Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size) {
                     actions.forEachIndexed { index, action ->
                         if (index > 0) RowDivider()
                         ActionRow(action)
@@ -135,29 +143,17 @@ fun WeldDeviceScreen(
         val permissionCount = needPermissions.size + needOptionalPermissions.size
         if (permissionCount > 0) {
             item(key = "permissions") {
-                // More than a couple would push everything else far down: folded behind one row.
-                var expanded by remember { mutableStateOf(permissionCount <= 2) }
-                Section(stringResource(R.string.weld_device_section_permissions)) {
-                    if (permissionCount > 2) {
-                        PermissionSummaryRow(
-                            text = pluralStringResource(R.plurals.weld_device_permissions_summary, permissionCount, permissionCount),
-                            required = needPermissions.isNotEmpty(),
-                            expanded = expanded,
-                            onClick = { expanded = !expanded },
-                        )
-                    }
-                    if (expanded) {
-                        needPermissions.forEachIndexed { index, plugin ->
-                            if (index > 0 || permissionCount > 2) RowDivider()
-                            PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_required), required = true) {
-                                onNeedPermission(plugin)
-                            }
+                Section(stringResource(R.string.weld_device_section_permissions), "permissions", permissionCount, warning = needPermissions.isNotEmpty()) {
+                    needPermissions.forEachIndexed { index, plugin ->
+                        if (index > 0) RowDivider()
+                        PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_required), required = true) {
+                            onNeedPermission(plugin)
                         }
-                        needOptionalPermissions.forEachIndexed { index, plugin ->
-                            if (index > 0 || needPermissions.isNotEmpty() || permissionCount > 2) RowDivider()
-                            PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_optional), required = false) {
-                                onNeedOptionalPermission(plugin)
-                            }
+                    }
+                    needOptionalPermissions.forEachIndexed { index, plugin ->
+                        if (index > 0 || needPermissions.isNotEmpty()) RowDivider()
+                        PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_optional), required = false) {
+                            onNeedOptionalPermission(plugin)
                         }
                     }
                 }
@@ -165,7 +161,7 @@ fun WeldDeviceScreen(
         }
 
         item(key = "features") {
-            Section(stringResource(R.string.weld_device_section_features)) {
+            Section(stringResource(R.string.weld_device_section_features), "features", features.size) {
                 features.forEachIndexed { index, key ->
                     if (index > 0) RowDivider()
                     FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings)
@@ -175,22 +171,61 @@ fun WeldDeviceScreen(
     }
 }
 
+/** A titled group of rows on one card, folded by default. Whether each section is open is kept
+ * (app-wide, per section) across pages, tabs and restarts. Folded, its heading shows how many
+ * entries it holds. */
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(
+    title: String,
+    key: String,
+    count: Int,
+    warning: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    val prefKey = "weld_device_section_open_$key"
+    var open by remember { mutableStateOf(prefs.getBoolean(prefKey, false)) }
+    val arrowRotation by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
     Column {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-        )
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            tonalElevation = 3.dp,
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth(),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .clickable {
+                    open = !open
+                    prefs.edit().putBoolean(prefKey, open).apply()
+                }
+                .heightIn(min = 40.dp)
+                .padding(start = 4.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(content = content)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            if (!open) {
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.rotate(arrowRotation),
+            )
+        }
+        AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 3.dp,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            ) {
+                Column(content = content)
+            }
         }
     }
 }
@@ -224,32 +259,6 @@ private fun ActionRow(action: WeldDeviceAction) {
 @Composable
 private fun Box24(content: @Composable () -> Unit) {
     androidx.compose.foundation.layout.Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { content() }
-}
-
-@Composable
-private fun PermissionSummaryRow(text: String, required: Boolean, expanded: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(start = 16.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box24 {
-            if (required) {
-                Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
-            } else {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-            }
-        }
-        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 16.dp))
-        Icon(
-            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 @Composable
