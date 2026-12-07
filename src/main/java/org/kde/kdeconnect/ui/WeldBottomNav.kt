@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -52,7 +53,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
@@ -93,6 +96,9 @@ class WeldBottomNav private constructor(
     private var selectedEntry by mutableIntStateOf(0)
     private var extraEntries by mutableStateOf<List<ExtraEntry>>(emptyList())
     private var active = true
+
+    /** Full height of the bar's view, fade included, measured from the bottom of the screen. */
+    private var barHeight = 0
 
     // Where each tab was last left, so switching away and back returns there instead of to the
     // tab's top level. Controls has no sub-pages inside this screen, so nothing to remember.
@@ -156,7 +162,7 @@ class WeldBottomNav private constructor(
         active = false
         aboutBackCallback.isEnabled = false
         barView.isVisible = false
-        contentView.updatePadding(bottom = 0)
+        ViewCompat.requestApplyInsets(contentView)
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(true)
     }
@@ -165,13 +171,26 @@ class WeldBottomNav private constructor(
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
         barView.isVisible = true
-        // Content ends where the floating bar starts, so nothing scrolls out of reach behind it.
-        // Posted: a padding change made inside a layout pass may never get laid out (seen after
-        // the activity is recreated, e.g. by the classic-drawer toggle, leaving the last settings
-        // row hidden behind the bar).
+        // The content keeps its full height and scrolls on under the floating bar (visible beside
+        // and through its fade, rather than cut off along a straight line). Its screens already
+        // keep their last item clear of the system navigation bar via the bottom window inset, so
+        // the bar's height is reported to them as part of that inset - no change to any of them.
+        ViewCompat.setOnApplyWindowInsetsListener(contentView) { _, insets ->
+            if (!active || barHeight == 0) return@setOnApplyWindowInsetsListener insets
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            WindowInsetsCompat.Builder(insets)
+                .setInsets(
+                    WindowInsetsCompat.Type.navigationBars(),
+                    Insets.of(nav.left, nav.top, nav.right, maxOf(nav.bottom, barHeight)),
+                )
+                .build()
+        }
+        // Posted: re-dispatching insets from inside a layout pass may never get laid out (seen
+        // after the activity is recreated, e.g. by the classic-drawer toggle).
         barView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            contentView.post {
-                if (active && contentView.paddingBottom != v.height) contentView.updatePadding(bottom = v.height)
+            if (v.height != barHeight) {
+                barHeight = v.height
+                contentView.post { ViewCompat.requestApplyInsets(contentView) }
             }
         }
         barView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -181,9 +200,20 @@ class WeldBottomNav private constructor(
     @Composable
     private fun Bar() {
         val entry = selectedEntry
+        // Content scrolling under the bar fades out into the page background instead of meeting a
+        // hard edge. Only drawn, never touch-handling: taps on the fade fall through to the content.
+        val background = MaterialTheme.colorScheme.background
         Box(
             Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to background.copy(alpha = 0f),
+                        0.5f to background.copy(alpha = 0.9f),
+                        1f to background,
+                    ),
+                )
+                .padding(top = 24.dp)
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         ) {

@@ -71,6 +71,15 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.kde.kdeconnect.BackgroundService
@@ -101,9 +110,13 @@ fun ClipboardDevicesPageContent(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    // Bottom inset includes the floating bottom bar (WeldBottomNav), so the list scrolls under it
+    // and its last entry can still be scrolled clear of it.
+    val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
     Box(modifier.fillMaxSize()) {
         ClipboardDeviceList(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + bottomInset),
             roundLastRowBottom = false,
             comfortable = true,
             pullToRefresh = true,
@@ -116,7 +129,7 @@ fun ClipboardDevicesPageContent(
             },
             onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } },
         )
-        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
     }
 }
 
@@ -131,6 +144,7 @@ private fun ClipboardDeviceList(
     onOpenDevice: (Device) -> Unit,
     comfortable: Boolean = false,
     pullToRefresh: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     header: @Composable (isEmpty: Boolean) -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
@@ -197,6 +211,7 @@ private fun ClipboardDeviceList(
     val list = @Composable { listModifier: Modifier ->
     LazyColumn(
         modifier = listModifier,
+        contentPadding = contentPadding,
         // The full page has room to breathe; the popup stays compact.
         verticalArrangement = Arrangement.spacedBy(if (comfortable) 12.dp else 8.dp),
     ) {
@@ -217,7 +232,9 @@ private fun ClipboardDeviceList(
     }
 
     if (pullToRefresh) {
-        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = modifier) {
+        // The top edge fades, so the refresh wheel (and rows scrolling up) appear gradually
+        // instead of being cut by a hard line under the title.
+        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = onRefresh, modifier = modifier.fadeTopEdge(16.dp)) {
             list(Modifier.fillMaxSize())
         }
     } else {
@@ -545,6 +562,7 @@ private fun DeviceRow(
                     ),
                 )
             }
+            if (comfortable) OpenChevron()
             return@Row
         }
 
@@ -623,6 +641,32 @@ private fun DeviceRow(
                 )
             }
         }
+        if (comfortable) OpenChevron()
     }
     }
 }
+
+/** Divider and arrow at the end of a row, Android Settings style: the row itself opens a page. */
+@Composable
+private fun OpenChevron() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        VerticalDivider(modifier = Modifier.height(28.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp).size(24.dp),
+        )
+    }
+}
+
+/** Fades whatever is drawn in the top [height] of this element in from transparent. */
+private fun Modifier.fadeTopEdge(height: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = height.toPx()),
+            blendMode = BlendMode.DstIn,
+        )
+    }
