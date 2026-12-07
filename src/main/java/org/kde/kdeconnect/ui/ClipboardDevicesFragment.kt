@@ -128,6 +128,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             menu.add(Menu.NONE, R.id.weld_menu_add_by_ip, Menu.NONE, R.string.weld_add_by_ip).apply {
                 setIcon(R.drawable.ic_weld_add_ip_24dp)
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                actionView = addByIpButton()
             }
         }
 
@@ -135,6 +136,38 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             if (menuItem.itemId != R.id.weld_menu_add_by_ip) return false
             setAddByIp(true)
             return true
+        }
+    }
+
+    /** IP+ drawn as a small tonal block rather than a bare icon (a plain menu icon is capped at
+     * 32dp by the toolbar): a bit larger, and the same tonal look as the page's other buttons. */
+    private fun addByIpButton(): View {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        fun color(attr: Int) = com.google.android.material.color.MaterialColors.getColor(ctx, attr, android.graphics.Color.GRAY)
+        val button = android.widget.ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_weld_add_ip_24dp)
+            imageTintList = android.content.res.ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSecondaryContainer))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSecondaryContainer) and 0x33FFFFFF),
+                android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(color(com.google.android.material.R.attr.colorSecondaryContainer))
+                },
+                null,
+            )
+            contentDescription = getString(R.string.weld_add_by_ip)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { setAddByIp(true) }
+            layoutParams = ViewGroup.LayoutParams(dp(56), dp(40))
+        }
+        // Wrapped so the block keeps its own size and sits clear of the screen edge.
+        return android.widget.FrameLayout(ctx).apply {
+            setPadding(0, 0, dp(16), 0) // lines up with the cards below
+            addView(button, android.widget.FrameLayout.LayoutParams(dp(56), dp(40), android.view.Gravity.CENTER))
         }
     }
 

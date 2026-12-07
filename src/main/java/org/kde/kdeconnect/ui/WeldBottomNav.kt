@@ -180,7 +180,7 @@ class WeldBottomNav private constructor(
      * Called with the page being left and upstream's page about to be shown. */
     fun animate(transaction: FragmentTransaction, from: Fragment?, to: Fragment) {
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
-        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment
+        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment
         when {
             isSubPage(to) && !isSubPage(from) ->
                 transaction.setCustomAnimations(R.anim.weld_page_in_deeper, R.anim.weld_page_fade_out)
@@ -216,6 +216,23 @@ class WeldBottomNav private constructor(
         extraEntries = items
             .filter { it.itemId !in known && it.itemId < ids.firstDeviceId }
             .map { ExtraEntry(it.itemId, it.title.toString()) }
+    }
+
+    /** Shows [page] below Settings - the bar stays on Settings, back returns to it (see
+     * backToSettings). Returns false when the bar isn't in charge, so the caller does what
+     * upstream would. */
+    fun openSettingsSubPage(page: Fragment): Boolean {
+        if (!active) return false
+        val transaction = activity.supportFragmentManager.beginTransaction()
+        animate(transaction, currentPage(), page)
+        transaction.replace(contentView.id, page).commit()
+        return true
+    }
+
+    fun backToSettings(): Boolean {
+        if (!active) return false
+        open(ids.settings)
+        return true
     }
 
     private fun open(id: Int) {

@@ -2,10 +2,12 @@
 <!-- "IP" in a tag, with a plus: Add by IP. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
-    android:height="24dp"
+    android:height="14dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
+    android:viewportHeight="14"
     android:tint="?attr/colorControlNormal">
+    <!-- Cropped to the glyph (it only spans y 5..19 of a 24 grid) so it can be drawn larger. -->
+    <group android:translateY="-5">
     <!-- tag outline -->
     <path
         android:fillColor="@android:color/white"
@@ -24,4 +26,5 @@
     <path
         android:fillColor="@android:color/white"
         android:pathData="M18.75,8.5h1.5v2.75H23v1.5h-2.75v2.75h-1.5v-2.75H16v-1.5h2.75z" />
+    </group>
 </vector>

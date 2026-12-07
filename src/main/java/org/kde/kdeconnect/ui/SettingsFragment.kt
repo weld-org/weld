@@ -198,6 +198,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         setTitle(R.string.custom_device_list)
         updateDevicesByIpSummary()
         onPreferenceClickListener = Preference.OnPreferenceClickListener {
+            if (WeldBottomNav.of(activity)?.openSettingsSubPage(WeldAddByIpFragment()) == true) return@OnPreferenceClickListener true // Weld
             activityLauncherWithDevicesByIpRefresh.launch(Intent(context, CustomDevicesActivity::class.java))
             true
         }
