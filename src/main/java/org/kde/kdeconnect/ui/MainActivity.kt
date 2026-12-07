@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             bottomNav?.onEntrySelected(value)
         }
     private var bottomNav: WeldBottomNav? = null
+    private val tileVisit = WeldTileVisit(this) // Weld
     private val preferences: SharedPreferences by lazy { getSharedPreferences("stored_menu_selection", MODE_PRIVATE) }
     private val mMapMenuToDeviceId = HashMap<MenuItem, String>()
 
@@ -116,6 +117,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
 
         DeviceHelper.initializeDeviceId(this)
+        tileVisit.onCreate(savedInstanceState, isClipboardSyncTileLongPress()) // Weld
 
         val root = binding.root
         setContentView(root)
@@ -242,6 +244,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // long-press redirect silently never matched whenever MainActivity was already in the
         // foreground (singleTop delivers here instead of onCreate in that case).
         setIntent(intent)
+        tileVisit.onNewIntent(isClipboardSyncTileLongPress()) // Weld
         if (isClipboardSyncTileLongPress()) {
             if (ClipboardListener.isDevicesPopupPreferenceEnabled(this)) showDevicesPopupAndFinish() else showDevicesPage()
             return
@@ -409,6 +412,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     override fun onStart() {
         super.onStart()
+        tileVisit.onStart() // Weld
         BackgroundService.ForceRefreshConnections(applicationContext)
         KdeConnect.getInstance().addDeviceListChangedCallback("MainActivity") { runOnUiThread { updateDeviceList() } }
         updateDeviceList()
@@ -424,6 +428,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         mainFragmentCallback.remove()
         closeDrawerCallback.remove()
         super.onStop()
+        tileVisit.onStop() // Weld
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        tileVisit.onUserLeaveHint() // Weld
     }
 
     fun onDeviceSelected(deviceId: String?, fromDeviceList: Boolean = false) {
@@ -459,6 +469,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SELECTED_DEVICE, mCurrentDevice)
         outState.putInt(STATE_SELECTED_MENU_ENTRY, mCurrentMenuEntry)
+        tileVisit.onSaveInstanceState(outState) // Weld
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
