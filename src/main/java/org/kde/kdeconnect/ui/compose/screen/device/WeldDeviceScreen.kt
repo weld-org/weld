@@ -149,7 +149,7 @@ fun WeldDeviceScreen(
 
         if (actions.isNotEmpty()) {
             item(key = "actions") {
-                Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size) {
+                Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size, openByDefault = true) {
                     actions.forEachIndexed { index, action ->
                         if (index > 0) RowDivider()
                         ActionRow(action)
@@ -189,7 +189,7 @@ fun WeldDeviceScreen(
     }
 }
 
-/** A titled group of rows on one card, folded by default. Whether each section is open is kept
+/** A titled group of rows on one card, folded unless [openByDefault]. Whether each section is open is kept
  * (app-wide, per section) across pages, tabs and restarts. Folded, its heading shows how many
  * entries it holds. */
 @Composable
@@ -198,12 +198,13 @@ private fun Section(
     key: String,
     count: Int,
     warning: Boolean = false,
+    openByDefault: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     val prefKey = "weld_device_section_open_$key"
-    var open by remember { mutableStateOf(prefs.getBoolean(prefKey, false)) }
+    var open by remember { mutableStateOf(prefs.getBoolean(prefKey, openByDefault)) }
     val arrowRotation by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
     Column {
         Row(

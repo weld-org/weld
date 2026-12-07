@@ -408,33 +408,33 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
 @Composable
 private fun AddByIpButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // A centered pill, narrower than the bottom bar and rounded like it, rather than a second
-    // full-width slab right next to it.
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Surface(
-            onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shadowElevation = 2.dp,
+    // As wide as the bottom bar (same 16dp side margins) and rounded like it (28dp), so the two
+    // read as a matching pair rather than two different shapes stacked together.
+    Surface(
+        onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 52.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Row(
-                modifier = Modifier.heightIn(min = 48.dp).padding(start = 20.dp, end = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .border(1.5.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .border(1.5.dp, LocalContentColor.current, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                ) {
-                    Text("IP", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                }
-                Text(
-                    stringResource(R.string.weld_add_by_ip),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(start = 10.dp),
-                )
+                Text("IP", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
             }
+            Text(
+                stringResource(R.string.weld_add_by_ip),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = 10.dp),
+            )
         }
     }
 }
@@ -621,8 +621,9 @@ private fun DeviceRow(
     Surface(
         onClick = { onOpenDevice(device) },
         shape = rowShape,
-        tonalElevation = 3.dp,
-        shadowElevation = 2.dp,
+        // A touch more raised than the page's other cards: the devices are what the page is about.
+        tonalElevation = 4.dp,
+        shadowElevation = 5.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
     Row(
