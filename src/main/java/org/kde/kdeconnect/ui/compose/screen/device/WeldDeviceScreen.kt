@@ -47,6 +47,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -189,9 +190,13 @@ fun WeldDeviceScreen(
     }
 }
 
-/** A titled group of rows on one card, folded unless [openByDefault]. Whether each section is open is kept
- * (app-wide, per section) across pages, tabs and restarts. Folded, its heading shows how many
- * entries it holds. */
+/** Which sections were folded or unfolded by hand, per section, app-wide: kept while the app runs
+ * (across devices, tabs and screens), so each new launch starts again from the defaults - Actions
+ * open, the rest folded. */
+private val sectionOpenState = mutableMapOf<String, Boolean>()
+
+/** A titled group of rows on one card, folded unless [openByDefault] or unfolded by hand earlier
+ * in this run (see [sectionOpenState]). Folded, its heading shows how many entries it holds. */
 @Composable
 private fun Section(
     title: String,
@@ -202,9 +207,13 @@ private fun Section(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val context = LocalContext.current
-    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-    val prefKey = "weld_device_section_open_$key"
-    var open by remember { mutableStateOf(prefs.getBoolean(prefKey, openByDefault)) }
+    // Earlier builds kept this across restarts in preferences; drop those leftovers.
+    LaunchedEffect(Unit) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val stale = prefs.all.keys.filter { it.startsWith("weld_device_section_open_") }
+        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
+    }
+    var open by remember { mutableStateOf(sectionOpenState[key] ?: openByDefault) }
     val arrowRotation by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
     Column {
         Row(
@@ -213,7 +222,7 @@ private fun Section(
                 .clip(MaterialTheme.shapes.small)
                 .clickable {
                     open = !open
-                    prefs.edit().putBoolean(prefKey, open).apply()
+                    sectionOpenState[key] = open
                 }
                 .heightIn(min = 40.dp)
                 .padding(start = 4.dp, end = 4.dp),

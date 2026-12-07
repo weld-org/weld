@@ -139,34 +139,27 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
-    /** IP+ drawn as a small tonal block rather than a bare icon (a plain menu icon is capped at
-     * 32dp by the toolbar): a bit larger, and the same tonal look as the page's other buttons. */
+    /** IP+ as a custom view rather than a plain menu icon, which the toolbar caps at 32dp: the
+     * glyph draws a little larger, with the usual round ripple of a toolbar button. */
     private fun addByIpButton(): View {
         val ctx = requireContext()
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
-        fun color(attr: Int) = com.google.android.material.color.MaterialColors.getColor(ctx, attr, android.graphics.Color.GRAY)
+        val ripple = android.util.TypedValue().also {
+            ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true)
+        }.resourceId
         val button = android.widget.ImageView(ctx).apply {
             setImageResource(R.drawable.ic_weld_add_ip_24dp)
-            imageTintList = android.content.res.ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSecondaryContainer))
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(color(com.google.android.material.R.attr.colorOnSecondaryContainer) and 0x33FFFFFF),
-                android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp(14).toFloat()
-                    setColor(color(com.google.android.material.R.attr.colorSecondaryContainer))
-                },
-                null,
-            )
+            setBackgroundResource(ripple)
             contentDescription = getString(R.string.weld_add_by_ip)
             androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
             setOnClickListener { setAddByIp(true) }
-            layoutParams = ViewGroup.LayoutParams(dp(56), dp(40))
         }
-        // Wrapped so the block keeps its own size and sits clear of the screen edge.
+        // Wrapped so the button keeps its own size and its glyph lines up with the cards below.
         return android.widget.FrameLayout(ctx).apply {
-            setPadding(0, 0, dp(16), 0) // lines up with the cards below
+            setPadding(0, 0, dp(4), 0)
             addView(button, android.widget.FrameLayout.LayoutParams(dp(56), dp(40), android.view.Gravity.CENTER))
         }
     }
