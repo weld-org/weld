@@ -437,6 +437,37 @@ class ClipboardListener {
         }
     }
 
+    /** Each step of the Shizuku setup guide on its own, whatever the sync switch says. */
+    data class ShizukuSetup(
+        val running: Boolean,
+        val permitted: Boolean,
+        /** Started as root: can't read another app's clipboard, has to be started via Wireless debugging. */
+        val rootMode: Boolean,
+        /** Weld was denied with "don't ask again": only Shizuku's own app list can allow it now. */
+        val deniedForGood: Boolean,
+    )
+
+    fun shizukuSetup(): ShizukuSetup {
+        val running = isShizukuAvailable()
+        if (!running) return ShizukuSetup(running = false, permitted = false, rootMode = false, deniedForGood = false)
+        return try {
+            val permitted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            ShizukuSetup(
+                running = true,
+                permitted = permitted,
+                rootMode = permitted && Shizuku.getUid() == 0,
+                deniedForGood = !permitted && Shizuku.shouldShowRequestPermissionRationale(),
+            )
+        } catch (_: Throwable) {
+            ShizukuSetup(running = true, permitted = false, rootMode = false, deniedForGood = false)
+        }
+    }
+
+    /** The setup guide's "Allow" button: Shizuku's permission prompt, even while sync is off. */
+    fun requestShizukuPermissionFromSetup() {
+        if (isShizukuAvailable()) requestShizukuPermission()
+    }
+
     private fun requestShizukuPermission() {
         synchronized(shizukuMonitorLock) {
             if (shizukuPermissionRequestPending) {

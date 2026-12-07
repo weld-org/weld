@@ -6,6 +6,13 @@
 
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import org.kde.kdeconnect.plugins.clipboard.ShizukuSetupGuide
+import org.kde.kdeconnect.plugins.clipboard.isShizukuSetupComplete
 import android.content.Intent
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
@@ -189,13 +196,28 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
     val content by animateColorAsState(if (on) colors.onPrimaryContainer else colors.onSurface, label = "tileContent")
     val badge by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, label = "tileBadge")
     val badgeIcon by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, label = "tileBadgeIcon")
+    var showGuide by remember { mutableStateOf(false) }
+    val setSync = { enabled: Boolean ->
+        listener.setShizukuSyncEnabled(enabled)
+        on = enabled
+        status = ShizukuSettingsFragment.statusTextAndColor(context)
+        onChanged()
+    }
     Surface(
         checked = on,
+        // Until Shizuku is set up, the tile leads to the setup guide instead of just going red:
+        // turning on still turns on (so sync starts by itself once the steps are done), while
+        // tapping it while on-but-stuck opens the guide, which has its own "turn off".
         onCheckedChange = { enabled ->
-            listener.setShizukuSyncEnabled(enabled)
-            on = enabled
-            status = ShizukuSettingsFragment.statusTextAndColor(context)
-            onChanged()
+            val ready = isShizukuSetupComplete(context)
+            when {
+                enabled -> {
+                    setSync(true)
+                    if (!ready) showGuide = true
+                }
+                !ready -> showGuide = true
+                else -> setSync(false)
+            }
         },
         shape = RoundedCornerShape(28.dp),
         color = container,
@@ -227,6 +249,47 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 6.dp),
                     )
+                }
+            }
+        }
+    }
+    if (showGuide) {
+        ShizukuSetupSheet(
+            onDismiss = { showGuide = false },
+            onTurnOff = {
+                setSync(false)
+                showGuide = false
+            },
+        )
+    }
+}
+
+/** The Shizuku setup guide in a bottom sheet over the Devices page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShizukuSetupSheet(onDismiss: () -> Unit, onTurnOff: () -> Unit) {
+    val context = LocalContext.current
+    var complete by remember { mutableStateOf(isShizukuSetupComplete(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            complete = isShizukuSetupComplete(context)
+            delay(1000)
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
+            Text(stringResource(R.string.weld_shizuku_setup_title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.weld_shizuku_setup_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+            )
+            ShizukuSetupGuide()
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onTurnOff) { Text(stringResource(R.string.weld_shizuku_turn_off)) }
+                if (complete) {
+                    Button(onClick = onDismiss, modifier = Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.weld_shizuku_done)) }
                 }
             }
         }
