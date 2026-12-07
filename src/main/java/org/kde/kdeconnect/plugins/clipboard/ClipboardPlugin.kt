@@ -109,9 +109,6 @@ class ClipboardPlugin : Plugin() {
             }
         }
 
-        override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView =
-            super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addHairlineDividers() }
-
         override fun onResume() {
             super.onResume()
             // The "draw over other apps" grant screen is a separate system Activity, so refresh

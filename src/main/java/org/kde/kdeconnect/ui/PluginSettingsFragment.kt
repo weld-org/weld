@@ -12,6 +12,7 @@ import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory
+import org.kde.kdeconnect.plugins.clipboard.addCardGroups
 import org.kde.kdeconnect_tp.R
 
 open class PluginSettingsFragment : PreferenceFragmentCompat() {
@@ -57,6 +58,10 @@ open class PluginSettingsFragment : PreferenceFragmentCompat() {
             addPreferencesFromResource(layout)
         }
     }
+
+    // Weld: section cards, like the rest of Weld's pages (one hook for every plugin's settings).
+    override fun onCreateRecyclerView(inflater: android.view.LayoutInflater, parent: android.view.ViewGroup, savedInstanceState: Bundle?) =
+        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addCardGroups() }
 
     override fun onResume() {
         super.onResume()

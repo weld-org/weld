@@ -5,38 +5,115 @@
  */
 package org.kde.kdeconnect.plugins.clipboard
 
+import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.annotation.SuppressLint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
 
 /**
- * A plain hairline between rows, the standard Android Settings look. Drawn directly because
- * Preference's own per-row divider opt-in (mAllowDividerAbove/Below) has no public setter in this
- * androidx.preference version - confirmed by decompiling the library.
+ * Draws a preference list the way Weld's Compose pages look (device page, Devices list): the rows
+ * of each section sit on one rounded, slightly raised card, inset from the screen edges, with
+ * hairlines between rows; category headings stay outside the cards, above them. Done purely as a
+ * RecyclerView decoration, so the preference screens themselves - upstream's included - keep
+ * their own code and only need this one call.
  */
 @SuppressLint("RestrictedApi") // PreferenceGroupAdapter.getItem: only used to spot category headings
-fun RecyclerView.addHairlineDividers() {
-    val paint = Paint().apply {
-        color = MaterialColors.getColor(this@addHairlineDividers, com.google.android.material.R.attr.colorOutlineVariant, Color.GRAY)
-        strokeWidth = resources.displayMetrics.density
+fun RecyclerView.addCardGroups() {
+    val density = resources.displayMetrics.density
+    val margin = (16 * density).toInt()
+    val gap = (8 * density).toInt()
+    val radius = 12 * density
+    val inset = 16 * density
+
+    val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = MaterialColors.getColor(this@addCardGroups, com.google.android.material.R.attr.colorSurfaceContainer, Color.DKGRAY)
+        setShadowLayer(3 * density, 0f, 1 * density, 0x33000000)
     }
+    val linePaint = Paint().apply {
+        color = MaterialColors.getColor(this@addCardGroups, com.google.android.material.R.attr.colorOutlineVariant, Color.GRAY)
+        alpha = 128
+        strokeWidth = density
+    }
+    // Shadows from setShadowLayer need a software layer on old Android versions; harmless otherwise.
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
+
+    // The preference library adds its own full-width divider (above category headings) once the
+    // list is created; the cards replace it.
+    post {
+        for (i in itemDecorationCount - 1 downTo 0) {
+            val decoration = getItemDecorationAt(i)
+            if (decoration.javaClass.name.endsWith("DividerDecoration")) removeItemDecoration(decoration)
+        }
+    }
+
+    fun isCategory(adapter: PreferenceGroupAdapter?, position: Int): Boolean =
+        position < 0 || adapter == null || position >= adapter.itemCount || adapter.getItem(position) is PreferenceCategory
+
     addItemDecoration(object : RecyclerView.ItemDecoration() {
-        override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-            // No line below the last row (nothing to separate it from), nor below a category
-            // heading - lines separate rows, they shouldn't underline headings.
+        override fun getItemOffsets(outRect: Rect, view: android.view.View, parent: RecyclerView, state: RecyclerView.State) {
             val adapter = parent.adapter as? PreferenceGroupAdapter
-            for (i in 0 until parent.childCount - 1) {
-                val child = parent.getChildAt(i)
-                val position = parent.getChildAdapterPosition(child)
-                if (position != RecyclerView.NO_POSITION && adapter?.getItem(position) is PreferenceCategory) continue
-                val y = child.bottom.toFloat()
-                canvas.drawLine(child.left.toFloat(), y, child.right.toFloat(), y, paint)
+            val position = parent.getChildAdapterPosition(view)
+            if (position == RecyclerView.NO_POSITION) return
+            if (isCategory(adapter, position)) {
+                // Heading text lines up with the cards' edge, like the Compose pages' section titles.
+                outRect.left = (4 * density).toInt()
+                return
             }
+            outRect.left = margin
+            outRect.right = margin
+            if (isCategory(adapter, position - 1)) outRect.top = if (position == 0) gap else 0
+            if (isCategory(adapter, position + 1)) outRect.bottom = gap * 2
+        }
+
+        override fun onDraw(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            val adapter = parent.adapter as? PreferenceGroupAdapter
+            // Visible rows, in screen order, split into runs that belong to the same card.
+            var runStart = -1
+            val children = (0 until parent.childCount).map { parent.getChildAt(it) }
+                .filter { parent.getChildAdapterPosition(it) != RecyclerView.NO_POSITION }
+                .sortedBy { parent.getChildAdapterPosition(it) }
+            fun drawRun(from: Int, to: Int) {
+                val first = children[from]
+                val last = children[to]
+                val firstPos = parent.getChildAdapterPosition(first)
+                val lastPos = parent.getChildAdapterPosition(last)
+                val top = first.top + first.translationY
+                val bottom = last.bottom + last.translationY
+                val roundTop = if (isCategory(adapter, firstPos - 1)) radius else 0f
+                val roundBottom = if (isCategory(adapter, lastPos + 1)) radius else 0f
+                val path = Path().apply {
+                    addRoundRect(
+                        RectF(first.left.toFloat(), top, first.right.toFloat(), bottom),
+                        floatArrayOf(roundTop, roundTop, roundTop, roundTop, roundBottom, roundBottom, roundBottom, roundBottom),
+                        Path.Direction.CW,
+                    )
+                }
+                canvas.drawPath(path, cardPaint)
+                for (i in from until to) {
+                    val child = children[i]
+                    val y = child.bottom + child.translationY
+                    canvas.drawLine(child.left + inset, y, child.right - inset, y, linePaint)
+                }
+            }
+            for (i in children.indices) {
+                val position = parent.getChildAdapterPosition(children[i])
+                val category = isCategory(adapter, position)
+                val contiguous = i > 0 && parent.getChildAdapterPosition(children[i - 1]) == position - 1
+                if (category || !contiguous) {
+                    if (runStart >= 0) drawRun(runStart, i - 1)
+                    runStart = if (category) -1 else i
+                } else if (runStart < 0) {
+                    runStart = i
+                }
+            }
+            if (runStart >= 0) drawRun(runStart, children.lastIndex)
         }
     })
 }

@@ -80,7 +80,7 @@ class ShizukuSettingsFragment : PreferenceFragmentCompat() {
     }
 
     override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView =
-        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addHairlineDividers() }
+        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addCardGroups() }
 
     override fun onResume() {
         super.onResume()
