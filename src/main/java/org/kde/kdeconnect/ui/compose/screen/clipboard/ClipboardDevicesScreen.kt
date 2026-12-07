@@ -234,6 +234,8 @@ private fun AddDevicesByIpRow() {
         onClick = { context.startActivity(Intent(context, CustomDevicesActivity::class.java)) },
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
+        // Transparent has no matching content color, so name one - else the text stays dark in dark theme.
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
