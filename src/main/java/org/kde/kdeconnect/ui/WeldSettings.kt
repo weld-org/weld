@@ -60,6 +60,19 @@ object WeldSettings {
                 ?.let(screen::removePreference)
         }
         preferences(fragment).forEach(screen::addPreference)
+        // The toolbar's search button - once the page is shown (the search itself builds this
+        // page's settings without ever showing it, see WeldSearchDialog).
+        fragment.viewLifecycleOwnerLiveData.observe(fragment) { owner ->
+            owner ?: return@observe
+            fragment.requireActivity().addMenuProvider(
+                object : androidx.core.view.MenuProvider {
+                    override fun onCreateMenu(menu: android.view.Menu, menuInflater: android.view.MenuInflater) =
+                        WeldSearch.addMenuItem(menu, fragment.requireActivity())
+                    override fun onMenuItemSelected(menuItem: android.view.MenuItem) = false
+                },
+                owner,
+            )
+        }
     }
 
     private fun preferences(fragment: Fragment): List<Preference> {

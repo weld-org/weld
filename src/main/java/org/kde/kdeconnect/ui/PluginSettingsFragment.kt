@@ -61,7 +61,10 @@ open class PluginSettingsFragment : PreferenceFragmentCompat() {
 
     // Weld: section cards, like the rest of Weld's pages (one hook for every plugin's settings).
     override fun onCreateRecyclerView(inflater: android.view.LayoutInflater, parent: android.view.ViewGroup, savedInstanceState: Bundle?) =
-        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addCardGroups() }
+        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply {
+            addCardGroups()
+            WeldSearch.highlightPending(this@PluginSettingsFragment, this, arguments?.getString(ARG_PLUGIN_KEY))
+        }
 
     override fun onResume() {
         super.onResume()

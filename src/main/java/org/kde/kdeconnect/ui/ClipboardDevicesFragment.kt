@@ -63,8 +63,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private var showingAddByIp by mutableStateOf(false)
     /** Each opening gets a fresh view model, so its hosts are pinged again. */
     private var addByIpSession = 0
-    /** The search field over the list, and the sort & filter sheet - from toolbar buttons. */
-    private var searching by mutableStateOf(false)
+    /** The sort & filter sheet, from the toolbar's filter button. */
     private var showingListOptions by mutableStateOf(false)
     private var listOptionsCustomized = false
     private var hasNotificationsPermission by mutableStateOf(true)
@@ -101,8 +100,6 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                                 onOpenDevice = { device ->
                                     (activity as? MainActivity)?.onDeviceSelected(device.deviceId, fromDeviceList = true)
                                 },
-                                searchOpen = searching,
-                                onCloseSearch = { openSearch(false) },
                                 optionsOpen = showingListOptions,
                                 onCloseOptions = { showingListOptions = false },
                                 onOptionsChanged = { options ->
@@ -138,12 +135,8 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private val menuProvider = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
             if (showingAddByIp) return
-            if (!searching) {
-                menu.add(Menu.NONE, R.id.weld_menu_search_devices, Menu.NONE, R.string.weld_devices_search).apply {
-                    setIcon(R.drawable.ic_weld_search_24dp)
-                    setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                }
-            }
+            // The app-wide search (devices, settings, each device's features and actions).
+            WeldSearch.addMenuItem(menu, requireActivity())
             menu.add(Menu.NONE, R.id.weld_menu_filter_devices, Menu.NONE, R.string.weld_devices_sort_filter).apply {
                 setIcon(R.drawable.ic_weld_filter_24dp)
                 // In the accent colour while the list isn't in its default sort and filter.
@@ -162,7 +155,6 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
             when (menuItem.itemId) {
                 R.id.weld_menu_add_by_ip -> setAddByIp(true)
-                R.id.weld_menu_search_devices -> openSearch(true)
                 R.id.weld_menu_filter_devices -> showingListOptions = true
                 else -> return false
             }
@@ -195,14 +187,9 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
-    override val hasWeldBack: Boolean get() = showingAddByIp || searching
+    override val hasWeldBack: Boolean get() = showingAddByIp
 
     override fun handleWeldBack(): Boolean {
-        // Back closes the search first.
-        if (searching && !showingAddByIp) {
-            openSearch(false)
-            return true
-        }
         if (!showingAddByIp) return false
         setAddByIp(false)
         // Pick up hosts added or changed while it was open.
@@ -210,24 +197,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         return true
     }
 
-    private fun openSearch(open: Boolean) {
-        searching = open
-        addByIpBackCallback.isEnabled = showingAddByIp || open
-        if (!open) {
-            // The keyboard goes with the field.
-            view?.let { v ->
-                androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
-                    ?.hideSoftInputFromWindow(v.windowToken, 0)
-            }
-        }
-        requireActivity().invalidateOptionsMenu()
-        WeldBottomNav.of(activity)?.pageBackStateChanged()
-    }
-
     private fun setAddByIp(show: Boolean) {
         if (show) addByIpSession++
         showingAddByIp = show
-        addByIpBackCallback.isEnabled = show || searching
+        addByIpBackCallback.isEnabled = show
         updateTitle()
         requireActivity().invalidateOptionsMenu()
         WeldBottomNav.of(activity)?.pageBackStateChanged()

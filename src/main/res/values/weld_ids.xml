@@ -9,6 +9,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <item name="weld_original_vertical_padding" type="id" />
     <!-- Devices page toolbar: Add by IP. -->
     <item name="weld_menu_add_by_ip" type="id" />
-    <item name="weld_menu_search_devices" type="id" />
+    <item name="weld_menu_search" type="id" />
     <item name="weld_menu_filter_devices" type="id" />
 </resources>

@@ -238,8 +238,12 @@ class WeldDeviceFragment : Fragment() {
         }
         val address = device.lanAddresses.firstOrNull()
         val state = getString(if (device.isAllPluginsPaused()) R.string.weld_device_state_paused else R.string.weld_device_state_active)
+        // An action or feature a search result opened this page for.
+        val highlight = androidx.compose.runtime.remember { WeldSearch.takeDeviceHighlight(device.deviceId) }
         WeldDeviceScreen(
             device = device,
+            highlightAction = (highlight as? WeldSearch.Target.DeviceAction)?.name,
+            highlightFeature = (highlight as? WeldSearch.Target.DeviceFeature)?.pluginKey,
             refreshTick = tick,
             statusLine = state,
             address = address,
@@ -265,13 +269,6 @@ class WeldDeviceFragment : Fragment() {
         )
     }
 
-    /** Upstream's menu entries carry no icon; the ones it ships get one by plugin so the list reads evenly. */
-    private fun menuEntryIcon(plugin: Plugin): Int? = when (plugin) {
-        is FindRemoteDevicePlugin -> R.drawable.ic_volume
-        is ClipboardPlugin -> R.drawable.ic_baseline_content_paste_24
-        is PingPlugin -> R.drawable.ic_baseline_send_24
-        else -> null
-    }
 
     /** Clipboard sharing back on for this device should also re-arm a global watcher the quick
      * tile may have left dormant - same as the Devices page's toggles. */
@@ -329,6 +326,7 @@ class WeldDeviceFragment : Fragment() {
             // Upstream's device menu has nothing this page doesn't show itself (cancelling a pair
             // request is the page's own Cancel button).
             menu.clear()
+            WeldSearch.addMenuItem(menu, requireActivity())
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean = true
@@ -339,5 +337,14 @@ class WeldDeviceFragment : Fragment() {
         private const val ARG_DEVICE_ID = "deviceId"
 
         fun from(upstream: DeviceFragment): WeldDeviceFragment = WeldDeviceFragment().apply { arguments = upstream.arguments }
+
+        /** Upstream's menu entries carry no icon; the ones it ships get one by plugin so the list
+         * reads evenly (here and in the search's results). */
+        fun menuEntryIcon(plugin: Plugin): Int? = when (plugin) {
+            is FindRemoteDevicePlugin -> R.drawable.ic_volume
+            is ClipboardPlugin -> R.drawable.ic_baseline_content_paste_24
+            is PingPlugin -> R.drawable.ic_baseline_send_24
+            else -> null
+        }
     }
 }

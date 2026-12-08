@@ -143,8 +143,6 @@ private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.ja
 fun ClipboardDevicesPageContent(
     onOpenDevice: (Device) -> Unit,
     modifier: Modifier = Modifier,
-    searchOpen: Boolean = false,
-    onCloseSearch: () -> Unit = {},
     optionsOpen: Boolean = false,
     onCloseOptions: () -> Unit = {},
     onOptionsChanged: (DeviceListOptions) -> Unit = {},
@@ -161,24 +159,14 @@ fun ClipboardDevicesPageContent(
     val fromBottom = remember { WeldSettings.isDevicesFromBottom(context) }
     // Bumped when the global sync switch changes, so device rows show its cascade immediately.
     var syncTick by remember { mutableIntStateOf(0) }
-    // Sort and filter (kept across launches), and the search, which closing clears.
+    // Sort, filter and pins (kept across launches).
     var options by remember { mutableStateOf(DeviceListOptions.load(context)) }
-    var query by remember { mutableStateOf("") }
-    LaunchedEffect(searchOpen) { if (!searchOpen) query = "" }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             AutoClipboardSyncTile(
                 onChanged = { syncTick++ },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )
-            AnimatedVisibility(visible = searchOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                DeviceSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onClose = onCloseSearch,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                )
-            }
             ClipboardDeviceList(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(
@@ -193,7 +181,6 @@ fun ClipboardDevicesPageContent(
                 fromBottom = fromBottom,
                 externalRefreshKey = syncTick,
                 options = options,
-                query = query,
                 sections = remember { WeldSettings.isDeviceSectionsShown(context) },
                 onTogglePin = { device ->
                     val pinning = device.deviceId !in options.pinned
@@ -409,7 +396,6 @@ private fun ClipboardDeviceList(
     externalRefreshKey: Int = 0,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     options: DeviceListOptions = DeviceListOptions(),
-    query: String = "",
     // Section headings (Pinned, Connected, ...) when more than one section is there.
     sections: Boolean = false,
     // Long-press on a row pins it to the top / unpins it (the page; the popup has no pins).
@@ -419,10 +405,9 @@ private fun ClipboardDeviceList(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val currentOptions by rememberUpdatedState(options)
-    val currentQuery by rememberUpdatedState(query)
-    fun visibleDevices(): List<Device> = currentOptions.apply(context, KdeConnect.getInstance().devices.values, currentQuery)
+    fun visibleDevices(): List<Device> = currentOptions.apply(context, KdeConnect.getInstance().devices.values)
     var devices by remember { mutableStateOf(visibleDevices()) }
-    // Whether anything at all is there before sort, filter and search (for the right empty text).
+    // Whether anything at all is there before sort and filter (for the right empty text).
     val anyDevice = KdeConnect.getInstance().devices.values.any { it.isReachable || it.isPaired }
     // Devices already listed when the page opened just show; only ones that turn up later pop in.
     val shownDeviceIds = remember { devices.mapTo(mutableSetOf()) { it.deviceId } }
@@ -455,7 +440,7 @@ private fun ClipboardDeviceList(
     }
 
     LaunchedEffect(externalRefreshKey) { if (externalRefreshKey != 0) reloadDevices() }
-    LaunchedEffect(options, query) { devices = visibleDevices() }
+    LaunchedEffect(options) { devices = visibleDevices() }
 
     // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
     var isRefreshing by remember { mutableStateOf(false) }
@@ -562,8 +547,8 @@ private fun ClipboardDeviceList(
         // The full page says, once there are devices, where others will show up (the empty page
         // already says so in its header). Past the last device: below the list, or above it when
         // the list stacks up from the bar.
-        // Not while searching or filtering: it's about what the list will show, not what matched.
-        if (comfortable && devices.isNotEmpty() && query.isBlank() && options.hidden.isEmpty()) item(key = "hint") {
+        // Not while filtering: it's about what the list will show, not what's left after a filter.
+        if (comfortable && devices.isNotEmpty() && options.hidden.isEmpty()) item(key = "hint") {
             Text(
                 stringResource(R.string.pairing_description),
                 style = MaterialTheme.typography.bodySmall,

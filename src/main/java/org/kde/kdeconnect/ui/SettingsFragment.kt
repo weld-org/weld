@@ -81,6 +81,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         super.onViewCreated(view, savedInstanceState)
         listView.setupBottomPadding()
         listView.addCardGroups() // Weld: section cards, like Weld's own pages
+        WeldSearch.highlightPending(this, listView) // Weld
     }
 
     override fun onDestroyView() {

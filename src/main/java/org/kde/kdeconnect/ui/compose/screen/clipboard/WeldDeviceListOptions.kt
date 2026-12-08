@@ -105,10 +105,8 @@ data class DeviceListOptions(
     fun togglePin(device: Device) =
         copy(pinned = if (device.deviceId in pinned) pinned - device.deviceId else pinned + device.deviceId)
 
-    fun apply(context: Context, devices: Collection<Device>, query: String): List<Device> {
-        val q = query.trim()
+    fun apply(context: Context, devices: Collection<Device>): List<Device> {
         val shown = devices.filter { (it.isReachable || it.isPaired) && it.group() !in hidden }
-            .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) || it.lanAddresses.any { a -> a.contains(q) } }
         return sorted(context, shown, sort)
             // Pinned ones first, keeping the sort among them (sortedBy is stable).
             .sortedBy { it.deviceId !in pinned }
@@ -351,30 +349,5 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
         } else {
             null
         },
-    )
-}
-
-/** The search field over the list, opened from the toolbar's search button; focused at once. */
-@Composable
-fun DeviceSearchField(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        placeholder = { Text(stringResource(R.string.weld_devices_search_hint)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.weld_devices_search_close))
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        shape = RoundedCornerShape(28.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-        ),
-        modifier = modifier.fillMaxWidth().focusRequester(focus),
     )
 }

@@ -58,6 +58,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +110,15 @@ fun WeldDeviceScreen(
     onNeedOptionalPermission: (Plugin) -> Unit,
     onFeatureToggled: (pluginKey: String, enabled: Boolean) -> Unit,
     onOpenFeatureSettings: (pluginKey: String) -> Unit,
+    // A search result opened the page for this action or feature: its section opens and the row
+    // scrolls into view with a brief highlight.
+    highlightAction: String? = null,
+    highlightFeature: String? = null,
 ) {
+    remember(highlightAction, highlightFeature) {
+        if (highlightAction != null) sectionOpenState["actions"] = true
+        if (highlightFeature != null) sectionOpenState["features"] = true
+    }
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
     val paused = remember(device.deviceId, refreshTick) { device.isAllPluginsPaused() }
     val features = remember(device.deviceId, refreshTick) { PluginFactory.sortPluginList(device.supportedPlugins) }
@@ -153,7 +171,7 @@ fun WeldDeviceScreen(
                 Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size, Icons.AutoMirrored.Filled.List, openByDefault = true) {
                     actions.forEachIndexed { index, action ->
                         if (index > 0) RowDivider()
-                        ActionRow(action)
+                        ActionRow(action, highlighted = action.name == highlightAction)
                     }
                 }
             }
@@ -163,7 +181,7 @@ fun WeldDeviceScreen(
             Section(stringResource(R.string.weld_device_section_features), "features", features.size, Icons.Filled.Build) {
                 features.forEachIndexed { index, key ->
                     if (index > 0) RowDivider()
-                    FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings)
+                    FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings, highlighted = key == highlightFeature)
                 }
             }
         }
@@ -291,10 +309,11 @@ private fun RowDivider() {
 }
 
 @Composable
-private fun ActionRow(action: WeldDeviceAction) {
+private fun ActionRow(action: WeldDeviceAction, highlighted: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .searchHighlight(highlighted)
             .clickable(onClick = action.onClick)
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 12.dp),
@@ -350,6 +369,7 @@ private fun FeatureRow(
     refreshTick: Int,
     onToggled: (String, Boolean) -> Unit,
     onOpenSettings: (String) -> Unit,
+    highlighted: Boolean = false,
 ) {
     val info = remember(pluginKey) { PluginFactory.getPluginInfo(pluginKey) }
     var enabled by remember(device.deviceId, pluginKey, refreshTick) { mutableStateOf(device.isPluginEnabled(pluginKey)) }
@@ -361,6 +381,7 @@ private fun FeatureRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .searchHighlight(highlighted)
             .clickable { if (hasSettings) onOpenSettings(pluginKey) else toggle(!enabled) }
             .heightIn(min = 64.dp)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
@@ -386,4 +407,30 @@ private fun FeatureRow(
         }
         Switch(checked = enabled, onCheckedChange = toggle)
     }
+}
+
+/** The row a search result asked for: scrolled into view once its section has unfolded, then a
+ * soft accent wash fades in and out over it. */
+@Composable
+private fun Modifier.searchHighlight(highlighted: Boolean): Modifier {
+    if (!highlighted) return this
+    val requester = remember { BringIntoViewRequester() }
+    val wash = remember { Animatable(0f) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    LaunchedEffect(Unit) {
+        delay(350) // the section's unfold
+        // With room around it: the list runs on under the floating bottom bar, so "just in view"
+        // could leave the row behind it.
+        val margin = with(density) { 160.dp.toPx() }
+        requester.bringIntoView(Rect(0f, -margin / 2, size.width.toFloat(), size.height + margin))
+        wash.animateTo(1f, tween(200))
+        delay(900)
+        wash.animateTo(0f, tween(700))
+    }
+    val color = MaterialTheme.colorScheme.primary
+    return this
+        .onSizeChanged { size = it }
+        .bringIntoViewRequester(requester)
+        .drawBehind { drawRect(color.copy(alpha = 0.22f * wash.value)) }
 }
