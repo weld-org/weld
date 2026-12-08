@@ -10,6 +10,7 @@ import android.content.Context
 import androidx.fragment.app.Fragment
 import androidx.preference.Preference
 import androidx.preference.PreferenceManager
+import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreference
 import org.kde.kdeconnect_tp.R
 
@@ -29,7 +30,22 @@ object WeldSettings {
     fun isDevicesFromBottom(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_DEVICES_FROM_BOTTOM, false)
 
-    fun preferences(fragment: Fragment): List<Preference> {
+    /** Called once upstream's rows are on [screen]: adds Weld's, and in the Weld design drops
+     * upstream's "More settings" note - a non-tappable hint pointing to per-device settings, which
+     * Weld's device page shows directly. The classic design keeps it. */
+    fun addTo(fragment: Fragment, screen: PreferenceScreen) {
+        val context = fragment.requireContext()
+        // Only where Weld's own device page is used (the bottom bar), so not on tablets either.
+        if (WeldBottomNav.isEnabled(context)) {
+            val moreSettings = context.getString(R.string.settings_more_settings_title)
+            (0 until screen.preferenceCount).map(screen::getPreference)
+                .firstOrNull { !it.isSelectable && it.title == moreSettings }
+                ?.let(screen::removePreference)
+        }
+        preferences(fragment).forEach(screen::addPreference)
+    }
+
+    private fun preferences(fragment: Fragment): List<Preference> {
         val context = fragment.requireContext()
         val devicesFromBottom = SwitchPreference(context).apply {
             key = KEY_DEVICES_FROM_BOTTOM

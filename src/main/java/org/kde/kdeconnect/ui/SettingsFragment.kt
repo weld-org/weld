@@ -72,7 +72,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             exportLogsPref(context),
             moreSettingsPref(context),
         ).forEach(screen::addPreference)
-        WeldSettings.preferences(this).forEach(screen::addPreference)
+        WeldSettings.addTo(this, screen)
 
         preferenceScreen = screen
     }
