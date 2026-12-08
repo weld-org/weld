@@ -21,13 +21,20 @@ import org.kde.kdeconnect_tp.R
 object WeldSettings {
     private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
     private const val KEY_ANIMATIONS = "weld_animations"
+    private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
 
     /** Page transitions between Weld's pages (see WeldBottomNav.animate). */
     fun isAnimationsEnabled(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ANIMATIONS, true)
 
-    /** Devices page rows: the IP address on a third line of its own instead of after the state. */
+    /** Devices page rows: whether they show each device's IP address at all (off: a cleaner list;
+     * the address is still on the device's own page). */
+    fun isAddressShown(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SHOW_ADDRESS, false)
+
+    /** Devices page rows, when [isAddressShown]: the address on a third line of its own instead
+     * of after the state. */
     fun isAddressOnOwnLine(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ADDRESS_OWN_LINE, false)
 
@@ -58,15 +65,31 @@ object WeldSettings {
             setTitle(R.string.settings_devices_from_bottom_title)
             setSummary(R.string.settings_devices_from_bottom_summary)
         }
+        val showAddress = SwitchPreference(context).apply {
+            key = KEY_SHOW_ADDRESS
+            setDefaultValue(false)
+            setTitle(R.string.settings_show_address_title)
+            setSummary(R.string.settings_show_address_summary)
+        }
         val addressOwnLine = SwitchPreference(context).apply {
             key = KEY_ADDRESS_OWN_LINE
             setDefaultValue(false)
             setTitle(R.string.settings_address_own_line_title)
             setSummary(R.string.settings_address_own_line_summary)
+            // Only means something while addresses are shown: greyed out otherwise. Done by hand
+            // rather than with setDependency, which needs the finished screen upstream sets later.
+            isEnabled = isAddressShown(context)
         }
-        if (!WeldBottomNav.isPhoneLayout(context)) return listOf(devicesFromBottom, addressOwnLine)
+        showAddress.setOnPreferenceChangeListener { _, newValue ->
+            addressOwnLine.isEnabled = newValue as Boolean
+            true
+        }
+        if (!WeldBottomNav.isPhoneLayout(context)) {
+            return listOf(devicesFromBottom, showAddress, addressOwnLine)
+        }
         return buildList {
             add(devicesFromBottom)
+            add(showAddress)
             add(addressOwnLine)
             // Transitions are between the bottom bar's pages, which the classic design doesn't use.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {

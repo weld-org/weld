@@ -746,9 +746,12 @@ private fun DeviceRow(
                         DeviceState.UNREACHABLE -> R.string.weld_device_state_unreachable
                     },
                 )
-                val address = remember(device.deviceId, refreshTick) { device.lanAddresses.firstOrNull() }
-                // Settings: the address after the state (default), or on a line of its own.
-                val ownLine = remember { WeldSettings.isAddressOnOwnLine(context) }
+                // Settings: no address (default), the address after the state, or on a line of its own.
+                val showAddress = remember { WeldSettings.isAddressShown(context) }
+                val ownLine = remember { showAddress && WeldSettings.isAddressOnOwnLine(context) }
+                val address = remember(device.deviceId, refreshTick) {
+                    if (showAddress) device.lanAddresses.firstOrNull() else null
+                }
                 Text(
                     if (!ownLine && address != null) "$stateText · $address" else stateText,
                     style = MaterialTheme.typography.bodySmall,
