@@ -80,6 +80,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.kde.kdeconnect.ui.WeldSettings
@@ -111,6 +112,7 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.ui.MainActivity
 import org.kde.kdeconnect.ui.PluginSettingsActivity
+import org.kde.kdeconnect.ui.compose.screen.device.WeldPairing
 import org.kde.kdeconnect_tp.R
 import kotlin.math.roundToInt
 
@@ -411,6 +413,18 @@ private fun ClipboardDeviceList(
             )
             }
         }
+        // The full page says, once there are devices, where others will show up (the empty page
+        // already says so in its header). Past the last device: below the list, or above it when
+        // the list stacks up from the bar.
+        if (comfortable && devices.isNotEmpty()) item(key = "hint") {
+            Text(
+                stringResource(R.string.pairing_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).animateItem(),
+            )
+        }
         if (fromBottom) item(key = "header") { header(devices.isEmpty()) }
     }
     }
@@ -615,7 +629,7 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 }
 
 /** What a row's power button shows, and what tapping it does. */
-internal enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, UNREACHABLE }
+internal enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, PAIRING, PAIR_REQUEST, UNREACHABLE }
 
 @Composable
 private fun DeviceRow(
@@ -643,9 +657,17 @@ private fun DeviceRow(
     var clipboardEnabled by remember(device.deviceId, refreshTick) {
         mutableStateOf(device.isPluginEnabled(CLIPBOARD_PLUGIN_KEY))
     }
+    // Bumped when a pairing request from this row is sent or ends, so the row shows it at once
+    // rather than at the next poll.
+    var pairTick by remember { mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") pairTick
     val state = when {
         device.isPaired && device.isReachable -> if (paused) DeviceState.PAUSED else DeviceState.ACTIVE
-        device.isReachable -> DeviceState.UNPAIRED
+        device.isReachable -> when (device.pairStatus) {
+            PairingHandler.PairState.Requested -> DeviceState.PAIRING
+            PairingHandler.PairState.RequestedByPeer -> DeviceState.PAIR_REQUEST
+            else -> DeviceState.UNPAIRED
+        }
         else -> DeviceState.UNREACHABLE
     }
 
@@ -697,22 +719,14 @@ private fun DeviceRow(
                     DeviceState.UNPAIRED -> {
                         // Report how the request ends - accepted, rejected or timed out (upstream's
                         // pairing handler gives up after 30s) - instead of leaving the user guessing.
-                        val main = android.os.Handler(android.os.Looper.getMainLooper())
-                        device.addPairingCallback(object : PairingHandler.PairingCallback {
-                            override fun incomingPairRequest() = Unit
-                            override fun unpaired(device: Device) = Unit
-                            override fun pairingSuccessful() {
-                                device.removePairingCallback(this)
-                                main.post { onMessage(context.getString(R.string.weld_device_toast_paired, device.name)) }
-                            }
-                            override fun pairingFailed(error: String) {
-                                device.removePairingCallback(this)
-                                main.post { onMessage(context.getString(R.string.weld_device_toast_pairing_failed, device.name, error)) }
-                            }
-                        })
-                        device.requestPairing()
-                        onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
+                        WeldPairing.request(context, device) { message ->
+                            pairTick++
+                            onMessage(message)
+                        }
+                        pairTick++
                     }
+                    // The key to compare, and the accept/cancel buttons, are on the device's page.
+                    DeviceState.PAIRING, DeviceState.PAIR_REQUEST -> onOpenDevice(device)
                     DeviceState.UNREACHABLE -> {
                         BackgroundService.ForceRefreshConnections(context.applicationContext)
                         onMessage(context.getString(R.string.weld_device_toast_searching, device.name))
@@ -743,6 +757,8 @@ private fun DeviceRow(
                         DeviceState.ACTIVE -> R.string.weld_device_state_active
                         DeviceState.PAUSED -> R.string.weld_device_state_paused
                         DeviceState.UNPAIRED -> R.string.weld_device_state_unpaired
+                        DeviceState.PAIRING -> R.string.weld_pairing_waiting
+                        DeviceState.PAIR_REQUEST -> R.string.weld_device_state_pair_request
                         DeviceState.UNREACHABLE -> R.string.weld_device_state_unreachable
                     },
                 )
@@ -755,7 +771,8 @@ private fun DeviceRow(
                 Text(
                     if (!ownLine && address != null) "$stateText · $address" else stateText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // A request waiting on this phone's answer stands out.
+                    color = if (state == DeviceState.PAIR_REQUEST) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
@@ -843,35 +860,52 @@ private fun DeviceRow(
 }
 
 /** The row's leading button: its color is the device's state, its tap the obvious next step -
- * pause or resume all features when connected, pair when available, search again when not. */
+ * pause or resume all features when connected, pair when available (a link icon instead of the
+ * power one, so it reads as "pair"), open the device to finish a pairing in progress, search again
+ * when not reachable. While a request waits for the other device, a ring spins around it.
+ * Without [onClick] it's only an indicator (the device page, whose buttons say the action). */
 @Composable
-internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: () -> Unit) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
     val (container, content) = when (state) {
         DeviceState.ACTIVE -> Color(0xFF43A047) to Color.White
         DeviceState.PAUSED -> Color(0xFFFFB300) to Color(0xFF3E2C00)
-        DeviceState.UNPAIRED -> Color.Transparent to MaterialTheme.colorScheme.primary
-        DeviceState.UNREACHABLE -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.outline
+        DeviceState.UNPAIRED, DeviceState.PAIRING -> Color.Transparent to colors.primary
+        DeviceState.PAIR_REQUEST -> colors.primary to colors.onPrimary
+        DeviceState.UNREACHABLE -> colors.surfaceVariant to colors.outline
     }
     val description = stringResource(
         when (state) {
             DeviceState.ACTIVE -> R.string.weld_device_action_pause
             DeviceState.PAUSED -> R.string.weld_device_action_resume
             DeviceState.UNPAIRED -> R.string.weld_device_action_pair
+            DeviceState.PAIRING -> R.string.weld_pairing_waiting
+            DeviceState.PAIR_REQUEST -> R.string.weld_device_state_pair_request
             DeviceState.UNREACHABLE -> R.string.weld_device_action_search
         },
     )
+    val icon = when (state) {
+        DeviceState.UNPAIRED, DeviceState.PAIRING, DeviceState.PAIR_REQUEST -> R.drawable.ic_weld_pair_24dp
+        else -> R.drawable.ic_weld_power_24dp
+    }
+    val border = when (state) {
+        DeviceState.UNPAIRED -> BorderStroke(1.5.dp, colors.primary)
+        DeviceState.PAIRING -> BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.25f))
+        else -> null
+    }
+    val face: @Composable () -> Unit = {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(iconSize))
+        }
+    }
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
-        Surface(
-            onClick = onClick,
-            shape = CircleShape,
-            color = container,
-            contentColor = content,
-            border = if (state == DeviceState.UNPAIRED) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-            modifier = Modifier.size(size),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_weld_power_24dp), contentDescription = description, modifier = Modifier.size(iconSize))
-            }
+        if (onClick != null) {
+            Surface(onClick = onClick, shape = CircleShape, color = container, contentColor = content, border = border, modifier = Modifier.size(size), content = face)
+        } else {
+            Surface(shape = CircleShape, color = container, contentColor = content, border = border, modifier = Modifier.size(size), content = face)
+        }
+        if (state == DeviceState.PAIRING) {
+            CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)
         }
     }
 }

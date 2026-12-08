@@ -82,7 +82,6 @@ fun WeldPairingScreen(
     onUnpair: () -> Unit,
 ) {
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
-    val reachable = stage != WeldPairingStage.UNREACHABLE && stage != WeldPairingStage.PAIRED_UNREACHABLE
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
@@ -95,15 +94,18 @@ fun WeldPairingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // Only the state here (same look as the device's row on the Devices page); the
+                    // one action is the big button below, so there aren't two buttons for it.
                     PowerButton(
-                        state = if (reachable) DeviceState.UNPAIRED else DeviceState.UNREACHABLE,
+                        state = when (stage) {
+                            WeldPairingStage.NOT_PAIRED -> DeviceState.UNPAIRED
+                            WeldPairingStage.REQUESTED -> DeviceState.PAIRING
+                            WeldPairingStage.REQUESTED_BY_PEER -> DeviceState.PAIR_REQUEST
+                            WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> DeviceState.UNREACHABLE
+                        },
                         size = 48.dp,
                         iconSize = 24.dp,
-                        onClick = when (stage) {
-                            WeldPairingStage.NOT_PAIRED -> onPair
-                            WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> onSearchAgain
-                            else -> ({})
-                        },
+                        onClick = null,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(

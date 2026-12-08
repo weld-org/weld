@@ -1,0 +1,63 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.kde.kdeconnect.ui.compose.screen.device
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.kde.kdeconnect.Device
+import org.kde.kdeconnect.PairingHandler
+import org.kde.kdeconnect_tp.R
+
+/**
+ * Pairing from Weld's screens (the Devices page's row button, a device's own page), with the same
+ * feedback everywhere: a message when the request goes out, and one when it ends - paired, failed
+ * (with upstream's reason, eg. "Timed out" after its 30 s), or cancelled. The pairing itself is
+ * upstream's [Device.requestPairing]; this only reports on it.
+ */
+object WeldPairing {
+
+    /** Sends a pairing request (or accepts the other device's, if it asked first). */
+    fun request(context: Context, device: Device, onMessage: (String) -> Unit) {
+        // Already waiting: a second request would only stack up a second set of messages.
+        if (device.pairStatus == PairingHandler.PairState.Requested) {
+            onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
+            return
+        }
+        val accepting = device.pairStatus == PairingHandler.PairState.RequestedByPeer
+        val main = Handler(Looper.getMainLooper())
+        device.addPairingCallback(object : PairingHandler.PairingCallback {
+            override fun incomingPairRequest() = Unit
+            override fun unpaired(device: Device) = Unit
+            override fun pairingSuccessful() {
+                device.removePairingCallback(this)
+                main.post { onMessage(context.getString(R.string.weld_device_toast_paired, device.name)) }
+            }
+            override fun pairingFailed(error: String) {
+                device.removePairingCallback(this)
+                main.post { onMessage(failureMessage(context, device, error)) }
+            }
+        })
+        device.requestPairing()
+        // Only if it actually went out - unreachable fails at once, and accepting needs no "sent".
+        if (!accepting && device.pairStatus == PairingHandler.PairState.Requested) {
+            onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
+        }
+    }
+
+    /** Whether [error] is upstream's reason for a pairing this phone's user cancelled themselves -
+     * not a failure worth showing as one. */
+    fun isOwnCancel(context: Context, error: String): Boolean =
+        error == context.getString(R.string.error_canceled_by_user)
+
+    private fun failureMessage(context: Context, device: Device, error: String): String =
+        if (isOwnCancel(context, error)) {
+            context.getString(R.string.weld_device_toast_pairing_canceled, device.name)
+        } else {
+            context.getString(R.string.weld_device_toast_pairing_failed, device.name, error)
+        }
+}

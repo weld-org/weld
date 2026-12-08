@@ -23,6 +23,9 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.MenuProvider
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import kotlinx.coroutines.launch
 import androidx.compose.animation.togetherWith
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -39,6 +42,7 @@ import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import org.kde.kdeconnect.plugins.connectivityreport.ConnectivityReportPlugin
 import org.kde.kdeconnect.ui.compose.KdeTheme
+import org.kde.kdeconnect.ui.compose.screen.device.WeldPairing
 import org.kde.kdeconnect.ui.compose.screen.device.WeldPairingScreen
 import org.kde.kdeconnect.ui.compose.screen.device.weldPairingStage
 import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceAction
@@ -66,7 +70,12 @@ class WeldDeviceFragment : Fragment() {
         override fun incomingPairRequest() = refreshOnUi()
         override fun pairingSuccessful() = refreshOnUi()
         override fun pairingFailed(error: String) {
-            activity?.runOnUiThread { pairingError = error; refresh() }
+            // Cancelling on this phone isn't an error to keep showing on the card (the
+            // snackbar already confirms it).
+            activity?.runOnUiThread {
+                pairingError = error.takeUnless { WeldPairing.isOwnCancel(requireContext(), it) }
+                refresh()
+            }
         }
         override fun unpaired(device: Device) {
             activity?.runOnUiThread { pairingError = null; refresh() }
@@ -137,6 +146,23 @@ class WeldDeviceFragment : Fragment() {
         // after launch, while the connection comes up, it went from "Not reachable" to the
         // device's page in one hard cut.
         val ready = device.pairStatus == PairingHandler.PairState.Paired && device.isReachable
+        // Same pairing messages as the Devices page's rows; outside the crossfade, so "Paired"
+        // stays up while the page turns into the device's own.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val snackbarHostState = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val showMessage: (String) -> Unit = { message ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+        val pairWithFeedback = {
+            pairingError = null
+            WeldPairing.request(context, device, showMessage)
+            refresh()
+        }
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
         androidx.compose.animation.AnimatedContent(
             targetState = ready,
             transitionSpec = {
@@ -153,15 +179,9 @@ class WeldDeviceFragment : Fragment() {
                 verificationKey = device.verificationKey ?: "",
                 message = pairingError,
                 isRefreshing = isRefreshing,
-                onPair = {
-                    pairingError = null
-                    device.requestPairing()
-                    refresh()
-                },
-                onAccept = {
-                    device.acceptPairing()
-                    refresh()
-                },
+                onPair = pairWithFeedback,
+                // Accepting goes through the same request (upstream accepts a pending one).
+                onAccept = pairWithFeedback,
                 onReject = {
                     device.removePluginsChangedListener(pluginsChangedListener)
                     device.removePairingCallback(pairingCallback)
@@ -176,6 +196,13 @@ class WeldDeviceFragment : Fragment() {
                 onUnpair = { confirmUnpair(device) },
             )
         }
+        }
+        androidx.compose.material3.SnackbarHost(
+            snackbarHostState,
+            androidx.compose.ui.Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(bottom = org.kde.kdeconnect.extensions.safeDrawingBottomPadding().calculateBottomPadding()),
+        )
         }
     }
 
