@@ -36,6 +36,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -150,7 +157,7 @@ fun WeldDeviceScreen(
 
         if (actions.isNotEmpty()) {
             item(key = "actions") {
-                Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size, openByDefault = true) {
+                Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size, Icons.AutoMirrored.Filled.List, openByDefault = true) {
                     actions.forEachIndexed { index, action ->
                         if (index > 0) RowDivider()
                         ActionRow(action)
@@ -159,10 +166,25 @@ fun WeldDeviceScreen(
             }
         }
 
+        item(key = "features") {
+            Section(stringResource(R.string.weld_device_section_features), "features", features.size, Icons.Filled.Build) {
+                features.forEachIndexed { index, key ->
+                    if (index > 0) RowDivider()
+                    FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings)
+                }
+            }
+        }
+
         val permissionCount = needPermissions.size + needOptionalPermissions.size
         if (permissionCount > 0) {
             item(key = "permissions") {
-                Section(stringResource(R.string.weld_device_section_permissions), "permissions", permissionCount, warning = needPermissions.isNotEmpty()) {
+                Section(
+                    stringResource(R.string.weld_device_section_permissions),
+                    "permissions",
+                    permissionCount,
+                    if (needPermissions.isNotEmpty()) Icons.Filled.Warning else Icons.Outlined.Info,
+                    warning = needPermissions.isNotEmpty(),
+                ) {
                     needPermissions.forEachIndexed { index, plugin ->
                         if (index > 0) RowDivider()
                         PermissionRow(plugin.displayName, stringResource(R.string.weld_device_permission_required), required = true) {
@@ -178,15 +200,6 @@ fun WeldDeviceScreen(
                 }
             }
         }
-
-        item(key = "features") {
-            Section(stringResource(R.string.weld_device_section_features), "features", features.size) {
-                features.forEachIndexed { index, key ->
-                    if (index > 0) RowDivider()
-                    FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings)
-                }
-            }
-        }
     }
 }
 
@@ -195,13 +208,15 @@ fun WeldDeviceScreen(
  * open, the rest folded. */
 private val sectionOpenState = mutableMapOf<String, Boolean>()
 
-/** A titled group of rows on one card, folded unless [openByDefault] or unfolded by hand earlier
- * in this run (see [sectionOpenState]). Folded, its heading shows how many entries it holds. */
+/** A titled group of rows: one card whose heading row (icon, title, how many entries) folds and
+ * unfolds the rows under it. Folded unless [openByDefault] or unfolded by hand earlier in this run
+ * (see [sectionOpenState]). [warning] marks the count when something there needs attention. */
 @Composable
 private fun Section(
     title: String,
     key: String,
     count: Int,
+    icon: ImageVector,
     warning: Boolean = false,
     openByDefault: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
@@ -215,44 +230,63 @@ private fun Section(
     }
     var open by remember { mutableStateOf(sectionOpenState[key] ?: openByDefault) }
     val arrowRotation by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.small)
-                .clickable {
-                    open = !open
-                    sectionOpenState[key] = open
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 3.dp,
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        open = !open
+                        sectionOpenState[key] = open
+                    }
+                    .heightIn(min = 60.dp)
+                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(36.dp).background(if (warning) colors.errorContainer else colors.secondaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (warning) colors.onErrorContainer else colors.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
-                .heightIn(min = 40.dp)
-                .padding(start = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            if (!open) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+                Spacer(Modifier.weight(1f))
                 Text(
                     count.toString(),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp),
+                    color = if (warning) colors.onErrorContainer else colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .background(if (warning) colors.errorContainer else colors.surfaceContainerHighest, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp).rotate(arrowRotation),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.rotate(arrowRotation),
-            )
-        }
-        AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                tonalElevation = 3.dp,
-                shadowElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            ) {
-                Column(content = content)
+            AnimatedVisibility(visible = open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column {
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                    content()
+                }
             }
         }
     }

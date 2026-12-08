@@ -94,8 +94,9 @@ fun WeldPairingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // Only the state here (same look as the device's row on the Devices page); the
-                    // one action is the big button below, so there aren't two buttons for it.
+                    // The page's one button for pairing or searching again - the same one, and the
+                    // same look, as the device's row on the Devices page; the text under the card
+                    // says what it does. Pending requests have their own buttons below instead.
                     PowerButton(
                         state = when (stage) {
                             WeldPairingStage.NOT_PAIRED -> DeviceState.UNPAIRED
@@ -105,7 +106,12 @@ fun WeldPairingScreen(
                         },
                         size = 48.dp,
                         iconSize = 24.dp,
-                        onClick = null,
+                        onClick = when (stage) {
+                            WeldPairingStage.NOT_PAIRED -> onPair
+                            WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> onSearchAgain.takeUnless { isRefreshing }
+                            else -> null
+                        },
+                        busy = isRefreshing,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -153,10 +159,8 @@ fun WeldPairingScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (current) {
                         WeldPairingStage.NOT_PAIRED -> {
+                            Explanation(stringResource(R.string.weld_pairing_tap_to_pair), emphasis = true)
                             Explanation(stringResource(R.string.pairing_explanation))
-                            Button(onClick = onPair, shape = Pill, modifier = WideButton) {
-                                Text(stringResource(R.string.request_pairing))
-                            }
                         }
                         WeldPairingStage.REQUESTED -> {
                             KeyCard(verificationKey, waiting = true)
@@ -177,18 +181,12 @@ fun WeldPairingScreen(
                             }
                         }
                         WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> {
+                            Explanation(stringResource(R.string.weld_pairing_tap_to_search), emphasis = true)
                             Explanation(
                                 stringResource(
                                     if (current == WeldPairingStage.PAIRED_UNREACHABLE) R.string.unreachable_description else R.string.unreachable_unpaired_description,
                                 ),
                             )
-                            FilledTonalButton(onClick = onSearchAgain, enabled = !isRefreshing, shape = Pill, modifier = WideButton) {
-                                if (isRefreshing) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
-                                } else {
-                                    Text(stringResource(R.string.weld_device_action_search))
-                                }
-                            }
                         }
                     }
                 }
@@ -210,12 +208,13 @@ private fun Card(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/** [emphasis]: the line saying what the card's button does, in the accent colour. */
 @Composable
-private fun Explanation(text: String) {
+private fun Explanation(text: String, emphasis: Boolean = false) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = if (emphasis) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+        color = if (emphasis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     )
 }

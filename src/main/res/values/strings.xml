@@ -134,6 +134,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_device_action_resume">Resume all features</string>
     <string name="weld_device_action_pair">Pair</string>
     <string name="weld_device_action_search">Search again</string>
+    <string name="weld_pairing_tap_to_pair">Tap the link button to send a pairing request</string>
+    <string name="weld_pairing_tap_to_search">Tap the button above to search for it again</string>
+    <string name="weld_encryption_this_device">this device</string>
+    <string name="weld_encryption_fingerprint_of">SHA-256 fingerprint of %1$s</string>
+    <string name="weld_encryption_copy">Copy fingerprint</string>
+    <string name="weld_encryption_copied">Fingerprint copied</string>
     <string name="weld_pairing_waiting">Waiting for the other device</string>
     <string name="weld_pairing_key_label">Verification key</string>
     <string name="weld_pairing_key_waiting">Accept on the other device if it shows the same key</string>
@@ -482,7 +488,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="block_notification_images">Block notification images</string>
 
     <string name="pairing_title">Connected devices</string>
-    <string name="pairing_description">Other devices running KDE Connect or Weld on your same network should appear here.</string>
+    <string name="pairing_description">Other devices running Weld or KDE Connect on your same network should appear here.</string>
     <string name="device_rename_title">Rename device</string>
     <string name="device_rename_confirm">Rename</string>
     <string name="refresh">Refresh</string>

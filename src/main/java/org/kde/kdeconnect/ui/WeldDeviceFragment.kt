@@ -63,6 +63,7 @@ class WeldDeviceFragment : Fragment() {
     private var tick by mutableIntStateOf(0)
     private var pairingError by mutableStateOf<String?>(null)
     private var isRefreshing by mutableStateOf(false)
+    private var showingEncryptionInfo by mutableStateOf(false)
 
     private val pluginsChangedListener = Device.PluginsChangedListener { refreshOnUi() }
 
@@ -197,6 +198,15 @@ class WeldDeviceFragment : Fragment() {
             )
         }
         }
+        if (showingEncryptionInfo) {
+            org.kde.kdeconnect.ui.compose.screen.device.WeldEncryptionInfoDialog(
+                deviceName = device.name,
+                ownHash = SslHelper.getCertificateHash(SslHelper.certificate),
+                remoteHash = SslHelper.getCertificateHash(device.certificate),
+                protocolVersion = device.protocolVersion,
+                onDismiss = { showingEncryptionInfo = false },
+            )
+        }
         androidx.compose.material3.SnackbarHost(
             snackbarHostState,
             androidx.compose.ui.Modifier
@@ -278,15 +288,7 @@ class WeldDeviceFragment : Fragment() {
     }
 
     private fun showEncryptionInfo(device: Device) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.encryption_info_title)
-            .setPositiveButton(R.string.ok) { dialog, _ -> dialog.dismiss() }
-            .setMessage(
-                "${getString(R.string.my_device_fingerprint)} \n ${SslHelper.getCertificateHash(SslHelper.certificate)} \n\n " +
-                    "${getString(R.string.remote_device_fingerprint)} \n ${SslHelper.getCertificateHash(device.certificate)} \n\n " +
-                    "${getString(R.string.protocol_version)} ${device.protocolVersion}",
-            )
-            .show()
+        showingEncryptionInfo = true
     }
 
     /** Asked first: the button is one tap away on the page, and pairing again needs both devices. */
@@ -302,6 +304,13 @@ class WeldDeviceFragment : Fragment() {
                 (activity as? MainActivity)?.onDeviceSelected(null)
             }
             .show()
+            // The button that unpairs reads as a warning.
+            .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            ?.setTextColor(
+                com.google.android.material.color.MaterialColors.getColor(
+                    requireContext(), androidx.appcompat.R.attr.colorError, android.graphics.Color.RED,
+                ),
+            )
     }
 
     // Encryption info and unpairing are buttons on the page now; the menu is left with what only

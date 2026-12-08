@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -321,6 +322,10 @@ private fun ClipboardDeviceList(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var devices by remember { mutableStateOf(visibleDevices()) }
+    // Devices already listed when the page opened just show; only ones that turn up later pop in.
+    val shownDeviceIds = remember { devices.mapTo(mutableSetOf()) { it.deviceId } }
+    // Forget ones that left, so a device coming back pops in again.
+    LaunchedEffect(devices) { shownDeviceIds.retainAll(devices.map { it.deviceId }.toSet()) }
 
     // Bumped alongside the reachability poll below and threaded into DeviceRow as a remember()
     // key, so the per-device toggle buttons also pick up state changed from outside this screen
@@ -395,9 +400,23 @@ private fun ClipboardDeviceList(
         if (!fromBottom) item(key = "header") { header(devices.isEmpty()) }
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
             // Devices appearing or going away fade in and out; the rest slide to their new spots.
+            // New devices pop in: they grow from slightly smaller with a soft overshoot while
+            // fading in; the others make room by sliding.
+            val isNew = remember(device.deviceId) { shownDeviceIds.add(device.deviceId) }
+            val appear = remember(device.deviceId) { Animatable(if (isNew) 0f else 1f) }
+            LaunchedEffect(device.deviceId) {
+                // A beat late, so whatever sits below (eg. the hint) has started making room.
+                if (appear.value < 1f) delay(120)
+                if (appear.value < 1f) appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+            }
             Box(
-                Modifier.animateItem(
-                    fadeInSpec = tween(250),
+                Modifier.graphicsLayer {
+                    val p = appear.value
+                    alpha = p.coerceIn(0f, 1f)
+                    scaleX = 0.85f + 0.15f * p
+                    scaleY = 0.85f + 0.15f * p
+                }.animateItem(
+                    fadeInSpec = null,
                     placementSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
                     fadeOutSpec = tween(200),
                 ),
@@ -422,7 +441,8 @@ private fun ClipboardDeviceList(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).animateItem(),
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)
+                    .animateItem(placementSpec = spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntOffset.VisibilityThreshold)),
             )
         }
         if (fromBottom) item(key = "header") { header(devices.isEmpty()) }
@@ -863,9 +883,9 @@ private fun DeviceRow(
  * pause or resume all features when connected, pair when available (a link icon instead of the
  * power one, so it reads as "pair"), open the device to finish a pairing in progress, search again
  * when not reachable. While a request waits for the other device, a ring spins around it.
- * Without [onClick] it's only an indicator (the device page, whose buttons say the action). */
+ * Without [onClick] it's only an indicator. [busy] spins the ring too (eg. while searching). */
 @Composable
-internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (state) {
         DeviceState.ACTIVE -> Color(0xFF43A047) to Color.White
@@ -904,7 +924,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         } else {
             Surface(shape = CircleShape, color = container, contentColor = content, border = border, modifier = Modifier.size(size), content = face)
         }
-        if (state == DeviceState.PAIRING) {
+        if (state == DeviceState.PAIRING || busy) {
             CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)
         }
     }
