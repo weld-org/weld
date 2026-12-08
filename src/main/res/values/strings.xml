@@ -190,6 +190,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_devices_unpin">Unpin</string>
     <string name="weld_devices_toast_pinned">%s pinned to the top</string>
     <string name="weld_devices_toast_unpinned">%s unpinned</string>
+    <string name="settings_search_in_bar_title">Search button in the bar</string>
+    <string name="settings_search_in_bar_summary">A round button between the tabs, in place of the top magnifier</string>
     <string name="settings_device_sections_title">Group devices into sections</string>
     <string name="settings_device_sections_summary">Headings like Pinned, Connected and Available to pair on the Devices page</string>
     <string name="weld_device_toast_searching">Looking for %1$s…</string>

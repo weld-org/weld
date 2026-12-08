@@ -24,6 +24,12 @@ object WeldSettings {
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
+    private const val KEY_SEARCH_IN_BAR = "weld_search_in_bar"
+
+    /** The search as a round button in the middle of the bottom bar, instead of the toolbar's
+     * magnifier on each page. */
+    fun isSearchInBar(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SEARCH_IN_BAR, false)
 
     /** Devices page: section headings (Pinned, Connected, ...) over the groups of devices. */
     fun isDeviceSectionsShown(context: Context): Boolean =
@@ -116,8 +122,19 @@ object WeldSettings {
             add(sections)
             add(showAddress)
             add(addressOwnLine)
-            // Transitions are between the bottom bar's pages, which the classic design doesn't use.
+            // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
+                add(SwitchPreference(context).apply {
+                    key = KEY_SEARCH_IN_BAR
+                    setDefaultValue(false)
+                    setTitle(R.string.settings_search_in_bar_title)
+                    setSummary(R.string.settings_search_in_bar_summary)
+                    setOnPreferenceChangeListener { _, _ ->
+                        // After the value is saved, so the bar reads the new one.
+                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
+                        true
+                    }
+                })
                 add(SwitchPreference(context).apply {
                     key = KEY_ANIMATIONS
                     setDefaultValue(true)

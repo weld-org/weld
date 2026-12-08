@@ -12,7 +12,26 @@ import android.view.MenuItem
 import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ripple
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,6 +116,8 @@ class WeldBottomNav private constructor(
 
     private var selectedEntry by mutableIntStateOf(0)
     private var extraEntries by mutableStateOf<List<ExtraEntry>>(emptyList())
+    /** Settings > Search button in the bar: the search's round button between the tabs. */
+    private var searchInBar by mutableStateOf(WeldSettings.isSearchInBar(activity))
     private var active = true
 
     /** Full height of the bar's view, fade included, measured from the bottom of the screen. */
@@ -202,6 +223,13 @@ class WeldBottomNav private constructor(
     fun registerBackCallback() = activity.onBackPressedDispatcher.addCallback(pageBackCallback)
 
     fun unregisterBackCallback() = pageBackCallback.remove()
+
+    /** Re-reads Settings > Search button in the bar: shows or hides it, and the toolbar's
+     * magnifier with it (search is in one place or the other, never both). */
+    fun searchPlacementChanged() {
+        searchInBar = WeldSettings.isSearchInBar(activity)
+        activity.invalidateOptionsMenu()
+    }
 
     /** Call after upstream (re)builds its menu. */
     fun refresh() {
@@ -336,6 +364,17 @@ class WeldBottomNav private constructor(
                             if (!here && device != null) openDevice(device) else open(ids.devices)
                         },
                     )
+                    // The search's own button, optional (Settings): between the tabs, apart from
+                    // them so a thumb going for a tab doesn't land on it.
+                    AnimatedVisibility(
+                        visible = searchInBar,
+                        enter = expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) +
+                            scaleIn(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                        exit = shrinkHorizontally() + scaleOut() + fadeOut(),
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    ) {
+                        SearchButton(Modifier.padding(horizontal = 10.dp))
+                    }
                     Tab(
                         selected = entry == ids.settings || entry == ids.about,
                         icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
@@ -372,6 +411,40 @@ class WeldBottomNav private constructor(
                     }
                 }
             }
+        }
+    }
+
+    /** The round search button in the middle of the bar: accent filled, a little squeeze while
+     * pressed. Opens the same search as the toolbar's magnifier. */
+    @Composable
+    private fun SearchButton(modifier: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f), label = "searchPress")
+        val label = stringResource(R.string.weld_search)
+        Box(
+            modifier = modifier
+                .size(48.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(4.dp, CircleShape)
+                .clip(CircleShape)
+                .background(colors.primaryContainer)
+                .clickable(interactionSource = interaction, indication = ripple(), role = Role.Button) {
+                    WeldSearch.open(activity)
+                }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_weld_search_24dp),
+                contentDescription = null,
+                tint = colors.onPrimaryContainer,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 

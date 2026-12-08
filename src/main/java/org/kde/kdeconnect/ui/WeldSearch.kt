@@ -84,6 +84,8 @@ object WeldSearch {
     /** The toolbar's search button, on Weld's pages (none in the classic layout). */
     fun addMenuItem(menu: Menu, activity: FragmentActivity) {
         if (!WeldBottomNav.isEnabled(activity) || menu.findItem(R.id.weld_menu_search) != null) return
+        // Or in the bar instead, as its own button (Settings > Search button in the bar).
+        if (WeldSettings.isSearchInBar(activity)) return
         menu.add(Menu.NONE, R.id.weld_menu_search, Menu.NONE, R.string.weld_search).apply {
             setIcon(R.drawable.ic_weld_search_24dp)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
