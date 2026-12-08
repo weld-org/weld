@@ -67,6 +67,8 @@ class ClipboardSyncTileService : TileService() {
                     ClipboardListener.ShizukuMonitorStatus.CONNECTING -> R.string.clipboard_shizuku_status_connecting
                     ClipboardListener.ShizukuMonitorStatus.NO_DEVICE_ENABLED -> R.string.clipboard_shizuku_status_no_device_enabled
                     ClipboardListener.ShizukuMonitorStatus.CONNECTED -> R.string.clipboard_shizuku_status_working
+                    ClipboardListener.ShizukuMonitorStatus.CONNECTED_FALLBACK -> R.string.clipboard_shizuku_status_fallback
+                    ClipboardListener.ShizukuMonitorStatus.BLOCKED -> R.string.clipboard_shizuku_status_blocked
                 }
             )
         }

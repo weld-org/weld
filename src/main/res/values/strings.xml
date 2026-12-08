@@ -66,6 +66,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_preference_summary_devices_popup">Long-pressing the tile shows a popup instead of the Devices page</string>
     <string name="clipboard_shizuku_status_no_device_enabled">Connected, but no device has clipboard sharing on</string>
     <string name="clipboard_shizuku_status_working">Working</string>
+    <string name="clipboard_shizuku_status_fallback">Working, but the keyboard may flicker on copies</string>
+    <string name="clipboard_shizuku_status_blocked">Android blocked it: use Send clipboard</string>
     <string name="clipboard_shizuku_open_failed_toast">Couldn\'t open Shizuku or its download page</string>
     <string name="weld_shizuku_setup_title">Set up auto sync</string>
     <string name="weld_shizuku_setup_intro">Auto sync uses Shizuku, a free app that lets Weld notice copies in the background without root.</string>

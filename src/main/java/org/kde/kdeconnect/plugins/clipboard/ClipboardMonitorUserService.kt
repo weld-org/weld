@@ -8,7 +8,11 @@ package org.kde.kdeconnect.plugins.clipboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Binder
 import android.os.Build
+import android.os.IBinder
+import android.os.Parcel
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.getSystemService
 import org.kde.kdeconnect_tp.BuildConfig
@@ -17,6 +21,7 @@ import java.io.InputStreamReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Runs as the shell user (uid 2000) once Shizuku starts it: shell has unrestricted log access,
@@ -30,13 +35,18 @@ import java.util.Locale
  * verified working end-to-end on device (requires the app to hold SYSTEM_ALERT_WINDOW, or
  * Android's Background Activity Launch restrictions block it).
  *
- * Experimental opt-in (directRead, see start()): read the clipboard directly from here instead,
- * skipping that focus-steal trick and the keyboard flicker it causes. A variant that instead
- * registered a ClipboardManager.OnPrimaryClipChangedListener directly from this shell-uid process
- * was tried first and verified not to work on this Android version: shell's exemption from the
- * "app not in focus" denial applies to direct getPrimaryClip() reads but not to listener delivery
- * - the listener registered fine and was simply never notified. A one-shot read triggered by the
- * same logcat signal (what this does instead) is a different code path and does work.
+ * directRead (on by default, see start()): read the clipboard directly from here instead,
+ * skipping that focus-steal trick and the keyboard flicker it causes.
+ *
+ * Weld hardening - two independent ways of noticing a copy, either one enough on its own:
+ *  1. the logcat line above (the original way);
+ *  2. a clipboard-change listener registered with the clipboard service in the shell's own name
+ *     (see registerClipListener). An earlier attempt through ClipboardManager was never notified
+ *     because it carried Weld's package name, the same mistake that broke the direct read.
+ * Both fire for the same copy, so triggers within [TRIGGER_DEBOUNCE_MS] count once. If Android
+ * ever drops the log line, or stops notifying listeners, the other keeps sync working; [health]
+ * tells the app which ones work, so it can say so when both are gone instead of failing silently.
+ * The clipboard service itself is reached two ways as well (see clipboardService).
  *
  * Constructor must stay public and no-arg, OR public and taking a single Context: Shizuku
  * instantiates this class by reflection and supports either shape.
@@ -64,6 +74,29 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
     private var process: Process? = null
     private var callback: IClipboardMonitorCallback? = null
     @Volatile private var directRead = false
+    @Volatile private var logWatcherRunning = false
+    @Volatile private var listenerRegistered = false
+    @Volatile private var directReadFailing = false
+    private var lastTriggerAt = 0L
+    // Reads and callbacks happen here, off the binder thread the listener is called on.
+    private val triggerExecutor = Executors.newSingleThreadExecutor()
+
+    /** Called by the clipboard service on a change, as IOnPrimaryClipChangedListener (a hidden
+     * interface, hence a raw Binder: its only call, dispatchPrimaryClipChanged, is the first
+     * transaction code). */
+    private val clipListener = object : Binder() {
+        init {
+            attachInterface(null, LISTENER_DESCRIPTOR)
+        }
+
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            if (code == FIRST_CALL_TRANSACTION) {
+                onTrigger("listener")
+                return true
+            }
+            return super.onTransact(code, data, reply, flags)
+        }
+    }
 
     override fun start(callback: IClipboardMonitorCallback?, directRead: Boolean) {
         synchronized(lock) {
@@ -80,6 +113,7 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
                 isDaemon = true
                 start()
             }
+            registerClipListener()
         }
     }
 
@@ -96,8 +130,65 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
             worker = null
             process = null
             callback = null
+            unregisterClipListener()
         }
     }
+
+    override fun health(): Int {
+        var bits = 0
+        if (logWatcherRunning) bits = bits or HEALTH_LOG_WATCHER
+        if (listenerRegistered) bits = bits or HEALTH_LISTENER
+        if (directRead && directReadFailing) bits = bits or HEALTH_DIRECT_READ_FAILING
+        return bits
+    }
+
+    /** One copy, whichever way it was noticed (both usually are): read it if enabled and tell
+     * the app - once. */
+    private fun onTrigger(source: String) {
+        synchronized(lock) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastTriggerAt < TRIGGER_DEBOUNCE_MS) {
+                Log.d(TAG, "Clipboard change also noticed via $source (same change)")
+                return
+            }
+            lastTriggerAt = now
+        }
+        Log.d(TAG, "Clipboard change noticed via $source")
+        triggerExecutor.execute {
+            try {
+                callback?.onClipboardChanged(readClipDataIfEnabled())
+            } catch (t: Throwable) {
+                Log.w(TAG, "Callback delivery failed", t)
+            }
+        }
+    }
+
+    private fun registerClipListener() {
+        if (listenerRegistered) return
+        try {
+            callClipboard("addPrimaryClipChangedListener", listenerProxy())
+            listenerRegistered = true
+            Log.i(TAG, "Clipboard listener registered as $SHELL_PACKAGE")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Clipboard listener not available, relying on the log watcher", t)
+        }
+    }
+
+    private fun unregisterClipListener() {
+        if (!listenerRegistered) return
+        listenerRegistered = false
+        try {
+            callClipboard("removePrimaryClipChangedListener", listenerProxy())
+        } catch (t: Throwable) {
+            Log.w(TAG, "Removing the clipboard listener failed", t)
+        }
+    }
+
+    /** [clipListener] wrapped as the IOnPrimaryClipChangedListener the service's methods take. */
+    private fun listenerProxy(): Any =
+        Class.forName("$LISTENER_DESCRIPTOR\$Stub")
+            .getMethod("asInterface", IBinder::class.java)
+            .invoke(null, clipListener)!!
 
     override fun destroy() {
         Log.d(TAG, "destroy()")
@@ -110,51 +201,69 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
      * signal-only behavior in either case, exactly as if this feature didn't exist. */
     private fun readClipDataIfEnabled(): ClipData? {
         if (!directRead) return null
-        val ctx = context
-        if (ctx == null) {
-            Log.w(TAG, "readClipDataIfEnabled: directRead on but no Context (Shizuku used the no-arg constructor)")
-            return null
-        }
         return try {
-            val clip = readAsShell(ctx)
+            val clip = callClipboard("getPrimaryClip") as ClipData?
             Log.d(TAG, "readClipDataIfEnabled: direct read ${if (clip != null) "succeeded" else "returned null"}")
+            directReadFailing = false
             clip
         } catch (t: Throwable) {
             Log.w(TAG, "Direct clipboard read failed", t)
+            directReadFailing = true
             null
         }
     }
 
     /**
-     * Reads the clipboard in the shell's own name. Through a normal ClipboardManager the read
-     * carries the Context's package - Weld's, even from a Context created for another package -
-     * and the system rejects Weld's package from uid 2000 ("Package ... does not belong to
-     * 2000"), which silently sent every read back to the focus-steal fallback (the keyboard
-     * flicker). So this calls the clipboard service directly, naming com.android.shell - the
-     * package this uid really is, which may read in the background.
+     * Calls the clipboard service in the shell's own name. Through a normal ClipboardManager the
+     * call carries the Context's package - Weld's, even from a Context created for another
+     * package - and the system rejects Weld's package from uid 2000 ("Package ... does not belong
+     * to 2000"), which silently sent every read back to the focus-steal fallback (the keyboard
+     * flicker). So this calls the service directly, naming com.android.shell - the package this
+     * uid really is, which may read the clipboard in the background.
      *
-     * The service method's parameters have changed across Android versions (package; then also
+     * The service methods' parameters have changed across Android versions (package; then also
      * an attribution tag; then also a device id), so they're filled by type rather than by
-     * position: the first String is the package, other Strings null, the first int the user id,
-     * other ints 0 (the default device).
+     * position: [first] for its own type (eg. the listener), the first String the package, other
+     * Strings null, the first int the user id, other ints 0 (the default device).
      */
-    private fun readAsShell(ctx: Context): ClipData? {
-        val manager = ctx.getSystemService<ClipboardManager>() ?: return null
-        val service = ClipboardManager::class.java.getDeclaredField("mService")
-            .apply { isAccessible = true }
-            .get(manager) ?: return null
-        val method = service.javaClass.methods.first { it.name == "getPrimaryClip" }
+    private fun callClipboard(name: String, first: Any? = null): Any? {
+        val service = clipboardService()
+        val method = service.javaClass.methods.first { it.name == name }
+        var firstGiven = first == null
         var packageGiven = false
         var userGiven = false
         val args: List<Any?> = method.parameterTypes.map<Class<*>, Any?> { type ->
-            when (type) {
-                String::class.java -> if (!packageGiven) { packageGiven = true; SHELL_PACKAGE } else null
+            when {
+                !firstGiven && type.isInstance(first) -> { firstGiven = true; first }
+                type == String::class.java -> if (!packageGiven) { packageGiven = true; SHELL_PACKAGE } else null
                 // UserHandle.hashCode() is its user id (getIdentifier() is hidden).
-                Int::class.javaPrimitiveType -> if (!userGiven) { userGiven = true; android.os.Process.myUserHandle().hashCode() } else 0
+                type == Int::class.javaPrimitiveType -> if (!userGiven) { userGiven = true; android.os.Process.myUserHandle().hashCode() } else 0
                 else -> null
             }
         }
-        return method.invoke(service, *args.toTypedArray()) as ClipData?
+        return method.invoke(service, *args.toTypedArray())
+    }
+
+    /** The clipboard service's binder interface: ClipboardManager's own handle to it if that
+     * private field is still there, else straight from the system's service registry - so a
+     * renamed field in some Android version doesn't take everything down with it. */
+    private fun clipboardService(): Any {
+        context?.getSystemService<ClipboardManager>()?.let { manager ->
+            try {
+                ClipboardManager::class.java.getDeclaredField("mService")
+                    .apply { isAccessible = true }
+                    .get(manager)
+                    ?.let { return it }
+            } catch (t: Throwable) {
+                Log.w(TAG, "ClipboardManager.mService unavailable, using the service registry", t)
+            }
+        }
+        val binder = Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java)
+            .invoke(null, Context.CLIPBOARD_SERVICE) as IBinder
+        return Class.forName("android.content.IClipboard\$Stub")
+            .getMethod("asInterface", IBinder::class.java)
+            .invoke(null, binder)!!
     }
 
     private fun runLoop() {
@@ -171,16 +280,13 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
                     .redirectErrorStream(true)
                     .start()
                 synchronized(lock) { process = localProcess }
+                logWatcherRunning = true
 
                 BufferedReader(InputStreamReader(localProcess.inputStream)).useLines { lines ->
                     for (line in lines) {
                         if (Thread.currentThread().isInterrupted) break
                         if (!line.contains(BuildConfig.APPLICATION_ID)) continue
-                        try {
-                            callback?.onClipboardChanged(readClipDataIfEnabled())
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "Callback delivery failed", t)
-                        }
+                        onTrigger("log")
                     }
                 }
 
@@ -192,6 +298,7 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
             } catch (t: Throwable) {
                 Log.w(TAG, "runLoop() failure", t)
             } finally {
+                logWatcherRunning = false
                 try {
                     localProcess?.destroy()
                 } catch (_: Throwable) {
@@ -218,5 +325,11 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
     companion object {
         private const val TAG = "KdeClipBridge"
         private const val SHELL_PACKAGE = "com.android.shell"
+        private const val LISTENER_DESCRIPTOR = "android.content.IOnPrimaryClipChangedListener"
+        private const val TRIGGER_DEBOUNCE_MS = 400L
+
+        const val HEALTH_LOG_WATCHER = 1
+        const val HEALTH_LISTENER = 2
+        const val HEALTH_DIRECT_READ_FAILING = 4
     }
 }

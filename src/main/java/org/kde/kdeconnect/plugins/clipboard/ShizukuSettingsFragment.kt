@@ -91,8 +91,13 @@ class ShizukuSettingsFragment : PreferenceFragmentCompat() {
                     R.string.clipboard_shizuku_status_connecting to COLOR_AMBER
                 status == ClipboardListener.ShizukuMonitorStatus.NO_DEVICE_ENABLED ->
                     R.string.clipboard_shizuku_status_no_device_enabled to COLOR_AMBER
-                status == ClipboardListener.ShizukuMonitorStatus.CONNECTED && !Settings.canDrawOverlays(ctx) ->
+                status == ClipboardListener.ShizukuMonitorStatus.BLOCKED ->
+                    R.string.clipboard_shizuku_status_blocked to COLOR_RED
+                (status == ClipboardListener.ShizukuMonitorStatus.CONNECTED || status == ClipboardListener.ShizukuMonitorStatus.CONNECTED_FALLBACK) &&
+                    !Settings.canDrawOverlays(ctx) ->
                     R.string.clipboard_shizuku_status_needs_overlay to COLOR_AMBER
+                status == ClipboardListener.ShizukuMonitorStatus.CONNECTED_FALLBACK ->
+                    R.string.clipboard_shizuku_status_fallback to COLOR_AMBER
                 else ->
                     R.string.clipboard_shizuku_status_working to COLOR_GREEN
             }

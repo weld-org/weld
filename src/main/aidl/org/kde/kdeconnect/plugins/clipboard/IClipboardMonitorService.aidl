@@ -16,6 +16,10 @@ interface IClipboardMonitorService {
     void start(IClipboardMonitorCallback callback, boolean directRead) = 1;
     void stop() = 2;
 
+    // Weld: which ways of noticing copies are working, as ClipboardMonitorUserService.HEALTH_*
+    // bits, so the app can say so when Android has blocked them instead of failing silently.
+    int health() = 3;
+
     // Reserved transaction code Shizuku's server itself uses to tear the service down; must
     // keep this exact id. See the Shizuku-API UserService documentation.
     void destroy() = 16777114;

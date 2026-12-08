@@ -450,6 +450,12 @@ class ClipboardListener {
         // paste indicator) still fired even when every device had sharing switched off.
         NO_DEVICE_ENABLED,
         CONNECTED,
+        // Weld: connected, but the direct read keeps failing, so every copy goes through the
+        // focus-steal fallback (works, with the keyboard flicker).
+        CONNECTED_FALLBACK,
+        // Weld: connected, but no way of noticing copies works any more (Android blocked both the
+        // log line and the listener) - only the manual "Send clipboard" is left.
+        BLOCKED,
     }
 
     /** Live status for the settings screen's indicator. Cheap enough to poll. */
@@ -457,12 +463,16 @@ class ClipboardListener {
         if (!isShizukuSyncPreferenceEnabled(context)) return ShizukuMonitorStatus.DISABLED
         if (!isShizukuAvailable()) return ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING
         if (!isShizukuAvailableAndAuthorized()) return ShizukuMonitorStatus.AWAITING_PERMISSION
-        val connected = synchronized(shizukuMonitorLock) { shizukuService != null }
-        if (!connected) return ShizukuMonitorStatus.CONNECTING
-        return if (isAnyDeviceClipboardEnabled(context)) {
-            ShizukuMonitorStatus.CONNECTED
-        } else {
-            ShizukuMonitorStatus.NO_DEVICE_ENABLED
+        val service = synchronized(shizukuMonitorLock) { shizukuService }
+            ?: return ShizukuMonitorStatus.CONNECTING
+        if (!isAnyDeviceClipboardEnabled(context)) return ShizukuMonitorStatus.NO_DEVICE_ENABLED
+        // An older watcher without health() just counts as working.
+        val health = try { service.health() } catch (_: Throwable) { null } ?: return ShizukuMonitorStatus.CONNECTED
+        val noticing = ClipboardMonitorUserService.HEALTH_LOG_WATCHER or ClipboardMonitorUserService.HEALTH_LISTENER
+        return when {
+            health and noticing == 0 -> ShizukuMonitorStatus.BLOCKED
+            health and ClipboardMonitorUserService.HEALTH_DIRECT_READ_FAILING != 0 -> ShizukuMonitorStatus.CONNECTED_FALLBACK
+            else -> ShizukuMonitorStatus.CONNECTED
         }
     }
 
