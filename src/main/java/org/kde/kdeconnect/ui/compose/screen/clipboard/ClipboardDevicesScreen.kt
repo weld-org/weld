@@ -747,13 +747,25 @@ private fun DeviceRow(
                     },
                 )
                 val address = remember(device.deviceId, refreshTick) { device.lanAddresses.firstOrNull() }
+                // Settings: the address after the state (default), or on a line of its own.
+                val ownLine = remember { WeldSettings.isAddressOnOwnLine(context) }
                 Text(
-                    if (address != null) "$stateText · $address" else stateText,
+                    if (!ownLine && address != null) "$stateText · $address" else stateText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+                // The address on a smaller, dimmer line of its own. Always there (blank when
+                // unknown) so every row keeps the same height - which it fits within anyway.
+                if (ownLine) Text(
+                    address ?: "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    minLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

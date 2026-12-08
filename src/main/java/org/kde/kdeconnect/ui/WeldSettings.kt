@@ -21,10 +21,15 @@ import org.kde.kdeconnect_tp.R
 object WeldSettings {
     private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
     private const val KEY_ANIMATIONS = "weld_animations"
+    private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
 
     /** Page transitions between Weld's pages (see WeldBottomNav.animate). */
     fun isAnimationsEnabled(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ANIMATIONS, true)
+
+    /** Devices page rows: the IP address on a third line of its own instead of after the state. */
+    fun isAddressOnOwnLine(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ADDRESS_OWN_LINE, false)
 
     /** Devices page layout: devices stacked up from the bottom instead of listed from the top. */
     fun isDevicesFromBottom(context: Context): Boolean =
@@ -53,9 +58,16 @@ object WeldSettings {
             setTitle(R.string.settings_devices_from_bottom_title)
             setSummary(R.string.settings_devices_from_bottom_summary)
         }
-        if (!WeldBottomNav.isPhoneLayout(context)) return listOf(devicesFromBottom)
+        val addressOwnLine = SwitchPreference(context).apply {
+            key = KEY_ADDRESS_OWN_LINE
+            setDefaultValue(false)
+            setTitle(R.string.settings_address_own_line_title)
+            setSummary(R.string.settings_address_own_line_summary)
+        }
+        if (!WeldBottomNav.isPhoneLayout(context)) return listOf(devicesFromBottom, addressOwnLine)
         return buildList {
             add(devicesFromBottom)
+            add(addressOwnLine)
             // Transitions are between the bottom bar's pages, which the classic design doesn't use.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
                 add(SwitchPreference(context).apply {
