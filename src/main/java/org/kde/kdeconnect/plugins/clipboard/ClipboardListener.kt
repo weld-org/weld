@@ -276,6 +276,7 @@ class ClipboardListener {
         updateTimestamp = System.currentTimeMillis()
         currentContent = content
         currentContentType = contentType
+        rememberSynced(content)
 
         for (observer in observers) {
             observer.clipboardChanged(content, contentType)
@@ -313,6 +314,26 @@ class ClipboardListener {
 
     private fun isRecentOwnWrite(): Boolean = SystemClock.elapsedRealtime() - lastOwnWriteAt < OWN_WRITE_WINDOW_MS
 
+    /**
+     * Weld: what was last shared either way, kept across restarts - only as a SHA-256 hash, never
+     * the text itself. [currentContent] starts empty in every new process, so after a reboot or an
+     * app restart the "clipboard on connect" packet a PC sends always looked new and got written
+     * to the phone again (with Android's "copied" pop-up) although it was the very text the two
+     * already shared. See [wasLastSynced].
+     */
+    private val syncPrefs by lazy { context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE) }
+
+    private fun rememberSynced(text: String?) {
+        if (text != null) syncPrefs.edit().putString(SYNC_PREFS_LAST_HASH, sha256(text)).apply()
+    }
+
+    /** Whether [text] is what this phone and a PC last shared (in this or an earlier run). */
+    fun wasLastSynced(text: String?): Boolean =
+        text != null && (text == currentContent || sha256(text) == syncPrefs.getString(SYNC_PREFS_LAST_HASH, null))
+
+    private fun sha256(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
     fun setText(text: String?) {
         if (this::cm.isInitialized) {
             if (text == currentContent) {
@@ -321,7 +342,9 @@ class ClipboardListener {
             updateTimestamp = System.currentTimeMillis()
             currentContent = text
             currentContentType = ClipboardContentType.Text
+            rememberSynced(text)
             lastOwnWriteAt = SystemClock.elapsedRealtime()
+            Log.d(TAG, "setText: writing text from a PC to the clipboard")
             cm.setPrimaryClip(ClipData.newPlainText(null, text))
         }
     }
@@ -579,6 +602,8 @@ class ClipboardListener {
         private const val TAG = "KdeClipBridge"
         /** How long after our own clipboard write a change signal is taken to be that write. */
         private const val OWN_WRITE_WINDOW_MS = 1500L
+        private const val SYNC_PREFS = "weld_clipboard_sync"
+        private const val SYNC_PREFS_LAST_HASH = "last_synced_hash"
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 300
         private const val SHIZUKU_PERMISSION_REQUEST_TIMEOUT_MS = 15_000L
 

@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -178,6 +179,12 @@ class ClipboardPlugin : Plugin() {
                 // If the packetTime is 0, it means the timestamp is unknown (so do nothing).
                 if (packetTime == 0L || packetTime < ClipboardListener.instance(context).updateTimestamp) {
                     return false
+                }
+                // Weld: the text the two last shared - re-sent because the connection is new, not
+                // because anything was copied; writing it again only pops up Android's "copied".
+                if (ClipboardListener.instance(context).wasLastSynced(content)) {
+                    Log.d("KdeClipBridge", "Clipboard on connect: already shared, not written again")
+                    return true
                 }
                 if ("content" in np) { // change clipboard if content is in NetworkPacket
                     ClipboardListener.instance(context).setText(content)
