@@ -63,6 +63,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private var showingAddByIp by mutableStateOf(false)
     /** Each opening gets a fresh view model, so its hosts are pinged again. */
     private var addByIpSession = 0
+    /** The search field over the list, and the sort & filter sheet - from toolbar buttons. */
+    private var searching by mutableStateOf(false)
+    private var showingListOptions by mutableStateOf(false)
+    private var listOptionsCustomized = false
     private var hasNotificationsPermission by mutableStateOf(true)
     private var hasLocalNetworkPermission by mutableStateOf(true)
     private var isWifiAvailable by mutableStateOf(true)
@@ -97,6 +101,14 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                                 onOpenDevice = { device ->
                                     (activity as? MainActivity)?.onDeviceSelected(device.deviceId, fromDeviceList = true)
                                 },
+                                searchOpen = searching,
+                                onCloseSearch = { openSearch(false) },
+                                optionsOpen = showingListOptions,
+                                onCloseOptions = { showingListOptions = false },
+                                onOptionsChanged = { options ->
+                                    listOptionsCustomized = !options.isDefault
+                                    requireActivity().invalidateOptionsMenu()
+                                },
                                 header = { isEmpty -> Header(isEmpty) },
                             )
                         }
@@ -107,6 +119,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        listOptionsCustomized = !org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceListOptions.load(requireContext()).isDefault
         BackgroundService.instance?.isConnectedToNonCellularNetwork?.observe(viewLifecycleOwner) { connected ->
             isWifiAvailable = connected
         }
@@ -125,6 +138,20 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private val menuProvider = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
             if (showingAddByIp) return
+            if (!searching) {
+                menu.add(Menu.NONE, R.id.weld_menu_search_devices, Menu.NONE, R.string.weld_devices_search).apply {
+                    setIcon(R.drawable.ic_weld_search_24dp)
+                    setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                }
+            }
+            menu.add(Menu.NONE, R.id.weld_menu_filter_devices, Menu.NONE, R.string.weld_devices_sort_filter).apply {
+                setIcon(R.drawable.ic_weld_filter_24dp)
+                // In the accent colour while the list isn't in its default sort and filter.
+                if (listOptionsCustomized) {
+                    icon?.mutate()?.setTint(com.google.android.material.color.MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, 0))
+                }
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
             menu.add(Menu.NONE, R.id.weld_menu_add_by_ip, Menu.NONE, R.string.weld_add_by_ip).apply {
                 setIcon(R.drawable.ic_weld_add_ip_24dp)
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
@@ -133,8 +160,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-            if (menuItem.itemId != R.id.weld_menu_add_by_ip) return false
-            setAddByIp(true)
+            when (menuItem.itemId) {
+                R.id.weld_menu_add_by_ip -> setAddByIp(true)
+                R.id.weld_menu_search_devices -> openSearch(true)
+                R.id.weld_menu_filter_devices -> showingListOptions = true
+                else -> return false
+            }
             return true
         }
     }
@@ -164,9 +195,14 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
-    override val hasWeldBack: Boolean get() = showingAddByIp
+    override val hasWeldBack: Boolean get() = showingAddByIp || searching
 
     override fun handleWeldBack(): Boolean {
+        // Back closes the search first.
+        if (searching && !showingAddByIp) {
+            openSearch(false)
+            return true
+        }
         if (!showingAddByIp) return false
         setAddByIp(false)
         // Pick up hosts added or changed while it was open.
@@ -174,10 +210,24 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         return true
     }
 
+    private fun openSearch(open: Boolean) {
+        searching = open
+        addByIpBackCallback.isEnabled = showingAddByIp || open
+        if (!open) {
+            // The keyboard goes with the field.
+            view?.let { v ->
+                androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
+                    ?.hideSoftInputFromWindow(v.windowToken, 0)
+            }
+        }
+        requireActivity().invalidateOptionsMenu()
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
+    }
+
     private fun setAddByIp(show: Boolean) {
         if (show) addByIpSession++
         showingAddByIp = show
-        addByIpBackCallback.isEnabled = show
+        addByIpBackCallback.isEnabled = show || searching
         updateTitle()
         requireActivity().invalidateOptionsMenu()
         WeldBottomNav.of(activity)?.pageBackStateChanged()

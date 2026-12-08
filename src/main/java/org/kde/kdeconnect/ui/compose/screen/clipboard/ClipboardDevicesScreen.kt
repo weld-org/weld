@@ -65,6 +65,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.Info
@@ -133,6 +139,11 @@ private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.ja
 fun ClipboardDevicesPageContent(
     onOpenDevice: (Device) -> Unit,
     modifier: Modifier = Modifier,
+    searchOpen: Boolean = false,
+    onCloseSearch: () -> Unit = {},
+    optionsOpen: Boolean = false,
+    onCloseOptions: () -> Unit = {},
+    onOptionsChanged: (DeviceListOptions) -> Unit = {},
     header: @Composable (isEmpty: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -146,12 +157,24 @@ fun ClipboardDevicesPageContent(
     val fromBottom = remember { WeldSettings.isDevicesFromBottom(context) }
     // Bumped when the global sync switch changes, so device rows show its cascade immediately.
     var syncTick by remember { mutableIntStateOf(0) }
+    // Sort and filter (kept across launches), and the search, which closing clears.
+    var options by remember { mutableStateOf(DeviceListOptions.load(context)) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(searchOpen) { if (!searchOpen) query = "" }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             AutoClipboardSyncTile(
                 onChanged = { syncTick++ },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )
+            AnimatedVisibility(visible = searchOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                DeviceSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onClose = onCloseSearch,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                )
+            }
             ClipboardDeviceList(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(
@@ -165,6 +188,9 @@ fun ClipboardDevicesPageContent(
                 pullToRefresh = true,
                 fromBottom = fromBottom,
                 externalRefreshKey = syncTick,
+                options = options,
+                query = query,
+                sections = true,
                 onOpenDevice = onOpenDevice,
                 header = header,
                 // A normal launch within our own task - back returns here, unlike the popup path.
@@ -176,6 +202,17 @@ fun ClipboardDevicesPageContent(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(message)
                 } },
+            )
+        }
+        if (optionsOpen) {
+            DeviceListOptionsSheet(
+                options = options,
+                onChange = {
+                    options = it
+                    DeviceListOptions.save(context, it)
+                    onOptionsChanged(it)
+                },
+                onDismiss = onCloseOptions,
             )
         }
         // On the side away from the device rows, so they stay visible and tappable.
@@ -207,7 +244,7 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
     // On: a soft tint of the accent rather than its full container colour, which read as too
     // loud in light mode; the badge carries the strong accent.
     val container by animateColorAsState(
-        if (on) colors.primaryContainer.copy(alpha = 0.45f).compositeOver(colors.surfaceContainerHigh) else colors.surfaceContainerHigh,
+        if (on) colors.primaryContainer.copy(alpha = 0.28f).compositeOver(colors.surfaceContainerHigh) else colors.surfaceContainerHigh,
         label = "tile",
     )
     val content = colors.onSurface
@@ -288,9 +325,14 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
     if (showStatus) {
         AlertDialog(
             onDismissRequest = { showStatus = false },
-            icon = { Box(Modifier.size(12.dp).background(Color(status.second), CircleShape)) },
             title = { Text(stringResource(R.string.clipboard_sync_tile_label)) },
-            text = { Text(stringResource(status.first)) },
+            // The status with its coloured dot, as on the tile.
+            text = {
+                Row {
+                    Box(Modifier.padding(top = 7.dp).size(8.dp).background(Color(status.second), CircleShape))
+                    Text(stringResource(status.first), modifier = Modifier.padding(start = 10.dp))
+                }
+            },
             confirmButton = { TextButton(onClick = { showStatus = false }) { Text(stringResource(R.string.ok)) } },
         )
     }
@@ -351,11 +393,20 @@ private fun ClipboardDeviceList(
     fromBottom: Boolean = false,
     externalRefreshKey: Int = 0,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    options: DeviceListOptions = DeviceListOptions(),
+    query: String = "",
+    // Group headings ("Connected", ...) when sorted by status and more than one group is there.
+    sections: Boolean = false,
     header: @Composable (isEmpty: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val currentOptions by rememberUpdatedState(options)
+    val currentQuery by rememberUpdatedState(query)
+    fun visibleDevices(): List<Device> = currentOptions.apply(context, KdeConnect.getInstance().devices.values, currentQuery)
     var devices by remember { mutableStateOf(visibleDevices()) }
+    // Whether anything at all is there before sort, filter and search (for the right empty text).
+    val anyDevice = KdeConnect.getInstance().devices.values.any { it.isReachable || it.isPaired }
     // Devices already listed when the page opened just show; only ones that turn up later pop in.
     val shownDeviceIds = remember { devices.mapTo(mutableSetOf()) { it.deviceId } }
     // Forget ones that left, so a device coming back pops in again.
@@ -387,6 +438,7 @@ private fun ClipboardDeviceList(
     }
 
     LaunchedEffect(externalRefreshKey) { if (externalRefreshKey != 0) reloadDevices() }
+    LaunchedEffect(options, query) { devices = visibleDevices() }
 
     // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
     var isRefreshing by remember { mutableStateOf(false) }
@@ -431,11 +483,28 @@ private fun ClipboardDeviceList(
             if (fromBottom) Alignment.Bottom else Alignment.Top,
         ),
     ) {
-        if (!fromBottom) item(key = "header") { header(devices.isEmpty()) }
+        if (!fromBottom) item(key = "header") { header(!anyDevice) }
+        if (devices.isEmpty() && anyDevice) item(key = "nomatch") {
+            Text(
+                stringResource(R.string.weld_devices_no_match),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(24.dp).animateItem(),
+            )
+        }
+        val showSections = sections && options.sort == DeviceSort.STATUS && devices.map { it.group() }.distinct().size > 1
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
-            // Devices appearing or going away fade in and out; the rest slide to their new spots.
+            // A group's heading sits above its top device: the group's first one, or in the
+            // stacked-from-the-bottom layout (drawn upwards) its last one.
+            val group = device.group()
+            val topOfGroup = if (fromBottom) {
+                index == devices.lastIndex || devices[index + 1].group() != group
+            } else {
+                index == 0 || devices[index - 1].group() != group
+            }
             // New devices pop in: they grow from slightly smaller with a soft overshoot while
-            // fading in; the others make room by sliding.
+            // fading in; the others make room by sliding. Going away, they fade out.
             val isNew = remember(device.deviceId) { shownDeviceIds.add(device.deviceId) }
             val appear = remember(device.deviceId) { Animatable(if (isNew) 0f else 1f) }
             LaunchedEffect(device.deviceId) {
@@ -443,33 +512,39 @@ private fun ClipboardDeviceList(
                 if (appear.value < 1f) delay(120)
                 if (appear.value < 1f) appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
             }
-            Box(
-                Modifier.graphicsLayer {
-                    val p = appear.value
-                    alpha = p.coerceIn(0f, 1f)
-                    scaleX = 0.85f + 0.15f * p
-                    scaleY = 0.85f + 0.15f * p
-                }.animateItem(
+            Column(
+                Modifier.animateItem(
                     fadeInSpec = null,
                     placementSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
                     fadeOutSpec = tween(200),
                 ),
             ) {
-            DeviceRow(
-                device,
-                refreshTick,
-                roundBottomCorners = roundLastRowBottom && index == devices.lastIndex,
-                onOpenSettings = onOpenSettings,
-                onMessage = onMessage,
-                onOpenDevice = onOpenDevice,
-                comfortable = comfortable,
-            )
+                if (showSections && topOfGroup) SectionHeading(group)
+                Box(
+                    Modifier.graphicsLayer {
+                        val p = appear.value
+                        alpha = p.coerceIn(0f, 1f)
+                        scaleX = 0.85f + 0.15f * p
+                        scaleY = 0.85f + 0.15f * p
+                    },
+                ) {
+                    DeviceRow(
+                        device,
+                        refreshTick,
+                        roundBottomCorners = roundLastRowBottom && index == devices.lastIndex,
+                        onOpenSettings = onOpenSettings,
+                        onMessage = onMessage,
+                        onOpenDevice = onOpenDevice,
+                        comfortable = comfortable,
+                    )
+                }
             }
         }
         // The full page says, once there are devices, where others will show up (the empty page
         // already says so in its header). Past the last device: below the list, or above it when
         // the list stacks up from the bar.
-        if (comfortable && devices.isNotEmpty()) item(key = "hint") {
+        // Not while searching or filtering: it's about what the list will show, not what matched.
+        if (comfortable && devices.isNotEmpty() && query.isBlank() && options.hidden.isEmpty()) item(key = "hint") {
             Text(
                 stringResource(R.string.pairing_description),
                 style = MaterialTheme.typography.bodySmall,
@@ -479,7 +554,7 @@ private fun ClipboardDeviceList(
                     .animateItem(placementSpec = spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntOffset.VisibilityThreshold)),
             )
         }
-        if (fromBottom) item(key = "header") { header(devices.isEmpty()) }
+        if (fromBottom) item(key = "header") { header(!anyDevice) }
     }
     }
 
@@ -502,20 +577,16 @@ private fun ClipboardDeviceList(
     }
 }
 
-/** Shown devices: connected first, then those waiting to pair, then known-but-unreachable ones;
- * by name within each group. */
-private fun visibleDevices(): List<Device> =
-    KdeConnect.getInstance().devices.values
-        .filter { it.isReachable || it.isPaired }
-        .sortedWith(
-            compareBy<Device> {
-                when {
-                    it.isPaired && it.isReachable -> 0
-                    it.isReachable -> 1
-                    else -> 2
-                }
-            }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
-        )
+/** A small group heading in the list ("Connected", "Available to pair", "Not connected"). */
+@Composable
+private fun SectionHeading(group: DeviceGroup) {
+    Text(
+        stringResource(group.title),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
+    )
+}
 
 /** The pull-to-refresh wheel, growing and fading in where it stops instead of sliding down from
  * under the title: it follows the pull, then spins while refreshing, then fades back out. */

@@ -695,7 +695,10 @@ class ClipboardListener {
          * there's no point reading the local clipboard at all (nothing would be done with it). */
         fun isAnyDeviceClipboardEnabled(context: Context): Boolean {
             val clipboardPluginKey = Plugin.getPluginKey(ClipboardPlugin::class.java)
-            return KdeConnect.getInstance().devices.values.any { it.isPluginEnabled(clipboardPluginKey) }
+            // Paired ones only: a discovered, unpaired device (eg. a stranger's phone nearby) has
+            // the plugin "enabled" by default but shares nothing - counting it made the status
+            // say "Working" with clipboard sharing off on every real device.
+            return KdeConnect.getInstance().devices.values.any { it.isPaired && it.isPluginEnabled(clipboardPluginKey) }
         }
 
         // Which devices' Clipboard plugin the tile's own master-off switched off, so turning the

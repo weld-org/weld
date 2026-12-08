@@ -26,10 +26,18 @@ import java.net.SocketTimeoutException
 object WeldDeviceAddresses {
     private const val PREFS = "weld_device_addresses"
 
+    private const val CONNECTED_AT = "connected_at_"
+
     fun remember(context: Context, deviceId: String, address: String) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString(deviceId, null) != address) prefs.edit { putString(deviceId, address) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(deviceId, address)
+            putLong(CONNECTED_AT + deviceId, System.currentTimeMillis())
+        }
     }
+
+    /** When it last connected (0 if never seen by this version); for sorting by "last connected". */
+    fun lastConnectedAt(context: Context, deviceId: String): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(CONNECTED_AT + deviceId, 0L)
 
     fun lastKnown(context: Context, deviceId: String): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(deviceId, null)
