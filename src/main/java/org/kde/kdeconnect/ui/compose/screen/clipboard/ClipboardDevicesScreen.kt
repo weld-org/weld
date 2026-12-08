@@ -24,6 +24,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.DpOffset
@@ -1011,6 +1012,57 @@ private fun DeviceRow(
                             settingsMenuOpen = false
                             onOpenSettings(device, null)
                         },
+                    )
+                }
+            }
+        }
+        // A paired device that's away keeps its clipboard button - faded, marked offline - so
+        // what it's set to stays visible; tapping it changes it for when the device is back, or
+        // (Settings) only says it's offline.
+        if (state == DeviceState.UNREACHABLE && device.isPaired) {
+            val changeable = remember(refreshTick) { WeldSettings.isOfflineClipboardChangeable(context) }
+            Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+                FilledIconToggleButton(
+                    modifier = Modifier.size(buttonSize).alpha(0.55f),
+                    shape = buttonShape,
+                    checked = clipboardEnabled,
+                    onCheckedChange = {
+                        if (changeable) {
+                            clipboardEnabled = it
+                            device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
+                            if (it) ClipboardListener.instance(context).reArmShizukuSyncIfNeeded()
+                            onMessage(
+                                context.getString(
+                                    if (it) R.string.weld_offline_clipboard_on else R.string.weld_offline_clipboard_off,
+                                    device.name,
+                                ),
+                            )
+                        } else {
+                            onMessage(context.getString(R.string.weld_offline_clipboard_unavailable, device.name))
+                        }
+                    },
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_baseline_content_paste_24),
+                        modifier = Modifier.size(iconSize),
+                        contentDescription = stringResource(R.string.weld_offline_clipboard_description),
+                    )
+                }
+                // The offline mark, on the button's corner.
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 4.dp, y = 4.dp)
+                        .size(18.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_weld_link_off_24dp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(12.dp),
                     )
                 }
             }

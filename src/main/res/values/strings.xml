@@ -190,6 +190,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_devices_unpin">Unpin</string>
     <string name="weld_devices_toast_pinned">%s pinned to the top</string>
     <string name="weld_devices_toast_unpinned">%s unpinned</string>
+    <string name="weld_offline_clipboard_on">Clipboard sharing with %s turns on when it reconnects</string>
+    <string name="weld_offline_clipboard_off">Clipboard sharing with %s will be off when it reconnects</string>
+    <string name="weld_offline_clipboard_unavailable">%s isn\'t connected. Clipboard sharing can be changed once it\'s back</string>
+    <string name="weld_offline_clipboard_description">Clipboard sharing (offline)</string>
+    <string name="settings_offline_clipboard_title">Clipboard button on offline devices</string>
+    <string name="settings_offline_clipboard_summary">Sets sharing for when they reconnect; off, it only says they\'re offline</string>
     <string name="weld_settings_group_phone">This phone</string>
     <string name="weld_settings_group_connection">Connection</string>
     <string name="weld_settings_group_appearance">Appearance</string>

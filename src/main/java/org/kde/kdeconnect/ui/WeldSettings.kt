@@ -26,6 +26,12 @@ object WeldSettings {
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
     private const val KEY_SEARCH_IN_BAR = "weld_search_in_bar"
+    private const val KEY_OFFLINE_CLIPBOARD = "weld_offline_clipboard_changeable"
+
+    /** Devices page: whether a paired device's clipboard button, while it's offline, changes its
+     * sharing for when it's back (default) or only says it's offline. */
+    fun isOfflineClipboardChangeable(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_OFFLINE_CLIPBOARD, true)
 
     /** The search as a round button in the middle of the bottom bar, instead of the toolbar's
      * magnifier on each page. */
@@ -172,7 +178,13 @@ object WeldSettings {
             addressOwnLine.isEnabled = newValue as Boolean
             true
         }
-        val devicesPage = listOf(devicesFromBottom, sections, showAddress, addressOwnLine).map { Group.DEVICES_PAGE to it }
+        val offlineClipboard = SwitchPreference(context).apply {
+            key = KEY_OFFLINE_CLIPBOARD
+            setDefaultValue(true)
+            setTitle(R.string.settings_offline_clipboard_title)
+            setSummary(R.string.settings_offline_clipboard_summary)
+        }
+        val devicesPage = listOf(devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         if (!WeldBottomNav.isPhoneLayout(context)) return devicesPage
         return buildList {
             addAll(devicesPage)
