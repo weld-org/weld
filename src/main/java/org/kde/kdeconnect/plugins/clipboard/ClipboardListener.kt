@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -85,6 +86,10 @@ class ClipboardListener {
                 }
                 if (clip != null && isShizukuDirectReadPreferenceEnabled(context)) {
                     onClipboardChangedWithContent(clip)
+                } else if (isRecentOwnWrite()) {
+                    // The signal was our own write of text from the PC (see setText): nothing to
+                    // read, and the fallback read below is what makes the keyboard flicker.
+                    Log.d(TAG, "onClipboardChanged: signal skipped, our own write")
                 } else {
                     context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
                 }
@@ -213,7 +218,7 @@ class ClipboardListener {
                         val process = Runtime.getRuntime().exec(arrayOf<String>("logcat", "-T", timeStamp, logcatFilter, "*:S"))
                         val bufferedReader = BufferedReader(InputStreamReader(process.inputStream))
                         bufferedReader.forEachLine { line ->
-                            if (line.contains(BuildConfig.APPLICATION_ID)) {
+                            if (line.contains(BuildConfig.APPLICATION_ID) && !isRecentOwnWrite()) {
                                 context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
                             }
                         }
@@ -241,14 +246,9 @@ class ClipboardListener {
     }
 
     fun onClipboardChanged() {
-        if (suppressNextClipboardChange) {
-            // This is Android notifying us of our own setText() write (PC -> phone), not an
-            // external copy. The read below would be denied anyway (we're a background app), and
-            // that denial is logged by the system as the exact same line the Shizuku shell
-            // watcher greps for to detect a *real* local copy - so attempting it here would
-            // falsely trigger a phone -> PC flicker/relay cycle for content that came FROM the PC.
-            suppressNextClipboardChange = false
-            Log.d(TAG, "onClipboardChanged: suppressed (our own setText write)")
+        if (isRecentOwnWrite()) {
+            // Android notifying us of our own setText() write (PC -> phone), not an external copy.
+            Log.d(TAG, "onClipboardChanged: skipped, our own write")
             return
         }
         Log.d(TAG, "onClipboardChanged: proceeding with read")
@@ -292,11 +292,8 @@ class ClipboardListener {
      * isShizukuDirectReadPreferenceEnabled.
      */
     fun onClipboardChangedWithContent(clip: ClipData) {
-        if (suppressNextClipboardChange) {
-            suppressNextClipboardChange = false
-            Log.d(TAG, "onClipboardChangedWithContent: suppressed (our own setText write)")
-            return
-        }
+        // No own-write check needed: reading back text that came from the PC finds it equal to
+        // currentContent (setText sets it) and processClip drops it as a duplicate.
         try {
             processClip(clip)
         } catch (_: Exception) {
@@ -304,8 +301,17 @@ class ClipboardListener {
         }
     }
 
-    // See onClipboardChanged()'s check of this: set right before our own setPrimaryClip() below.
-    private var suppressNextClipboardChange = false
+    /**
+     * When setText() last wrote to the clipboard (text from the PC). Android reports every
+     * clipboard change - our own writes included - with the same "access denied" log line the
+     * Shizuku watcher listens for, so a change signal shortly after one of our writes is that
+     * write, not a copy on the phone. A time window rather than a one-shot "skip the next change"
+     * flag: Android doesn't deliver change callbacks to a background app at all, so such a flag
+     * was often never consumed and then swallowed the user's next real copy.
+     */
+    @Volatile private var lastOwnWriteAt = 0L
+
+    private fun isRecentOwnWrite(): Boolean = SystemClock.elapsedRealtime() - lastOwnWriteAt < OWN_WRITE_WINDOW_MS
 
     fun setText(text: String?) {
         if (this::cm.isInitialized) {
@@ -315,7 +321,7 @@ class ClipboardListener {
             updateTimestamp = System.currentTimeMillis()
             currentContent = text
             currentContentType = ClipboardContentType.Text
-            suppressNextClipboardChange = true
+            lastOwnWriteAt = SystemClock.elapsedRealtime()
             cm.setPrimaryClip(ClipData.newPlainText(null, text))
         }
     }
@@ -571,6 +577,8 @@ class ClipboardListener {
 
     companion object {
         private const val TAG = "KdeClipBridge"
+        /** How long after our own clipboard write a change signal is taken to be that write. */
+        private const val OWN_WRITE_WINDOW_MS = 1500L
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 300
         private const val SHIZUKU_PERMISSION_REQUEST_TIMEOUT_MS = 15_000L
 
@@ -609,7 +617,9 @@ class ClipboardListener {
          */
         fun isShizukuDirectReadPreferenceEnabled(context: Context): Boolean {
             return PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean(context.getString(R.string.clipboard_preference_key_shizuku_direct_read), false)
+                // On by default now that it works (it read in the wrong package's name before, so
+                // every read failed over to the flickering fallback); still falls back by itself.
+                .getBoolean(context.getString(R.string.clipboard_preference_key_shizuku_direct_read), true)
         }
 
         /** Whether the quick tile's long-press opens the floating popup (opt-in) instead of the

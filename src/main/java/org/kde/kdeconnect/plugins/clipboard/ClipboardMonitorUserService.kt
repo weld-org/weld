@@ -116,13 +116,45 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
             return null
         }
         return try {
-            val clip = ctx.getSystemService<ClipboardManager>()?.primaryClip
+            val clip = readAsShell(ctx)
             Log.d(TAG, "readClipDataIfEnabled: direct read ${if (clip != null) "succeeded" else "returned null"}")
             clip
         } catch (t: Throwable) {
             Log.w(TAG, "Direct clipboard read failed", t)
             null
         }
+    }
+
+    /**
+     * Reads the clipboard in the shell's own name. Through a normal ClipboardManager the read
+     * carries the Context's package - Weld's, even from a Context created for another package -
+     * and the system rejects Weld's package from uid 2000 ("Package ... does not belong to
+     * 2000"), which silently sent every read back to the focus-steal fallback (the keyboard
+     * flicker). So this calls the clipboard service directly, naming com.android.shell - the
+     * package this uid really is, which may read in the background.
+     *
+     * The service method's parameters have changed across Android versions (package; then also
+     * an attribution tag; then also a device id), so they're filled by type rather than by
+     * position: the first String is the package, other Strings null, the first int the user id,
+     * other ints 0 (the default device).
+     */
+    private fun readAsShell(ctx: Context): ClipData? {
+        val manager = ctx.getSystemService<ClipboardManager>() ?: return null
+        val service = ClipboardManager::class.java.getDeclaredField("mService")
+            .apply { isAccessible = true }
+            .get(manager) ?: return null
+        val method = service.javaClass.methods.first { it.name == "getPrimaryClip" }
+        var packageGiven = false
+        var userGiven = false
+        val args: List<Any?> = method.parameterTypes.map<Class<*>, Any?> { type ->
+            when (type) {
+                String::class.java -> if (!packageGiven) { packageGiven = true; SHELL_PACKAGE } else null
+                // UserHandle.hashCode() is its user id (getIdentifier() is hidden).
+                Int::class.javaPrimitiveType -> if (!userGiven) { userGiven = true; android.os.Process.myUserHandle().hashCode() } else 0
+                else -> null
+            }
+        }
+        return method.invoke(service, *args.toTypedArray()) as ClipData?
     }
 
     private fun runLoop() {
@@ -185,5 +217,6 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
 
     companion object {
         private const val TAG = "KdeClipBridge"
+        private const val SHELL_PACKAGE = "com.android.shell"
     }
 }

@@ -40,7 +40,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
              sync (re)starts: the shell-side service is told which mode to use once, when it's
              started (see IClipboardMonitorService.start's directRead parameter). -->
         <org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference
-            android:defaultValue="false"
+            android:defaultValue="true"
             android:persistent="false"
             android:key="@string/clipboard_preference_key_shizuku_direct_read"
             android:singleLineTitle="true"
