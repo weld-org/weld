@@ -9,6 +9,7 @@ package org.kde.kdeconnect.ui
 import android.content.Context
 import androidx.fragment.app.Fragment
 import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceManager
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreference
@@ -65,7 +66,13 @@ object WeldSettings {
                 .firstOrNull { !it.isSelectable && it.title == moreSettings }
                 ?.let(screen::removePreference)
         }
-        preferences(fragment).forEach(screen::addPreference)
+        val weld = preferences(fragment)
+        if (WeldBottomNav.isEnabled(context)) {
+            arrangeInGroups(context, screen, weld)
+        } else {
+            // The classic design keeps upstream's single list, Weld's rows after it.
+            weld.forEach { (_, preference) -> screen.addPreference(preference) }
+        }
         // The toolbar's search button - once the page is shown (the search itself builds this
         // page's settings without ever showing it, see WeldSearchDialog).
         fragment.viewLifecycleOwnerLiveData.observe(fragment) { owner ->
@@ -81,7 +88,58 @@ object WeldSettings {
         }
     }
 
-    private fun preferences(fragment: Fragment): List<Preference> {
+    /** The Settings page's groups, in page order: each is a card of its own under its title. */
+    private enum class Group(val title: Int) {
+        PHONE(R.string.weld_settings_group_phone),
+        CONNECTION(R.string.weld_settings_group_connection),
+        APPEARANCE(R.string.weld_settings_group_appearance),
+        DEVICES_PAGE(R.string.weld_settings_group_devices_page),
+        HELP(R.string.weld_settings_group_help),
+        // Whatever upstream adds that isn't sorted in below yet.
+        MORE(R.string.weld_settings_group_more),
+    }
+
+    /** Where each of upstream's rows goes - recognised by key or title, as upstream builds them
+     * without a group (SettingsFragment). Anything new lands in [Group.MORE] until sorted here. */
+    private fun upstreamGroup(context: Context, preference: Preference): Group {
+        val title = preference.title?.toString()
+        fun titled(vararg res: Int) = res.any { context.getString(it) == title }
+        return when {
+            preference.key == org.kde.kdeconnect.helpers.DeviceHelper.KEY_DEVICE_NAME_PREFERENCE -> Group.PHONE
+            titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) -> Group.PHONE
+            preference.key == SettingsFragment.KEY_APP_THEME -> Group.APPEARANCE
+            preference.key == SettingsFragment.KEY_BLUETOOTH_ENABLED -> Group.CONNECTION
+            titled(R.string.trusted_networks, R.string.custom_device_list) -> Group.CONNECTION
+            titled(R.string.settings_export_logs) -> Group.HELP
+            else -> Group.MORE
+        }
+    }
+
+    /** Moves upstream's rows and Weld's into their groups: upstream's first within each group
+     * (in their order), then Weld's. */
+    private fun arrangeInGroups(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>) {
+        val upstream = (0 until screen.preferenceCount).map(screen::getPreference)
+        screen.removeAll()
+        val members = upstream.map { upstreamGroup(context, it) to it } + weld
+        Group.entries.forEach { group ->
+            val rows = members.filter { it.first == group }.map { it.second }
+            if (rows.isEmpty()) return@forEach
+            val category = PreferenceCategory(context).apply {
+                key = "weld_settings_group_${group.name.lowercase()}"
+                setTitle(group.title)
+                isIconSpaceReserved = false
+            }
+            // The group goes on the page first: its rows need it attached to be added.
+            screen.addPreference(category)
+            rows.forEach {
+                // Its place on the flat list doesn't apply here: numbered afresh, in this order.
+                it.order = Preference.DEFAULT_ORDER
+                category.addPreference(it)
+            }
+        }
+    }
+
+    private fun preferences(fragment: Fragment): List<Pair<Group, Preference>> {
         val context = fragment.requireContext()
         val devicesFromBottom = SwitchPreference(context).apply {
             key = KEY_DEVICES_FROM_BOTTOM
@@ -114,17 +172,13 @@ object WeldSettings {
             addressOwnLine.isEnabled = newValue as Boolean
             true
         }
-        if (!WeldBottomNav.isPhoneLayout(context)) {
-            return listOf(devicesFromBottom, sections, showAddress, addressOwnLine)
-        }
+        val devicesPage = listOf(devicesFromBottom, sections, showAddress, addressOwnLine).map { Group.DEVICES_PAGE to it }
+        if (!WeldBottomNav.isPhoneLayout(context)) return devicesPage
         return buildList {
-            add(devicesFromBottom)
-            add(sections)
-            add(showAddress)
-            add(addressOwnLine)
+            addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
-                add(SwitchPreference(context).apply {
+                add(Group.APPEARANCE to SwitchPreference(context).apply {
                     key = KEY_SEARCH_IN_BAR
                     setDefaultValue(false)
                     setTitle(R.string.settings_search_in_bar_title)
@@ -135,14 +189,14 @@ object WeldSettings {
                         true
                     }
                 })
-                add(SwitchPreference(context).apply {
+                add(Group.APPEARANCE to SwitchPreference(context).apply {
                     key = KEY_ANIMATIONS
                     setDefaultValue(true)
                     setTitle(R.string.settings_animations_title)
                     setSummary(R.string.settings_animations_summary)
                 })
             }
-            add(SwitchPreference(context).apply {
+            add(Group.APPEARANCE to SwitchPreference(context).apply {
                 isPersistent = false
                 setTitle(R.string.settings_classic_drawer_title)
                 setSummary(R.string.settings_classic_drawer_summary)
@@ -155,7 +209,7 @@ object WeldSettings {
             })
             // With the bottom bar, About has no tab of its own - it's reached from here instead.
             if (WeldBottomNav.isEnabled(context)) {
-                add(Preference(context).apply {
+                add(Group.HELP to Preference(context).apply {
                     isPersistent = false
                     setTitle(R.string.about)
                     setOnPreferenceClickListener {
