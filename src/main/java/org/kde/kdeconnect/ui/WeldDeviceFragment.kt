@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.MenuProvider
+import androidx.compose.animation.togetherWith
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.kde.kdeconnect.BackgroundService
@@ -132,8 +133,20 @@ class WeldDeviceFragment : Fragment() {
     private fun PageContent() {
         @Suppress("UNUSED_EXPRESSION") tick // read, so every refresh() recomposes
         val device = device ?: return
+        // Crossfade between the device's own page and the pairing/unreachable one - eg. right
+        // after launch, while the connection comes up, it went from "Not reachable" to the
+        // device's page in one hard cut.
+        val ready = device.pairStatus == PairingHandler.PairState.Paired && device.isReachable
+        androidx.compose.animation.AnimatedContent(
+            targetState = ready,
+            transitionSpec = {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+            },
+            label = "devicePage",
+        ) { showDevicePage ->
         when {
-            device.pairStatus == PairingHandler.PairState.Paired && device.isReachable -> PairedPage(device)
+            showDevicePage -> PairedPage(device)
             else -> WeldPairingScreen(
                 stage = weldPairingStage(device.pairStatus, device.isReachable),
                 detailLine = device.lanAddresses.firstOrNull(),
@@ -162,6 +175,7 @@ class WeldDeviceFragment : Fragment() {
                 onSearchAgain = ::refreshConnections,
                 onUnpair = { confirmUnpair(device) },
             )
+        }
         }
     }
 

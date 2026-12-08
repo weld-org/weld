@@ -6,6 +6,10 @@
 
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -388,6 +392,14 @@ private fun ClipboardDeviceList(
     ) {
         if (!fromBottom) item(key = "header") { header(devices.isEmpty()) }
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
+            // Devices appearing or going away fade in and out; the rest slide to their new spots.
+            Box(
+                Modifier.animateItem(
+                    fadeInSpec = tween(250),
+                    placementSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
+                    fadeOutSpec = tween(200),
+                ),
+            ) {
             DeviceRow(
                 device,
                 refreshTick,
@@ -397,6 +409,7 @@ private fun ClipboardDeviceList(
                 onOpenDevice = onOpenDevice,
                 comfortable = comfortable,
             )
+            }
         }
         if (fromBottom) item(key = "header") { header(devices.isEmpty()) }
     }
