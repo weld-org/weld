@@ -334,6 +334,9 @@ class Device : PacketReceiver {
         get() = links.filterIsInstance<org.kde.kdeconnect.backends.lan.LanLink>().mapNotNull { it.remoteAddress }
 
     fun addLink(link: BaseLink) {
+        // Weld: remembered, to show and check where a paired device was last seen (recorded for
+        // any device, as pairing can follow the connection; shown only for paired ones).
+        (link as? org.kde.kdeconnect.backends.lan.LanLink)?.remoteAddress?.let { WeldDeviceAddresses.remember(context, deviceId, it) }
         var unsent = emptyList<NetworkPacketWithCallback>()
         synchronized(sendChannel) {
             if (sendCoroutine == null) {

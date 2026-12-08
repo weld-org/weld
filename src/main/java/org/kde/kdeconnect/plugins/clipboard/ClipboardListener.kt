@@ -82,6 +82,7 @@ class ClipboardListener {
                     // which is what actually triggers the flicker/indicator, independent of the
                     // per-device state that's supposed to look like it's in control of this.
                     Log.d(TAG, "onClipboardChanged: skipped, no device has clipboard sharing enabled")
+                    updateShellWatcherState() // so it stops reading (and Android notifying) at all
                     return@post
                 }
                 if (clip != null && isShizukuDirectReadPreferenceEnabled(context)) {
@@ -108,6 +109,7 @@ class ClipboardListener {
                 val service = IClipboardMonitorService.Stub.asInterface(binder)
                 service.start(shizukuMonitorCallback, isShizukuDirectReadPreferenceEnabled(context))
                 synchronized(shizukuMonitorLock) { shizukuService = service }
+                updateShellWatcherState()
                 shizukuRetryBackoff.reset()
                 Log.i(TAG, "Shizuku clipboard monitor started")
                 notifyTileStateMayHaveChanged()
@@ -201,6 +203,11 @@ class ClipboardListener {
         Handler(Looper.getMainLooper()).post {
             cm = context.getSystemService<ClipboardManager>()!!
             cm.addPrimaryClipChangedListener { this.onClipboardChanged() }
+            // Weld: tell the shell watcher when Weld comes to the front or leaves it.
+            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+                override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = updateShellWatcherState()
+                override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = updateShellWatcherState()
+            })
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Specifically READ_LOGS, not ClipboardPlugin.canSyncAutomatically(): that function
@@ -383,9 +390,29 @@ class ClipboardListener {
      * override the one-device choice the user just made here.
      */
     fun reArmShizukuSyncIfNeeded() {
+        // Called whenever a device's clipboard sharing is turned on: the watcher may have been
+        // told nothing is shared.
+        updateShellWatcherState()
         if (isShizukuSyncPreferenceEnabled(context)) return
         persistShizukuSyncPreference(true)
         armShizukuMonitor()
+    }
+
+    /**
+     * Weld: whether Weld is in front (it reads its own copies then, so the shell watcher's
+     * listener needn't read and trigger Android's "Shell pasted" notice) and whether any device
+     * shares the clipboard at all (if none, the watcher reads nothing). See
+     * ClipboardMonitorUserService.setAppState.
+     */
+    fun updateShellWatcherState() {
+        val service = synchronized(shizukuMonitorLock) { shizukuService } ?: return
+        val inFront = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+            .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        try {
+            service.setAppState(inFront, !isAnyDeviceClipboardEnabled(context))
+        } catch (t: Throwable) {
+            Log.w(TAG, "Couldn't update the shell watcher's state", t)
+        }
     }
 
     /**

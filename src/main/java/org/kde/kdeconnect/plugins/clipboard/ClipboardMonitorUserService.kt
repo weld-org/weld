@@ -77,6 +77,8 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
     @Volatile private var logWatcherRunning = false
     @Volatile private var listenerRegistered = false
     @Volatile private var directReadFailing = false
+    @Volatile private var appInFront = false
+    @Volatile private var sharingOff = false
     private var lastTriggerAt = 0L
     // Reads and callbacks happen here, off the binder thread the listener is called on.
     private val triggerExecutor = Executors.newSingleThreadExecutor()
@@ -91,7 +93,7 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
 
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
             if (code == FIRST_CALL_TRANSACTION) {
-                onTrigger("listener")
+                onTrigger(SOURCE_LISTENER)
                 return true
             }
             return super.onTransact(code, data, reply, flags)
@@ -134,6 +136,12 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
         }
     }
 
+    override fun setAppState(appInFront: Boolean, sharingOff: Boolean) {
+        this.appInFront = appInFront
+        this.sharingOff = sharingOff
+        Log.d(TAG, "App state: inFront=$appInFront sharingOff=$sharingOff")
+    }
+
     override fun health(): Int {
         var bits = 0
         if (logWatcherRunning) bits = bits or HEALTH_LOG_WATCHER
@@ -145,6 +153,9 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
     /** One copy, whichever way it was noticed (both usually are): read it if enabled and tell
      * the app - once. */
     private fun onTrigger(source: String) {
+        // Nothing to share, or (listener only) Weld is in front and reads the copy itself: no
+        // read, so no "Shell pasted from your clipboard" notice for nothing.
+        if (sharingOff || (source == SOURCE_LISTENER && appInFront)) return
         synchronized(lock) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastTriggerAt < TRIGGER_DEBOUNCE_MS) {
@@ -327,6 +338,7 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
         private const val SHELL_PACKAGE = "com.android.shell"
         private const val LISTENER_DESCRIPTOR = "android.content.IOnPrimaryClipChangedListener"
         private const val TRIGGER_DEBOUNCE_MS = 400L
+        private const val SOURCE_LISTENER = "listener"
 
         const val HEALTH_LOG_WATCHER = 1
         const val HEALTH_LISTENER = 2

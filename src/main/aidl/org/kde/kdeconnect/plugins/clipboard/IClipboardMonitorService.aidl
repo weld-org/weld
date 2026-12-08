@@ -20,6 +20,11 @@ interface IClipboardMonitorService {
     // bits, so the app can say so when Android has blocked them instead of failing silently.
     int health() = 3;
 
+    // Weld: appInFront - Weld reads its own copies then, so the listener's signal is ignored
+    // (the log line still counts: Android only logs it when Weld can't read for itself);
+    // sharingOff - no device shares the clipboard, so nothing is read at all.
+    void setAppState(boolean appInFront, boolean sharingOff) = 4;
+
     // Reserved transaction code Shizuku's server itself uses to tear the service down; must
     // keep this exact id. See the Shizuku-API UserService documentation.
     void destroy() = 16777114;

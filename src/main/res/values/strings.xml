@@ -151,6 +151,15 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_device_toast_pairing_failed">Pairing with %1$s failed: %2$s</string>
     <string name="weld_device_toast_pairing_canceled">Pairing with %1$s canceled</string>
     <string name="weld_device_state_pair_request">Wants to pair</string>
+    <string name="weld_reach_connected">%1$s is connected again</string>
+    <string name="weld_reach_answers">KDE Connect answers at %2$s, but %1$s hasn\'t connected yet</string>
+    <string name="weld_reach_host_up">%2$s is on the network, but %1$s isn\'t answering: is Weld or KDE Connect running there, or a firewall blocking it?</string>
+    <string name="weld_reach_no_answer">No answer from %1$s at %2$s: it may be off, asleep or on another network</string>
+    <string name="weld_reach_no_address">%1$s didn\'t answer the search, and no address is known for it yet</string>
+    <string name="weld_device_last_seen">Last seen at %1$s</string>
+    <string name="weld_device_address_copied">Address copied</string>
+    <string name="weld_device_copy_address">Copy address</string>
+    <string name="weld_sync_status_more">Show the whole status</string>
     <string name="weld_device_toast_searching">Looking for %1$s…</string>
     <string name="clipboard_devices_needs_usage_access_toast">Optional: grant Weld Usage access so this popup can close itself automatically when you switch apps</string>
     <string name="pref_plugin_mousepad">Remote input</string>

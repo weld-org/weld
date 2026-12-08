@@ -70,7 +70,8 @@ fun weldPairingStage(pairState: PairingHandler.PairState, reachable: Boolean): W
 @Composable
 fun WeldPairingScreen(
     stage: WeldPairingStage,
-    detailLine: String?,
+    address: String?,
+    onAddressCopied: () -> Unit,
     verificationKey: String,
     message: String?,
     isRefreshing: Boolean,
@@ -127,14 +128,22 @@ fun WeldPairingScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val detail = message ?: detailLine
-                        if (detail != null) {
+                        if (message != null) {
                             Text(
-                                detail,
+                                message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (message != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.error,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        } else {
+                            // Where it is, or for a paired device that's away, where it was last seen.
+                            DeviceDetailLine(
+                                address,
+                                lastSeen = stage == WeldPairingStage.PAIRED_UNREACHABLE || stage == WeldPairingStage.UNREACHABLE,
+                                extra = null,
+                                onCopied = onAddressCopied,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }

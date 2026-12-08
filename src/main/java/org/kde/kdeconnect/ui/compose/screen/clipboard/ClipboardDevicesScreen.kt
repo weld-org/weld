@@ -65,6 +65,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -108,6 +111,8 @@ import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
 import org.kde.kdeconnect.PairingHandler
+import org.kde.kdeconnect.WeldDeviceAddresses
+import org.kde.kdeconnect.WeldReachability
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.clipboard.ClipboardListener
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
@@ -199,11 +204,19 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         }
     }
     val colors = MaterialTheme.colorScheme
-    val container by animateColorAsState(if (on) colors.primaryContainer else colors.surfaceContainerHigh, label = "tile")
-    val content by animateColorAsState(if (on) colors.onPrimaryContainer else colors.onSurface, label = "tileContent")
+    // On: a soft tint of the accent rather than its full container colour, which read as too
+    // loud in light mode; the badge carries the strong accent.
+    val container by animateColorAsState(
+        if (on) colors.primaryContainer.copy(alpha = 0.45f).compositeOver(colors.surfaceContainerHigh) else colors.surfaceContainerHigh,
+        label = "tile",
+    )
+    val content = colors.onSurface
     val badge by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, label = "tileBadge")
     val badgeIcon by animateColorAsState(if (on) colors.onPrimary else colors.onSurfaceVariant, label = "tileBadgeIcon")
     var showGuide by remember { mutableStateOf(false) }
+    // The status line is one line; when it doesn't fit, an info button shows it whole.
+    var statusCut by remember { mutableStateOf(false) }
+    var showStatus by remember { mutableStateOf(false) }
     val setSync = { enabled: Boolean ->
         listener.setShizukuSyncEnabled(enabled)
         on = enabled
@@ -233,7 +246,7 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp, end = if (statusCut) 8.dp else 20.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
@@ -254,11 +267,32 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                         color = LocalContentColor.current.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { statusCut = it.hasVisualOverflow },
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
             }
+            // Its own tap target: tapping it shows the status, it doesn't switch sync.
+            if (statusCut) {
+                IconButton(onClick = { showStatus = true }, modifier = Modifier.padding(start = 4.dp).size(36.dp)) {
+                    Icon(
+                        Icons.Outlined.Info,
+                        contentDescription = stringResource(R.string.weld_sync_status_more),
+                        tint = LocalContentColor.current.copy(alpha = 0.8f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
+    }
+    if (showStatus) {
+        AlertDialog(
+            onDismissRequest = { showStatus = false },
+            icon = { Box(Modifier.size(12.dp).background(Color(status.second), CircleShape)) },
+            title = { Text(stringResource(R.string.clipboard_sync_tile_label)) },
+            text = { Text(stringResource(status.first)) },
+            confirmButton = { TextButton(onClick = { showStatus = false }) { Text(stringResource(R.string.ok)) } },
+        )
     }
     if (showGuide) {
         ShizukuSetupSheet(
@@ -680,6 +714,9 @@ private fun DeviceRow(
     // Bumped when a pairing request from this row is sent or ends, so the row shows it at once
     // rather than at the next poll.
     var pairTick by remember { mutableIntStateOf(0) }
+    // While the reachability check for an unreachable device runs (its button spins).
+    var checking by remember { mutableStateOf(false) }
+    val rowScope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION") pairTick
     val state = when {
         device.isPaired && device.isReachable -> if (paused) DeviceState.PAUSED else DeviceState.ACTIVE
@@ -719,6 +756,7 @@ private fun DeviceRow(
             state = state,
             size = buttonSize,
             iconSize = iconSize,
+            busy = checking,
             onClick = {
                 when (state) {
                     DeviceState.ACTIVE, DeviceState.PAUSED -> {
@@ -747,9 +785,15 @@ private fun DeviceRow(
                     }
                     // The key to compare, and the accept/cancel buttons, are on the device's page.
                     DeviceState.PAIRING, DeviceState.PAIR_REQUEST -> onOpenDevice(device)
-                    DeviceState.UNREACHABLE -> {
-                        BackgroundService.ForceRefreshConnections(context.applicationContext)
-                        onMessage(context.getString(R.string.weld_device_toast_searching, device.name))
+                    // Search the network and check its (last known) address; say what was found.
+                    DeviceState.UNREACHABLE -> if (!checking) {
+                        checking = true
+                        rowScope.launch {
+                            val result = WeldReachability.check(context, device)
+                            checking = false
+                            pairTick++
+                            onMessage(WeldReachability.message(context, device, result))
+                        }
                     }
                 }
             },
@@ -786,7 +830,8 @@ private fun DeviceRow(
                 val showAddress = remember { WeldSettings.isAddressShown(context) }
                 val ownLine = remember { showAddress && WeldSettings.isAddressOnOwnLine(context) }
                 val address = remember(device.deviceId, refreshTick) {
-                    if (showAddress) device.lanAddresses.firstOrNull() else null
+                    // Away: where it was last seen (paired devices are remembered).
+                    if (showAddress) device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId) else null
                 }
                 Text(
                     if (!ownLine && address != null) "$stateText · $address" else stateText,

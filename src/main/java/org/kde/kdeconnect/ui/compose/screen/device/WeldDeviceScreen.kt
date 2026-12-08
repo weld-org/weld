@@ -87,7 +87,9 @@ fun WeldDeviceScreen(
     device: Device,
     refreshTick: Int,
     statusLine: String,
-    detailLine: String?,
+    address: String?,
+    detailExtra: String?,
+    onAddressCopied: () -> Unit,
     actions: List<WeldDeviceAction>,
     needPermissions: List<Plugin>,
     needOptionalPermissions: List<Plugin>,
@@ -128,16 +130,7 @@ fun WeldDeviceScreen(
                     )
                     Column(Modifier.weight(1f)) {
                         Text(statusLine, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (detailLine != null) {
-                            Text(
-                                detailLine,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
+                        DeviceDetailLine(address, lastSeen = false, extra = detailExtra, onCopied = onAddressCopied, modifier = Modifier.padding(top = 2.dp))
                     }
                     FilledTonalIconButton(onClick = onEncryptionInfo) {
                         Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.encryption_info_title), modifier = Modifier.size(20.dp))

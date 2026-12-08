@@ -173,10 +173,12 @@ class WeldDeviceFragment : Fragment() {
             label = "devicePage",
         ) { showDevicePage ->
         when {
-            showDevicePage -> PairedPage(device)
+            showDevicePage -> PairedPage(device, showMessage)
             else -> WeldPairingScreen(
                 stage = weldPairingStage(device.pairStatus, device.isReachable),
-                detailLine = device.lanAddresses.firstOrNull(),
+                address = device.lanAddresses.firstOrNull()
+                    ?: org.kde.kdeconnect.WeldDeviceAddresses.lastKnown(context, device.deviceId).takeIf { device.isPaired },
+                onAddressCopied = { showMessage(getString(R.string.weld_device_address_copied)) },
                 verificationKey = device.verificationKey ?: "",
                 message = pairingError,
                 isRefreshing = isRefreshing,
@@ -193,7 +195,18 @@ class WeldDeviceFragment : Fragment() {
                     device.cancelPairing()
                     refresh()
                 },
-                onSearchAgain = ::refreshConnections,
+                // Search the network and check its (last known) address; say what was found.
+                onSearchAgain = {
+                    if (!isRefreshing) {
+                        isRefreshing = true
+                        scope.launch {
+                            val result = org.kde.kdeconnect.WeldReachability.check(context, device)
+                            isRefreshing = false
+                            refresh()
+                            showMessage(org.kde.kdeconnect.WeldReachability.message(context, device, result))
+                        }
+                    }
+                },
                 onUnpair = { confirmUnpair(device) },
             )
         }
@@ -217,7 +230,7 @@ class WeldDeviceFragment : Fragment() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun PairedPage(device: Device) {
+    private fun PairedPage(device: Device, showMessage: (String) -> Unit) {
         val activity = requireActivity()
         val actions = device.loadedPlugins.values.flatMap { plugin ->
             plugin.getUiButtons().map { b -> WeldDeviceAction(b.name, b.iconRes) { b.onClick(activity) } } +
@@ -229,7 +242,9 @@ class WeldDeviceFragment : Fragment() {
             device = device,
             refreshTick = tick,
             statusLine = state,
-            detailLine = listOfNotNull(address, batteryAndNetwork(device)).joinToString("  •  ").ifEmpty { null },
+            address = address,
+            detailExtra = batteryAndNetwork(device),
+            onAddressCopied = { showMessage(getString(R.string.weld_device_address_copied)) },
             actions = actions,
             needPermissions = device.pluginsWithoutPermissions.values.filter { device.isPluginEnabled(it.pluginKey) },
             needOptionalPermissions = device.pluginsWithoutOptionalPermissions.values.filter { device.isPluginEnabled(it.pluginKey) },
@@ -264,12 +279,6 @@ class WeldDeviceFragment : Fragment() {
         if (device.isPluginEnabled(Plugin.getPluginKey(ClipboardPlugin::class.java))) {
             ClipboardListener.instance(requireContext()).reArmShizukuSyncIfNeeded()
         }
-    }
-
-    private fun refreshConnections() {
-        BackgroundService.ForceRefreshConnections(requireContext())
-        isRefreshing = true
-        view?.postDelayed({ isRefreshing = false }, 1500)
     }
 
     /** Same information upstream puts in the toolbar subtitle: battery, then network type. */
