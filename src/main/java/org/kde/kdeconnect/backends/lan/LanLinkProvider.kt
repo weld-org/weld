@@ -517,6 +517,7 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             val ipList = ArrayList<InetAddress>()
             if (TrustedNetworkHelper.isTrustedNetwork(context)) {
                 ipList.add(InetAddress.getByName("255.255.255.255")) // Default: broadcast.
+                ipList.addAll(org.kde.kdeconnect.WeldDeviceAddresses.unicastTargets(context)) // Weld
             } else {
                 Log.i("LanLinkProvider", "Current network isn't trusted, not broadcasting")
             }

@@ -41,6 +41,23 @@ object WeldDeviceAddresses {
 
     fun lastKnown(context: Context, deviceId: String): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(deviceId, null)
+
+    /**
+     * Where the identity packet also goes, besides the broadcast: each paired device that isn't
+     * connected, at its last known address - the same as upstream's "Add devices by IP", just
+     * automatic. A broadcast that gets lost (Wi-Fi drops them more often than direct packets)
+     * otherwise leaves the computer unaware of the phone until it searches itself. Only sent on
+     * trusted networks (LanLinkProvider calls this in that branch).
+     */
+    fun unicastTargets(context: Context): List<InetAddress> {
+        val addresses = KdeConnect.getInstance().devices.values
+            .filter { it.isPaired && !it.isReachable }
+            .mapNotNull { lastKnown(context, it.deviceId) }
+            .distinct()
+            .mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+        if (addresses.isNotEmpty()) Log.d("KdeClipBridge", "Identity also sent directly to $addresses")
+        return addresses
+    }
 }
 
 /**
