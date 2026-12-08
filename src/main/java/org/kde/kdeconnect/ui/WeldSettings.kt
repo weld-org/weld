@@ -27,6 +27,12 @@ object WeldSettings {
     private const val KEY_SECTIONS = "weld_devices_sections"
     private const val KEY_SEARCH_IN_BAR = "weld_search_in_bar"
     private const val KEY_OFFLINE_CLIPBOARD = "weld_offline_clipboard_changeable"
+    private const val KEY_SYNC_CARD_COMPACT = "weld_sync_card_compact"
+
+    /** Devices page: the Auto Clipboard Sync card as a short one-text card ("Auto sync", dot and
+     * status running on, two lines at most). */
+    fun isSyncCardCompact(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SYNC_CARD_COMPACT, false)
 
     /** Devices page: whether a paired device's clipboard button, while it's offline, changes its
      * sharing for when it's back (default) or only says it's offline. */
@@ -184,7 +190,13 @@ object WeldSettings {
             setTitle(R.string.settings_offline_clipboard_title)
             setSummary(R.string.settings_offline_clipboard_summary)
         }
-        val devicesPage = listOf(devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
+        val syncCardCompact = SwitchPreference(context).apply {
+            key = KEY_SYNC_CARD_COMPACT
+            setDefaultValue(false)
+            setTitle(R.string.settings_sync_card_compact_title)
+            setSummary(R.string.settings_sync_card_compact_summary)
+        }
+        val devicesPage = listOf(syncCardCompact, devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         if (!WeldBottomNav.isPhoneLayout(context)) return devicesPage
         return buildList {
             addAll(devicesPage)

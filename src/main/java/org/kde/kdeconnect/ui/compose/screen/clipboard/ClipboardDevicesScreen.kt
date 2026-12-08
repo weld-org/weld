@@ -98,6 +98,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.withStyle
 import org.kde.kdeconnect.ui.WeldSettings
 import org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment
 import androidx.compose.runtime.mutableIntStateOf
@@ -235,10 +238,12 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
     val listener = remember { ClipboardListener.instance(context) }
     var status by remember { mutableStateOf(ShizukuSettingsFragment.statusTextAndColor(context)) }
     var on by remember { mutableStateOf(ClipboardListener.isShizukuSyncPreferenceEnabled(context)) }
+    var compact by remember { mutableStateOf(WeldSettings.isSyncCardCompact(context)) }
     // Follows changes made from the tile while this page is open.
     LaunchedEffect(Unit) {
         while (true) {
             on = ClipboardListener.isShizukuSyncPreferenceEnabled(context)
+            compact = WeldSettings.isSyncCardCompact(context)
             status = ShizukuSettingsFragment.statusTextAndColor(context)
             delay(1000)
         }
@@ -286,18 +291,43 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 12.dp, end = if (statusCut) 8.dp else 20.dp, top = 8.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 64.dp)
+                .padding(start = if (compact) 10.dp else 12.dp, end = if (statusCut) 8.dp else 20.dp, top = if (compact) 6.dp else 8.dp, bottom = if (compact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(if (compact) 32.dp else 40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(
                     painterResource(R.drawable.ic_baseline_content_paste_24),
                     contentDescription = null,
                     tint = badgeIcon,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(if (compact) 18.dp else 20.dp),
                 )
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            if (compact) {
+                // Weld, compact: "Auto sync  ● status" as one text, up to two lines, then cut.
+                val dotColor = Color(status.second)
+                val statusColor = LocalContentColor.current.copy(alpha = 0.8f)
+                val statusText = stringResource(status.first)
+                val title = stringResource(R.string.weld_sync_card_short_title)
+                val text = androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(MaterialTheme.typography.titleSmall.toSpanStyle()) { append(title) }
+                    append("  ")
+                    appendInlineContent("dot", "•")
+                    withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = statusColor)) { append(" $statusText") }
+                }
+                Text(
+                    text,
+                    inlineContent = mapOf(
+                        "dot" to androidx.compose.foundation.text.InlineTextContent(
+                            androidx.compose.ui.text.Placeholder(8.sp, 8.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
+                        ) { Box(Modifier.fillMaxSize().background(dotColor, CircleShape)) },
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { statusCut = it.hasVisualOverflow },
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                )
+            } else Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(stringResource(R.string.clipboard_sync_tile_label), style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     Box(Modifier.size(8.dp).background(Color(status.second), CircleShape))
