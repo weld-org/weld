@@ -23,6 +23,11 @@ object WeldSettings {
     private const val KEY_ANIMATIONS = "weld_animations"
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
+    private const val KEY_SECTIONS = "weld_devices_sections"
+
+    /** Devices page: section headings (Pinned, Connected, ...) over the groups of devices. */
+    fun isDeviceSectionsShown(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SECTIONS, true)
 
     /** Page transitions between Weld's pages (see WeldBottomNav.animate). */
     fun isAnimationsEnabled(context: Context): Boolean =
@@ -65,6 +70,12 @@ object WeldSettings {
             setTitle(R.string.settings_devices_from_bottom_title)
             setSummary(R.string.settings_devices_from_bottom_summary)
         }
+        val sections = SwitchPreference(context).apply {
+            key = KEY_SECTIONS
+            setDefaultValue(true)
+            setTitle(R.string.settings_device_sections_title)
+            setSummary(R.string.settings_device_sections_summary)
+        }
         val showAddress = SwitchPreference(context).apply {
             key = KEY_SHOW_ADDRESS
             setDefaultValue(false)
@@ -85,10 +96,11 @@ object WeldSettings {
             true
         }
         if (!WeldBottomNav.isPhoneLayout(context)) {
-            return listOf(devicesFromBottom, showAddress, addressOwnLine)
+            return listOf(devicesFromBottom, sections, showAddress, addressOwnLine)
         }
         return buildList {
             add(devicesFromBottom)
+            add(sections)
             add(showAddress)
             add(addressOwnLine)
             // Transitions are between the bottom bar's pages, which the classic design doesn't use.

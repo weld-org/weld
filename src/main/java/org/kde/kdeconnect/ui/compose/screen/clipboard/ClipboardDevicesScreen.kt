@@ -23,6 +23,10 @@ import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -190,7 +194,18 @@ fun ClipboardDevicesPageContent(
                 externalRefreshKey = syncTick,
                 options = options,
                 query = query,
-                sections = true,
+                sections = remember { WeldSettings.isDeviceSectionsShown(context) },
+                onTogglePin = { device ->
+                    val pinning = device.deviceId !in options.pinned
+                    options = options.togglePin(device)
+                    DeviceListOptions.save(context, options)
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            context.getString(if (pinning) R.string.weld_devices_toast_pinned else R.string.weld_devices_toast_unpinned, device.name),
+                        )
+                    }
+                },
                 onOpenDevice = onOpenDevice,
                 header = header,
                 // A normal launch within our own task - back returns here, unlike the popup path.
@@ -395,8 +410,10 @@ private fun ClipboardDeviceList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     options: DeviceListOptions = DeviceListOptions(),
     query: String = "",
-    // Group headings ("Connected", ...) when sorted by status and more than one group is there.
+    // Section headings (Pinned, Connected, ...) when more than one section is there.
     sections: Boolean = false,
+    // Long-press on a row pins it to the top / unpins it (the page; the popup has no pins).
+    onTogglePin: ((Device) -> Unit)? = null,
     header: @Composable (isEmpty: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -493,15 +510,15 @@ private fun ClipboardDeviceList(
                 modifier = Modifier.fillMaxWidth().padding(24.dp).animateItem(),
             )
         }
-        val showSections = sections && options.sort == DeviceSort.STATUS && devices.map { it.group() }.distinct().size > 1
+        val showSections = sections && devices.map { options.sectionOf(it) }.distinct().size > 1
         itemsIndexed(devices, key = { _, it -> it.deviceId }) { index, device ->
-            // A group's heading sits above its top device: the group's first one, or in the
+            // A section's heading sits above its top device: the section's first one, or in the
             // stacked-from-the-bottom layout (drawn upwards) its last one.
-            val group = device.group()
-            val topOfGroup = if (fromBottom) {
-                index == devices.lastIndex || devices[index + 1].group() != group
+            val section = options.sectionOf(device)
+            val topOfSection = if (fromBottom) {
+                index == devices.lastIndex || options.sectionOf(devices[index + 1]) != section
             } else {
-                index == 0 || devices[index - 1].group() != group
+                index == 0 || options.sectionOf(devices[index - 1]) != section
             }
             // New devices pop in: they grow from slightly smaller with a soft overshoot while
             // fading in; the others make room by sliding. Going away, they fade out.
@@ -519,7 +536,7 @@ private fun ClipboardDeviceList(
                     fadeOutSpec = tween(200),
                 ),
             ) {
-                if (showSections && topOfGroup) SectionHeading(group)
+                if (showSections && topOfSection) SectionHeading(section)
                 Box(
                     Modifier.graphicsLayer {
                         val p = appear.value
@@ -536,6 +553,8 @@ private fun ClipboardDeviceList(
                         onMessage = onMessage,
                         onOpenDevice = onOpenDevice,
                         comfortable = comfortable,
+                        pinned = device.deviceId in options.pinned,
+                        onTogglePin = onTogglePin?.let { { it(device) } },
                     )
                 }
             }
@@ -579,9 +598,9 @@ private fun ClipboardDeviceList(
 
 /** A small group heading in the list ("Connected", "Available to pair", "Not connected"). */
 @Composable
-private fun SectionHeading(group: DeviceGroup) {
+private fun SectionHeading(title: Int) {
     Text(
-        stringResource(group.title),
+        stringResource(title),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
@@ -765,8 +784,13 @@ private fun DeviceRow(
     onMessage: (String) -> Unit,
     onOpenDevice: (Device) -> Unit,
     comfortable: Boolean,
+    pinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    // Long-press menu: pin to the top / unpin.
+    var rowMenuOpen by remember { mutableStateOf(false) }
 
     // The full page scales every part of a row together (buttons, icons, gaps, height), so
     // alignment and proportions stay exactly as in the compact popup - just easier to hit.
@@ -806,9 +830,11 @@ private fun DeviceRow(
         MaterialTheme.shapes.medium
     }
 
-    // The whole row opens the device's own page; the buttons on it handle their own taps first.
+    // The whole row opens the device's own page (a long-press: pin/unpin); the buttons on it
+    // handle their own taps first.
+    val pinLabel = stringResource(if (pinned) R.string.weld_devices_unpin else R.string.weld_devices_pin)
+    Box {
     Surface(
-        onClick = { onOpenDevice(device) },
         shape = rowShape,
         // A touch more raised than the page's other cards: the devices are what the page is about.
         tonalElevation = 4.dp,
@@ -818,6 +844,16 @@ private fun DeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .combinedClickable(
+                onClick = { onOpenDevice(device) },
+                onLongClickLabel = if (onTogglePin != null) pinLabel else null,
+                onLongClick = onTogglePin?.let {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        rowMenuOpen = true
+                    }
+                },
+            )
             .heightIn(min = if (comfortable) 76.dp else 52.dp)
             .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -871,6 +907,7 @@ private fun DeviceRow(
         )
 
         Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 device.name,
                 // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at
@@ -884,7 +921,10 @@ private fun DeviceRow(
                 color = if (state == DeviceState.ACTIVE) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (pinned) PinMark(Modifier.padding(start = 6.dp))
+            }
             // The state in words too, not only as the button's color.
             if (comfortable) {
                 val stateText = stringResource(
@@ -991,6 +1031,19 @@ private fun DeviceRow(
             }
         }
         if (comfortable) OpenChevron()
+    }
+    }
+    if (onTogglePin != null) {
+        DropdownMenu(expanded = rowMenuOpen, onDismissRequest = { rowMenuOpen = false }, offset = DpOffset(16.dp, 0.dp)) {
+            DropdownMenuItem(
+                text = { Text(pinLabel) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_weld_pin_24dp), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    rowMenuOpen = false
+                    onTogglePin()
+                },
+            )
+        }
     }
     }
 }
