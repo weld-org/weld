@@ -13,18 +13,19 @@ import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -421,14 +422,14 @@ class WeldBottomNav private constructor(
                     }
                 }
             }
-            // The search's own button, optional (Settings): floating over the seam between the
-            // two tabs and a little above the bar, its shadow falling on both - the tabs keep
-            // their full width underneath, so they're as easy to reach as without it.
+            // The search's own button, optional (Settings): inside the bar, over the seam between
+            // the two tabs, its shadow falling on both - the tabs keep their full width
+            // underneath, so they're as easy to reach as without it.
             AnimatedVisibility(
                 visible = showSearch,
                 enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
                 exit = scaleOut(tween(160)) + fadeOut(tween(160)),
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = (-10).dp),
+                modifier = Modifier.align(Alignment.Center),
             ) {
                 SearchButton()
             }
@@ -458,14 +459,16 @@ class WeldBottomNav private constructor(
         val turn = remember { Animatable(0f) }
         val ring = colors.primary
         val label = stringResource(R.string.weld_search)
+        // Solid, not flat: lit a touch from above, darker towards the bottom.
+        val fill = Brush.verticalGradient(listOf(lerp(container, Color.White, 0.10f), container, lerp(container, Color.Black, 0.10f)))
         Surface(
             shape = CircleShape,
-            color = container,
-            shadowElevation = 10.dp,
+            color = Color.Transparent,
+            shadowElevation = if (pressed) 2.dp else 6.dp,
             // A rim in the bar's own colour sets it apart from the tab pill it partly covers.
             border = BorderStroke(3.dp, colors.surfaceContainerHigh),
             modifier = Modifier
-                .size(56.dp)
+                .size(52.dp)
                 .drawBehind {
                     // The ring rippling out after a tap (drawn outside the button's bounds).
                     val p = pulse.value
@@ -489,14 +492,12 @@ class WeldBottomNav private constructor(
                             turn.animateTo(-20f, tween(110))
                             turn.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
                         }
-                        // A beat, so the tap is seen before the search covers the page.
-                        delay(120)
                         WeldSearch.open(activity)
                     }
                 }
                 .semantics { contentDescription = label },
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.background(fill), contentAlignment = Alignment.Center) {
                 Icon(
                     painterResource(R.drawable.ic_weld_search_24dp),
                     contentDescription = null,
@@ -521,10 +522,20 @@ class WeldBottomNav private constructor(
         val colors = MaterialTheme.colorScheme
         val container by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, label = "tabContainer")
         val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, label = "tabContent")
+        // The selected tab is a solid piece raised from the bar: a soft shadow, lit a touch from
+        // above, a hairline edge. The others lie flat in it.
+        val lift by animateDpAsState(if (selected) 3.dp else 0.dp, label = "tabLift")
+        val shape = RoundedCornerShape(22.dp)
         Column(
             modifier = modifier
-                .clip(RoundedCornerShape(22.dp))
-                .background(container)
+                .shadow(lift, shape, clip = false)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(lerp(container, Color.White, if (selected) 0.06f else 0f), container, lerp(container, Color.Black, if (selected) 0.05f else 0f)),
+                    ),
+                )
+                .border(1.dp, colors.outlineVariant.copy(alpha = if (selected) 0.35f else 0f), shape)
                 .clickable(onClick = onClick)
                 .padding(vertical = 8.dp)
                 .padding(contentPadding),

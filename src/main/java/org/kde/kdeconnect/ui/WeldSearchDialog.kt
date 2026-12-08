@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,19 +89,23 @@ import org.kde.kdeconnect_tp.R
  * page it was opened from, which stays where it was when it's closed.
  */
 class WeldSearchDialog : DialogFragment() {
-    private var index: List<WeldSearch.Item> = emptyList()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setStyle(STYLE_NO_TITLE, 0)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        index = WeldSearch.buildIndex(requireActivity(), appSettings())
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 KdeTheme(requireContext()) {
+                    // Built just after the page is first drawn, so it appears without waiting
+                    // for it (results only show once something's typed anyway).
+                    var index by remember { mutableStateOf<List<WeldSearch.Item>>(emptyList()) }
+                    LaunchedEffect(Unit) {
+                        withFrameNanos { }
+                        index = WeldSearch.buildIndex(requireActivity(), appSettings())
+                    }
                     SearchPage(
                         index = index,
                         onClose = { dismiss() },
@@ -130,12 +135,13 @@ class WeldSearchDialog : DialogFragment() {
 
     override fun onStart() {
         super.onStart()
+
         val window = dialog?.window ?: return
         // A whole page: edge to edge, the keyboard up at once, a quick fade in and out.
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setWindowAnimations(android.R.style.Animation_Toast)
+        window.setWindowAnimations(R.style.WeldSearchWindowAnimation)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<resources>
+    <!-- The search page's window: a quick fade in and out (WeldSearchDialog). -->
+    <style name="WeldSearchWindowAnimation">
+        <item name="android:windowEnterAnimation">@anim/weld_search_in</item>
+        <item name="android:windowExitAnimation">@anim/weld_search_out</item>
+    </style>
+</resources>
