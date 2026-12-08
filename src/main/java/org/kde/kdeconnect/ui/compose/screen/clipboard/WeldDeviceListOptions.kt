@@ -96,11 +96,21 @@ data class DeviceListOptions(
     val hidden: Set<DeviceGroup> = emptySet(),
     val pinned: Set<String> = emptySet(),
     val order: List<String> = emptyList(),
+    /** The second key, for devices the first one ranks the same (eg. status, then name). */
+    val thenBy: DeviceSort = DeviceSort.NAME,
+    /** Names Z to A instead of A to Z, wherever the name is part of the sort. */
+    val descending: Boolean = false,
 ) {
-    val isDefault get() = sort == DeviceSort.STATUS && hidden.isEmpty()
+    val isDefault get() = sort == DeviceSort.STATUS && thenBy == DeviceSort.NAME && !descending && hidden.isEmpty()
+
+    /** The second key actually in use: none for the custom order (it ranks every device). */
+    val effectiveThenBy: DeviceSort? get() = thenBy.takeIf { sort != DeviceSort.CUSTOM && it != sort && it != DeviceSort.CUSTOM }
+
+    /** Whether the name decides anything, so A to Z / Z to A means something. */
+    val usesName: Boolean get() = sort == DeviceSort.NAME || effectiveThenBy == DeviceSort.NAME
 
     /** Back to the default sort and filter; pins and the custom order stay. */
-    fun reset() = copy(sort = DeviceSort.STATUS, hidden = emptySet())
+    fun reset() = copy(sort = DeviceSort.STATUS, thenBy = DeviceSort.NAME, descending = false, hidden = emptySet())
 
     fun togglePin(device: Device) =
         copy(pinned = if (device.deviceId in pinned) pinned - device.deviceId else pinned + device.deviceId)
@@ -117,21 +127,23 @@ data class DeviceListOptions(
         sorted(context, devices.filter { it.isReachable || it.isPaired }, DeviceSort.CUSTOM)
 
     private fun sorted(context: Context, devices: List<Device>, sort: DeviceSort): List<Device> {
-        val byName = compareBy(String.CASE_INSENSITIVE_ORDER) { d: Device -> d.name }
-        return when (sort) {
-            DeviceSort.STATUS -> devices.sortedWith(compareBy<Device> { it.group().ordinal }.then(byName))
-            DeviceSort.NAME -> devices.sortedWith(byName)
+        // Alphanumeric: "PC 2" before "PC 10"; reversed for Z to A (not in the custom order,
+        // where it only places new, unarranged devices).
+        val byName = compareBy(NaturalOrder) { d: Device -> d.name }
+            .let { if (descending && sort != DeviceSort.CUSTOM) it.reversed() else it }
+        fun key(k: DeviceSort): Comparator<Device> = when (k) {
+            DeviceSort.STATUS -> compareBy { it.group().ordinal }
+            DeviceSort.NAME -> byName
             // Connected ones first (they're connected now), then most recently seen.
-            DeviceSort.LAST_CONNECTED -> devices.sortedWith(
-                compareByDescending<Device> { it.isReachable }
-                    .thenByDescending { WeldDeviceAddresses.lastConnectedAt(context, it.deviceId) }
-                    .then(byName),
-            )
+            DeviceSort.LAST_CONNECTED -> compareByDescending<Device> { it.isReachable }
+                .thenByDescending { WeldDeviceAddresses.lastConnectedAt(context, it.deviceId) }
             // As arranged; devices not arranged yet (new ones) go last, by name.
-            DeviceSort.CUSTOM -> devices.sortedWith(
-                compareBy<Device> { order.indexOf(it.deviceId).let { i -> if (i < 0) Int.MAX_VALUE else i } }.then(byName),
-            )
+            DeviceSort.CUSTOM -> compareBy { order.indexOf(it.deviceId).let { i -> if (i < 0) Int.MAX_VALUE else i } }
         }
+        val then = if (sort == this.sort) effectiveThenBy else null
+        var comparator = key(sort)
+        if (then != null) comparator = comparator.then(key(then))
+        return devices.sortedWith(comparator.then(byName))
     }
 
     /** The heading of the section [device] is listed under: Pinned, its status group (status
@@ -147,6 +159,8 @@ data class DeviceListOptions(
         private const val KEY_HIDDEN = "weld_devices_hidden_groups"
         private const val KEY_PINNED = "weld_devices_pinned"
         private const val KEY_ORDER = "weld_devices_custom_order"
+        private const val KEY_THEN = "weld_devices_sort_then"
+        private const val KEY_DESCENDING = "weld_devices_sort_descending"
 
         fun load(context: Context): DeviceListOptions {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -154,7 +168,8 @@ data class DeviceListOptions(
             val hidden = prefs.getStringSet(KEY_HIDDEN, emptySet())!!.mapNotNull { runCatching { DeviceGroup.valueOf(it) }.getOrNull() }.toSet()
             val pinned = prefs.getStringSet(KEY_PINNED, emptySet())!!.toSet()
             val order = prefs.getString(KEY_ORDER, "")!!.split(',').filter { it.isNotEmpty() }
-            return DeviceListOptions(sort, hidden, pinned, order)
+            val thenBy = prefs.getString(KEY_THEN, null)?.let { runCatching { DeviceSort.valueOf(it) }.getOrNull() } ?: DeviceSort.NAME
+            return DeviceListOptions(sort, hidden, pinned, order, thenBy, prefs.getBoolean(KEY_DESCENDING, false))
         }
 
         fun save(context: Context, options: DeviceListOptions) {
@@ -163,6 +178,8 @@ data class DeviceListOptions(
                 putStringSet(KEY_HIDDEN, options.hidden.map { it.name }.toSet())
                 putStringSet(KEY_PINNED, options.pinned)
                 putString(KEY_ORDER, options.order.joinToString(","))
+                putString(KEY_THEN, options.thenBy.name)
+                putBoolean(KEY_DESCENDING, options.descending)
             }
         }
     }
@@ -183,7 +200,31 @@ fun DeviceListOptionsSheet(options: DeviceListOptions, onChange: (DeviceListOpti
                     DeviceSort.LAST_CONNECTED to R.string.weld_devices_sort_last_connected,
                     DeviceSort.CUSTOM to R.string.weld_devices_sort_custom,
                 ).forEach { (sort, label) ->
-                    Chip(stringResource(label), options.sort == sort) { onChange(options.copy(sort = sort)) }
+                    Chip(stringResource(label), options.sort == sort) {
+                        // A second key equal to the new first one would do nothing: move it on.
+                        val then = if (options.thenBy == sort) (if (sort == DeviceSort.NAME) DeviceSort.STATUS else DeviceSort.NAME) else options.thenBy
+                        onChange(options.copy(sort = sort, thenBy = then))
+                    }
+                }
+            }
+            // The second key: what decides between devices the first one ranks the same.
+            if (options.sort != DeviceSort.CUSTOM) {
+                SheetLabel(stringResource(R.string.weld_devices_sort_then_by), Modifier.padding(top = 16.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        DeviceSort.STATUS to R.string.weld_devices_sort_status,
+                        DeviceSort.NAME to R.string.weld_devices_sort_name,
+                        DeviceSort.LAST_CONNECTED to R.string.weld_devices_sort_last_connected,
+                    ).filter { it.first != options.sort }.forEach { (then, label) ->
+                        Chip(stringResource(label), options.thenBy == then) { onChange(options.copy(thenBy = then)) }
+                    }
+                }
+            }
+            if (options.usesName) {
+                SheetLabel(stringResource(R.string.weld_devices_sort_names), Modifier.padding(top = 16.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(stringResource(R.string.weld_devices_sort_ascending), !options.descending) { onChange(options.copy(descending = false)) }
+                    Chip(stringResource(R.string.weld_devices_sort_descending), options.descending) { onChange(options.copy(descending = true)) }
                 }
             }
             // The custom order is arranged right here, by dragging.
@@ -350,4 +391,27 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
             null
         },
     )
+}
+
+/** Names compared as people read them: case aside, and numbers by value ("PC 2" before "PC 10"). */
+private object NaturalOrder : Comparator<String> {
+    private val chunks = Regex("\\d+|\\D+")
+
+    override fun compare(a: String, b: String): Int {
+        val x = chunks.findAll(a).map { it.value }.toList()
+        val y = chunks.findAll(b).map { it.value }.toList()
+        for (i in 0 until minOf(x.size, y.size)) {
+            val p = x[i]
+            val q = y[i]
+            val c = if (p[0].isDigit() && q[0].isDigit()) {
+                val trimmedP = p.trimStart('0')
+                val trimmedQ = q.trimStart('0')
+                if (trimmedP.length != trimmedQ.length) trimmedP.length - trimmedQ.length else trimmedP.compareTo(trimmedQ)
+            } else {
+                p.compareTo(q, ignoreCase = true)
+            }
+            if (c != 0) return c
+        }
+        return if (x.size != y.size) x.size - y.size else a.compareTo(b, ignoreCase = true).takeIf { it != 0 } ?: a.compareTo(b)
+    }
 }

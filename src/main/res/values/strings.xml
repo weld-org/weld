@@ -189,6 +189,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_devices_group_pinned">Pinned</string>
     <string name="weld_devices_group_others">Other devices</string>
     <string name="weld_devices_sort_custom">Custom</string>
+    <string name="weld_devices_sort_then_by">Then by</string>
+    <string name="weld_devices_sort_names">Names</string>
+    <string name="weld_devices_sort_ascending">A → Z</string>
+    <string name="weld_devices_sort_descending">Z → A</string>
     <string name="weld_devices_arrange">Order</string>
     <string name="weld_devices_arrange_empty">No devices to arrange yet</string>
     <string name="weld_devices_drag_to_arrange">Drag to move %s</string>
