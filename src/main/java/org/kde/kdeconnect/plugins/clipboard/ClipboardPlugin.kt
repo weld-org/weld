@@ -99,6 +99,16 @@ class ClipboardPlugin : Plugin() {
                     true
                 }
             }
+            findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_files))?.apply {
+                isChecked = WeldClipboardFiles.isEnabled(requireContext())
+                fullDescription = getString(R.string.clipboard_preference_full_description_files)
+                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
+                    PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
+                        putBoolean(getString(R.string.clipboard_preference_key_files), newValue as Boolean)
+                    }
+                    true
+                }
+            }
             findPreference<SwitchPreference>(getString(R.string.clipboard_preference_key_devices_popup))?.apply {
                 isChecked = ClipboardListener.isDevicesPopupPreferenceEnabled(requireContext())
                 onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
@@ -170,6 +180,16 @@ class ClipboardPlugin : Plugin() {
     override fun onPacketReceived(np: NetworkPacket): Boolean {
         val content = np.getString("content")
         when (np.type) {
+            (PACKET_TYPE_CLIPBOARD_FILE) -> { // Weld
+                if (!WeldClipboardFiles.isEnabled(context) || !np.hasPayload()) {
+                    np.payload?.close()
+                    return true
+                }
+                WeldClipboardFiles.receiveAsync(context, np) { uri, name ->
+                    ClipboardListener.instance(context).setFile(uri, name)
+                }
+                return true
+            }
             (PACKET_TYPE_CLIPBOARD) -> {
                 ClipboardListener.instance(context).setText(content)
                 return true
@@ -207,6 +227,19 @@ class ClipboardPlugin : Plugin() {
             }
             propagateClipboard(content)
         }
+
+        override fun clipboardFileChanged(file: java.io.File, filename: String, contentType: ClipboardListener.ClipboardContentType) {
+            if (contentType == ClipboardListener.ClipboardContentType.Password &&
+                preferences.getBoolean(context.getString(R.string.clipboard_preference_key_skip_sensitive), false)
+            ) {
+                return
+            }
+            if (!file.isFile) return
+            val np = NetworkPacket(PACKET_TYPE_CLIPBOARD_FILE)
+            np["filename"] = filename
+            np.payload = NetworkPacket.Payload(java.io.FileInputStream(file), file.length())
+            device.sendPacket(np)
+        }
     }
 
     @VisibleForTesting
@@ -243,9 +276,11 @@ class ClipboardPlugin : Plugin() {
         ClipboardListener.instance(context).removeObserver(observer)
     }
 
-    override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT)
+    // Weld: the file type is always declared (capabilities go out once per connection), and
+    // ignored on arrival unless the experimental setting is on.
+    override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, PACKET_TYPE_CLIPBOARD_FILE)
 
-    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT)
+    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_CLIPBOARD, PACKET_TYPE_CLIPBOARD_CONNECT, PACKET_TYPE_CLIPBOARD_FILE)
 
     override fun getUiButtons(): List<PluginUiButton> {
         return if (!canSyncAutomatically(context)) {
@@ -310,6 +345,10 @@ class ClipboardPlugin : Plugin() {
          * }
          */
         private const val PACKET_TYPE_CLIPBOARD_CONNECT = "kdeconnect.clipboard.connect"
+
+        /** Weld: an image or file on the clipboard - a payload plus {"filename": "..."}, as the
+         * desktop sends and expects it. */
+        private const val PACKET_TYPE_CLIPBOARD_FILE = "kdeconnect.clipboard.file"
 
         fun canSyncAutomatically(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {

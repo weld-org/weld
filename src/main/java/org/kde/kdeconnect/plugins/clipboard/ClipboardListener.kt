@@ -45,6 +45,9 @@ class ClipboardListener {
 
     interface ClipboardObserver {
         fun clipboardChanged(content: String, contentType: ClipboardContentType)
+
+        /** Weld: an image or other file was copied (see [WeldClipboardFiles]). */
+        fun clipboardFileChanged(file: java.io.File, filename: String, contentType: ClipboardContentType) {}
     }
 
     private val observers: HashSet<ClipboardObserver> = HashSet()
@@ -260,7 +263,7 @@ class ClipboardListener {
         }
         Log.d(TAG, "onClipboardChanged: proceeding with read")
         try {
-            processClip(cm.primaryClip!!)
+            processClip(cm.primaryClip!!, viaShell = false)
         } catch (_: Exception) {
             //Probably clipboard was not text
         }
@@ -272,7 +275,9 @@ class ClipboardListener {
      * across directly) - same dedupe/sensitive-detection/observer-notify logic either way, so a
      * device marking something sensitive is respected identically regardless of which path read it.
      */
-    private fun processClip(clip: ClipData) {
+    private fun processClip(clip: ClipData, viaShell: Boolean) {
+        if (handledAsFile(clip, viaShell)) return
+        lastFileKey = null
         val item = clip.getItemAt(0)
         val content = item.coerceToText(context).toString()
         val contentType = detectContentType(clip)
@@ -303,7 +308,7 @@ class ClipboardListener {
         // No own-write check needed: reading back text that came from the PC finds it equal to
         // currentContent (setText sets it) and processClip drops it as a duplicate.
         try {
-            processClip(clip)
+            processClip(clip, viaShell = true)
         } catch (_: Exception) {
             //Probably clipboard was not text
         }
@@ -341,11 +346,69 @@ class ClipboardListener {
     private fun sha256(text: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /** Weld: the URI of the last image/file shared either way, so a re-read isn't sent again. */
+    private var lastFileKey: String? = null
+
+    /**
+     * Weld: images and files (experimental, off by default). True if [clip] was taken care of
+     * here - sent as a file, or skipped as Weld's own - so the text path must not send it too
+     * (as text it would only be a content:// address that means nothing on the PC).
+     */
+    private fun handledAsFile(clip: ClipData, viaShell: Boolean): Boolean {
+        val uri = WeldClipboardFiles.fileUriOf(clip) ?: return false
+        if (WeldClipboardFiles.isOwn(uri)) return true // a file a PC sent us, echoed back
+        if (!WeldClipboardFiles.isEnabled(context)) return false
+        val key = uri.toString()
+        if (key == lastFileKey) return true
+        val contentType = detectContentType(clip)
+        WeldClipboardFiles.readAsync(context, uri) { result ->
+            mainHandler.post {
+                when (result) {
+                    is WeldClipboardFiles.ReadResult.Ready -> {
+                        if (key == lastFileKey) return@post
+                        lastFileKey = key
+                        updateTimestamp = System.currentTimeMillis()
+                        currentContent = null
+                        currentContentType = contentType
+                        for (observer in observers) {
+                            observer.clipboardFileChanged(result.file, result.name, contentType)
+                        }
+                    }
+                    // The shell read the clip, so the URI grant went to the shell, not Weld:
+                    // read it again in Weld's own name (the invisible-window read).
+                    WeldClipboardFiles.ReadResult.NoAccess -> if (viaShell) {
+                        Log.d(TAG, "Clipboard file: no access from the shell's read, reading it as Weld")
+                        context.startActivity(ClipboardFloatingActivity.getIntent(context, false))
+                    } else {
+                        Log.w(TAG, "Clipboard file: no access")
+                    }
+                    WeldClipboardFiles.ReadResult.Failed -> Unit
+                }
+            }
+        }
+        return true
+    }
+
+    /** Weld: puts a file a PC sent on the clipboard (experimental, see [WeldClipboardFiles]). */
+    fun setFile(uri: android.net.Uri, filename: String) {
+        mainHandler.post {
+            if (!this::cm.isInitialized) return@post
+            updateTimestamp = System.currentTimeMillis()
+            currentContent = null
+            currentContentType = ClipboardContentType.Text
+            lastFileKey = uri.toString()
+            lastOwnWriteAt = SystemClock.elapsedRealtime()
+            Log.d(TAG, "setFile: writing a file from a PC to the clipboard")
+            cm.setPrimaryClip(ClipData.newUri(context.contentResolver, filename, uri))
+        }
+    }
+
     fun setText(text: String?) {
         if (this::cm.isInitialized) {
             if (text == currentContent) {
                 return
             }
+            lastFileKey = null
             updateTimestamp = System.currentTimeMillis()
             currentContent = text
             currentContentType = ClipboardContentType.Text

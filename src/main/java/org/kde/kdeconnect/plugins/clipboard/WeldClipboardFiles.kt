@@ -1,0 +1,172 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Weld contributors
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+package org.kde.kdeconnect.plugins.clipboard
+
+import android.content.ClipData
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import androidx.preference.PreferenceManager
+import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect_tp.BuildConfig
+import org.kde.kdeconnect_tp.R
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.Executors
+
+/**
+ * Weld, experimental: images and files on the clipboard, both ways, through the desktop's own
+ * `kdeconnect.clipboard.file` packet (a payload plus a "filename"). The desktop sends copied
+ * images as PNG and copied files as themselves (up to its 50 MB default), and puts what it
+ * receives on its clipboard as a file. Files live in the cache dir, one at a time per direction.
+ */
+object WeldClipboardFiles {
+    private const val TAG = "KdeClipBridge"
+
+    /** The desktop's own default limit (maxClipboardFileSizeMB). */
+    const val MAX_BYTES = 50L * 1024 * 1024
+
+    private val ownAuthority = BuildConfig.APPLICATION_ID + ".fileprovider"
+    private val io = Executors.newSingleThreadExecutor()
+
+    fun isEnabled(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .getBoolean(context.getString(R.string.clipboard_preference_key_files), false)
+
+    /** A file Weld itself put on the clipboard (received from a PC). */
+    fun isOwn(uri: Uri): Boolean = uri.authority == ownAuthority
+
+    /** The clip's content URI if it holds an image or other file rather than text. */
+    fun fileUriOf(clip: ClipData): Uri? {
+        if (clip.itemCount == 0) return null
+        val uri = clip.getItemAt(0).uri ?: return null
+        if (uri.scheme != "content") return null
+        val description = clip.description
+        val types = (0 until description.mimeTypeCount).map { description.getMimeType(it) }
+        // Plain or styled text handed over by URI is still text: leave it to the text path.
+        if (types.isNotEmpty() && types.all { it == "text/plain" || it == "text/html" }) return null
+        return uri
+    }
+
+    sealed interface ReadResult {
+        data class Ready(val file: File, val name: String) : ReadResult
+        /** Weld has no grant to this URI (eg. the shell read the clip, not Weld). */
+        data object NoAccess : ReadResult
+        data object Failed : ReadResult
+    }
+
+    /** Copies the clip's file into the cache, off the main thread; [done] runs on [io]. */
+    fun readAsync(context: Context, uri: Uri, done: (ReadResult) -> Unit) {
+        io.execute { done(read(context, uri)) }
+    }
+
+    private fun read(context: Context, uri: Uri): ReadResult {
+        val resolver = context.contentResolver
+        var name: String? = null
+        var size = -1L
+        try {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val n = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val s = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (n >= 0 && !c.isNull(n)) name = c.getString(n)
+                    if (s >= 0 && !c.isNull(s)) size = c.getLong(s)
+                }
+            }
+        } catch (_: SecurityException) {
+            return ReadResult.NoAccess
+        } catch (t: Throwable) {
+            Log.d(TAG, "Clipboard file: no name/size from the provider", t)
+        }
+        if (size > MAX_BYTES) {
+            Log.i(TAG, "Clipboard file: over ${MAX_BYTES / 1024 / 1024} MB, not sent")
+            return ReadResult.Failed
+        }
+        val fileName = safeName(name, resolver.getType(uri))
+        val dir = freshDir(context, "out")
+        val file = File(dir, fileName)
+        return try {
+            val input = resolver.openInputStream(uri) ?: return ReadResult.Failed
+            input.use { if (!copyLimited(it, file)) return ReadResult.Failed }
+            Log.d(TAG, "Clipboard file: read ${file.length()} bytes")
+            ReadResult.Ready(file, fileName)
+        } catch (_: SecurityException) {
+            ReadResult.NoAccess
+        } catch (t: Throwable) {
+            Log.w(TAG, "Clipboard file: read failed", t)
+            ReadResult.Failed
+        }
+    }
+
+    /** Saves a file a PC sent, off the main thread, then calls [done] with its content URI. */
+    fun receiveAsync(context: Context, np: NetworkPacket, done: (Uri, String) -> Unit) {
+        val payload = np.payload ?: return
+        io.execute {
+            try {
+                val input = payload.inputStream ?: return@execute
+                if (np.payloadSize > MAX_BYTES) {
+                    Log.i(TAG, "Clipboard file from a PC: over the size limit, skipped")
+                    return@execute
+                }
+                val fileName = safeName(np.getStringOrNull("filename"), null)
+                val file = File(freshDir(context, "in"), fileName)
+                if (!copyLimited(input, file, np.payloadSize)) return@execute
+                val uri = FileProvider.getUriForFile(context, ownAuthority, file)
+                Log.d(TAG, "Clipboard file from a PC: received ${file.length()} bytes")
+                done(uri, fileName)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Clipboard file from a PC: receive failed", t)
+            } finally {
+                payload.close()
+            }
+        }
+    }
+
+    /** Copies at most [MAX_BYTES] (and exactly [expected] when known); false if it didn't fit. */
+    private fun copyLimited(input: InputStream, file: File, expected: Long = -1): Boolean {
+        var total = 0L
+        file.outputStream().use { out ->
+            val buffer = ByteArray(64 * 1024)
+            while (expected < 0 || total < expected) {
+                val want = if (expected < 0) buffer.size else minOf(buffer.size.toLong(), expected - total).toInt()
+                val read = input.read(buffer, 0, want)
+                if (read < 0) break
+                total += read
+                if (total > MAX_BYTES) {
+                    Log.i(TAG, "Clipboard file: over the size limit, dropped")
+                    out.close()
+                    file.delete()
+                    return false
+                }
+                out.write(buffer, 0, read)
+            }
+        }
+        if (expected >= 0 && total < expected) {
+            file.delete()
+            return false
+        }
+        return true
+    }
+
+    /** cache/clipboard/[which], emptied: only the latest file per direction is kept. */
+    private fun freshDir(context: Context, which: String): File =
+        File(File(context.cacheDir, "clipboard"), which).apply {
+            listFiles()?.forEach { it.delete() }
+            mkdirs()
+        }
+
+    /** A file name with no path in it; made up from the MIME type when there's none. */
+    private fun safeName(name: String?, mime: String?): String {
+        val clean = name?.substringAfterLast('/')?.substringAfterLast('\\')
+            ?.replace(Regex("[\\u0000-\\u001f]"), "")?.trim()
+        if (!clean.isNullOrEmpty() && clean != "." && clean != "..") return clean.take(120)
+        val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) } ?: "bin"
+        return "clipboard-${System.currentTimeMillis()}.$ext"
+    }
+}
