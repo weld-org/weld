@@ -93,6 +93,63 @@ object WeldSearch {
                 open(activity)
                 true
             }
+            // A view of its own (looking the same as a plain menu icon), so it can pop in and
+            // out when the search moves between here and the bar - see [toolbarButtonEntering].
+            actionView = toolbarButton(activity).also { button ->
+                toolbarButton = java.lang.ref.WeakReference(button)
+                if (toolbarButtonEntering) {
+                    toolbarButtonEntering = false
+                    button.scaleX = 0.4f
+                    button.scaleY = 0.4f
+                    button.alpha = 0f
+                    // Once it's in the toolbar: started earlier, the toolbar's own rebuild used
+                    // up most of the animation before its first frame.
+                    button.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) {
+                            v.removeOnAttachStateChangeListener(this)
+                            v.post {
+                                v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320)
+                                    .setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).start()
+                            }
+                        }
+                        override fun onViewDetachedFromWindow(v: View) = Unit
+                    })
+                }
+            }
+        }
+    }
+
+    /** The toolbar's magnifier currently shown, if any (to animate it out). */
+    private var toolbarButton: java.lang.ref.WeakReference<View>? = null
+
+    /** Set when the search moves from the bar back to the toolbar: the next magnifier built pops in. */
+    var toolbarButtonEntering = false
+
+    /** Shrinks and fades the toolbar's magnifier away, then runs [then]; right away if there's
+     * none on screen. */
+    fun animateToolbarButtonOut(then: () -> Unit) {
+        val button = toolbarButton?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+        if (button == null) {
+            then()
+            return
+        }
+        button.animate().scaleX(0.4f).scaleY(0.4f).alpha(0f).setDuration(160)
+            .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction(then).start()
+    }
+
+    private fun toolbarButton(activity: FragmentActivity): View {
+        val density = activity.resources.displayMetrics.density
+        val ripple = android.util.TypedValue().also {
+            activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true)
+        }.resourceId
+        return android.widget.ImageView(activity).apply {
+            setImageResource(R.drawable.ic_weld_search_24dp)
+            val pad = (12 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            setBackgroundResource(ripple)
+            contentDescription = activity.getString(R.string.weld_search)
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { open(activity) }
         }
     }
 

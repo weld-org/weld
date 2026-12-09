@@ -337,8 +337,20 @@ class WeldBottomNav private constructor(
     /** Re-reads Settings > Search button in the bar: shows or hides it, and the toolbar's
      * magnifier with it (search is in one place or the other, never both). */
     fun searchPlacementChanged() {
-        searchInBar = WeldSettings.isSearchInBar(activity)
-        activity.invalidateOptionsMenu()
+        val inBar = WeldSettings.isSearchInBar(activity)
+        if (inBar == searchInBar) return
+        val animated = WeldSettings.isAnimationsEnabled(activity)
+        if (inBar) {
+            // The bar's button pops in (and the bar widens) while the toolbar's shrinks away.
+            searchInBar = true
+            if (animated) WeldSearch.animateToolbarButtonOut { activity.invalidateOptionsMenu() }
+            else activity.invalidateOptionsMenu()
+        } else {
+            // The other way round: the toolbar's pops in as the bar's shrinks away.
+            WeldSearch.toolbarButtonEntering = animated
+            searchInBar = false
+            activity.invalidateOptionsMenu()
+        }
     }
 
     /** Call after upstream (re)builds its menu. */
@@ -447,6 +459,9 @@ class WeldBottomNav private constructor(
     private fun Bar() {
         val entry = selectedEntry
         val showSearch = searchInBar && extraEntries.isEmpty()
+        // A little narrower without the search button, a little wider with it, growing and
+        // shrinking along with it.
+        val sideInset by animateDpAsState(if (showSearch) 16.dp else 32.dp, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "barInset")
         // Icon and label sit centred in their tab, search button or not: the highlight reaches
         // as far on both sides of them (partly under the search button) rather than further
         // towards the middle.
@@ -465,7 +480,7 @@ class WeldBottomNav private constructor(
                 )
                 .padding(top = 24.dp)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                .padding(start = sideInset, end = sideInset, bottom = 12.dp),
         ) {
             // Depth without decoration: a slightly raised surface tone, a real shadow, and a
             // hairline edge so the bar reads as an object sitting above the content rather than

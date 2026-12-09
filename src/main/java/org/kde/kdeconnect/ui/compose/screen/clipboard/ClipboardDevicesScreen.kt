@@ -304,25 +304,31 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                 )
             }
             if (compact) {
-                // Weld, compact: "Auto sync  ● status" as one text, up to two lines, then cut.
+                // Weld, compact: "Auto sync ● status" on a single line, cut when too long (the
+                // info button then shows it whole).
                 val dotColor = Color(status.second)
                 val statusColor = LocalContentColor.current.copy(alpha = 0.8f)
                 val statusText = stringResource(status.first)
                 val title = stringResource(R.string.weld_sync_card_short_title)
                 val text = androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(MaterialTheme.typography.titleSmall.toSpanStyle()) { append(title) }
-                    append("  ")
                     appendInlineContent("dot", "•")
-                    withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = statusColor)) { append(" $statusText") }
+                    withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = statusColor)) { append(statusText) }
                 }
                 Text(
                     text,
                     inlineContent = mapOf(
                         "dot" to androidx.compose.foundation.text.InlineTextContent(
-                            androidx.compose.ui.text.Placeholder(8.sp, 8.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
-                        ) { Box(Modifier.fillMaxSize().background(dotColor, CircleShape)) },
+                            // Wider than the dot, which sits centred in it: the same room on both
+                            // sides, between the title and the status.
+                            androidx.compose.ui.text.Placeholder(22.sp, 8.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(7.dp).background(dotColor, CircleShape))
+                            }
+                        },
                     ),
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { statusCut = it.hasVisualOverflow },
                     modifier = Modifier.weight(1f).padding(start = 12.dp),
