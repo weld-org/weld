@@ -122,6 +122,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_about_kde_connect_title">About KDE Connect</string>
     <string name="settings_animations_title">Animations</string>
     <string name="settings_animations_summary">Short transitions when opening and leaving pages</string>
+    <string name="settings_animation_speed_title">Animation speed</string>
+    <string-array name="settings_animation_speed_entries">
+        <item>Fast</item>
+        <item>Normal</item>
+        <item>Relaxed</item>
+    </string-array>
     <string name="settings_devices_from_bottom_title">Devices from the bottom</string>
     <string name="settings_devices_from_bottom_summary">Stack devices up from the navigation bar, within thumb reach</string>
     <string name="settings_show_address_title">Show IP addresses</string>

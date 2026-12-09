@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Settings > Animation speed: Relaxed - weld_page_in_deeper.xml with longer timings. -->
+<!-- Opening a sub-page (a device, About): fades in while settling a few percent from the right. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="390"
+    android:interpolator="@android:interpolator/decelerate_quad">
+    <alpha android:fromAlpha="0" android:toAlpha="1" />
+    <translate android:fromXDelta="8%" android:toXDelta="0" />
+</set>

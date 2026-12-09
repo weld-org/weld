@@ -306,15 +306,29 @@ class WeldBottomNav private constructor(
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
         transaction.setReorderingAllowed(true)
         fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment
+        val speed = WeldSettings.animationSpeed(activity)
+        fun anim(normal: Int, fast: Int, relaxed: Int) = when (speed) {
+            WeldSettings.AnimationSpeed.FAST -> fast
+            WeldSettings.AnimationSpeed.NORMAL -> normal
+            WeldSettings.AnimationSpeed.RELAXED -> relaxed
+        }
+        val tabInFromRight = anim(R.anim.weld_tab_in_from_right, R.anim.weld_tab_in_from_right_fast, R.anim.weld_tab_in_from_right_relaxed)
+        val tabOutToLeft = anim(R.anim.weld_tab_out_to_left, R.anim.weld_tab_out_to_left_fast, R.anim.weld_tab_out_to_left_relaxed)
+        val tabInFromLeft = anim(R.anim.weld_tab_in_from_left, R.anim.weld_tab_in_from_left_fast, R.anim.weld_tab_in_from_left_relaxed)
+        val tabOutToRight = anim(R.anim.weld_tab_out_to_right, R.anim.weld_tab_out_to_right_fast, R.anim.weld_tab_out_to_right_relaxed)
+        val inDeeper = anim(R.anim.weld_page_in_deeper, R.anim.weld_page_in_deeper_fast, R.anim.weld_page_in_deeper_relaxed)
+        val outShallower = anim(R.anim.weld_page_out_shallower, R.anim.weld_page_out_shallower_fast, R.anim.weld_page_out_shallower_relaxed)
+        val fadeIn = anim(R.anim.weld_page_fade_in, R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_in_relaxed)
+        val fadeOut = anim(R.anim.weld_page_fade_out, R.anim.weld_page_fade_out_fast, R.anim.weld_page_fade_out_relaxed)
         when {
-            slide > 0 -> transaction.setCustomAnimations(R.anim.weld_tab_in_from_right, R.anim.weld_tab_out_to_left)
-            slide < 0 -> transaction.setCustomAnimations(R.anim.weld_tab_in_from_left, R.anim.weld_tab_out_to_right)
+            slide > 0 -> transaction.setCustomAnimations(tabInFromRight, tabOutToLeft)
+            slide < 0 -> transaction.setCustomAnimations(tabInFromLeft, tabOutToRight)
             isSubPage(to) && !isSubPage(from) ->
-                transaction.setCustomAnimations(R.anim.weld_page_in_deeper, R.anim.weld_page_fade_out)
+                transaction.setCustomAnimations(inDeeper, fadeOut)
             !isSubPage(to) && isSubPage(from) ->
-                transaction.setCustomAnimations(R.anim.weld_page_fade_in, R.anim.weld_page_out_shallower)
+                transaction.setCustomAnimations(fadeIn, outShallower)
             else ->
-                transaction.setCustomAnimations(R.anim.weld_page_fade_in, R.anim.weld_page_fade_out)
+                transaction.setCustomAnimations(fadeIn, fadeOut)
         }
     }
 
@@ -662,10 +676,10 @@ class WeldBottomNav private constructor(
         val colors = MaterialTheme.colorScheme
         val position by animateFloatAsState(
             maxOf(selectedTab, 0).toFloat(),
-            tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing),
+            tween(tabSlideMs(activity), easing = FastOutSlowInEasing),
             label = "tabIndicator",
         )
-        val alpha by animateFloatAsState(if (selectedTab >= 0) 1f else 0f, tween(TAB_SLIDE_MS), label = "tabIndicatorAlpha")
+        val alpha by animateFloatAsState(if (selectedTab >= 0) 1f else 0f, tween(tabSlideMs(activity)), label = "tabIndicatorAlpha")
         val tabWidth = (rowWidth - TAB_SPACING * (tabCount - 1)) / tabCount
         val container = colors.secondaryContainer
         Box(
@@ -697,7 +711,7 @@ class WeldBottomNav private constructor(
     ) {
         val colors = MaterialTheme.colorScheme
         // The highlight itself is [TabIndicator], sliding underneath; the tab only recolours.
-        val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, tween(TAB_SLIDE_MS), label = "tabContent")
+        val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, tween(tabSlideMs(activity)), label = "tabContent")
         Column(
             modifier = modifier
                 .clip(TAB_SHAPE)
@@ -724,8 +738,13 @@ class WeldBottomNav private constructor(
         private const val TAG_SETTINGS_PAGE = "weld_tab_settings"
         private val TAB_SPACING = 4.dp
         private val TAB_SHAPE = RoundedCornerShape(22.dp)
-        /** As long as the pages' own slide (anim/weld_tab_*), so bar and page move as one. */
-        private const val TAB_SLIDE_MS = 150
+        /** As long as the pages' own slide (anim/weld_tab_*, per Settings > Animation speed), so
+         * bar and page move as one. */
+        private fun tabSlideMs(context: Context) = when (WeldSettings.animationSpeed(context)) {
+            WeldSettings.AnimationSpeed.FAST -> 100
+            WeldSettings.AnimationSpeed.NORMAL -> 150
+            WeldSettings.AnimationSpeed.RELAXED -> 210
+        }
         private const val KEY_CLASSIC_DRAWER = "weld_classic_navigation_drawer"
         // Matches the layout-w820dp qualifier: at and above this, upstream's sidebar layout is used.
         private const val SIDEBAR_MIN_WIDTH_DP = 820

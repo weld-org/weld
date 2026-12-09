@@ -22,6 +22,7 @@ import org.kde.kdeconnect_tp.R
 object WeldSettings {
     private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
     private const val KEY_ANIMATIONS = "weld_animations"
+    private const val KEY_ANIMATION_SPEED = "weld_animation_speed"
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
@@ -51,6 +52,14 @@ object WeldSettings {
     /** Page transitions between Weld's pages (see WeldBottomNav.animate). */
     fun isAnimationsEnabled(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ANIMATIONS, true)
+
+    /** How quick Weld's page transitions and the bar's tab highlight are. */
+    enum class AnimationSpeed { FAST, NORMAL, RELAXED }
+
+    fun animationSpeed(context: Context): AnimationSpeed =
+        PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_ANIMATION_SPEED, null)
+            ?.let { value -> AnimationSpeed.entries.firstOrNull { it.name == value } }
+            ?: AnimationSpeed.FAST
 
     /** Devices page rows: whether they show each device's IP address at all (off: a cleaner list;
      * the address is still on the device's own page). */
@@ -215,12 +224,28 @@ object WeldSettings {
                         true
                     }
                 })
+                val speed = androidx.preference.ListPreference(context).apply {
+                    key = KEY_ANIMATION_SPEED
+                    setDefaultValue(AnimationSpeed.FAST.name)
+                    setTitle(R.string.settings_animation_speed_title)
+                    setDialogTitle(R.string.settings_animation_speed_title)
+                    entries = context.resources.getStringArray(R.array.settings_animation_speed_entries)
+                    entryValues = AnimationSpeed.entries.map { it.name }.toTypedArray()
+                    summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                    // Greyed out while animations are off (by hand, as for the address line above).
+                    isEnabled = isAnimationsEnabled(context)
+                }
                 add(Group.APPEARANCE to SwitchPreference(context).apply {
                     key = KEY_ANIMATIONS
                     setDefaultValue(true)
                     setTitle(R.string.settings_animations_title)
                     setSummary(R.string.settings_animations_summary)
+                    setOnPreferenceChangeListener { _, newValue ->
+                        speed.isEnabled = newValue as Boolean
+                        true
+                    }
                 })
+                add(Group.APPEARANCE to speed)
             }
             add(Group.APPEARANCE to SwitchPreference(context).apply {
                 isPersistent = false

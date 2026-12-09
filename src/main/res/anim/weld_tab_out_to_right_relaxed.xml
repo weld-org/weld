@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Settings > Animation speed: Relaxed - weld_tab_out_to_right.xml with longer timings. -->
+<!-- Switching to a tab to the left: the old page slides out to the right. Both pages move together, so the screen is never empty between them. -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="210"
+    android:interpolator="@android:interpolator/decelerate_quad"
+    android:fromXDelta="0"
+    android:toXDelta="100%" />
