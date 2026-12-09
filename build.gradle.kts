@@ -1,3 +1,4 @@
+import java.util.Properties
 import com.android.build.api.instrumentation.AsmClassVisitorFactory
 import com.android.build.api.instrumentation.ClassContext
 import com.android.build.api.instrumentation.ClassData
@@ -33,6 +34,19 @@ kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_11
     }
+}
+
+// Weld: the release key never lives in the repo. Read from ~/.config/weld/keystore.properties
+// (storeFile, storePassword, keyAlias, keyPassword) or, for CI, from WELD_KEYSTORE_FILE,
+// WELD_KEYSTORE_PASSWORD, WELD_KEY_ALIAS, WELD_KEY_PASSWORD. Without either, release builds
+// stay unsigned, as upstream's do.
+val weldSigning = Properties().apply {
+    val file = File(System.getProperty("user.home"), ".config/weld/keystore.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+    System.getenv("WELD_KEYSTORE_FILE")?.let { setProperty("storeFile", it) }
+    System.getenv("WELD_KEYSTORE_PASSWORD")?.let { setProperty("storePassword", it) }
+    System.getenv("WELD_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
+    System.getenv("WELD_KEY_PASSWORD")?.let { setProperty("keyPassword", it) }
 }
 
 android {
@@ -87,6 +101,14 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (weldSigning.getProperty("storeFile") != null) {
+            create("weldRelease") {
+                storeFile = file(weldSigning.getProperty("storeFile"))
+                storePassword = weldSigning.getProperty("storePassword")
+                keyAlias = weldSigning.getProperty("keyAlias")
+                keyPassword = weldSigning.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -99,6 +121,7 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("weldRelease")?.let { signingConfig = it } // Weld
         }
     }
     lint {
