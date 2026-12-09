@@ -183,7 +183,69 @@ class WeldBottomNav private constructor(
         fun handleWeldBack(): Boolean
     }
 
-    private fun currentPage(): Fragment? = activity.supportFragmentManager.findFragmentById(contentView.id)
+    /** The page on screen. Not findFragmentById: hidden tab pages (see [show]) share the container. */
+    fun currentPage(): Fragment? =
+        activity.supportFragmentManager.fragments.lastOrNull { it.id == contentView.id && !it.isHidden && !it.isRemoving }
+
+    /** Tab pages (by tag) to build afresh next time instead of reusing: a setting they read when
+     * built changed while they were hidden, or the search wants Settings to scroll to an entry. */
+    private val stalePages = mutableSetOf<String>()
+
+    private val stalenessListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        for (tag in listOf(TAG_DEVICES_PAGE, TAG_SETTINGS_PAGE)) {
+            if (activity.supportFragmentManager.findFragmentByTag(tag)?.isHidden == true) stalePages += tag
+        }
+    }
+
+    private fun keptTag(page: Fragment): String? = when (page) {
+        is ClipboardDevicesFragment -> TAG_DEVICES_PAGE
+        is SettingsFragment -> TAG_SETTINGS_PAGE
+        else -> null
+    }
+
+    /**
+     * Shows upstream's [fragment] (or Weld's stand-in for it, see [substitute]) in place of the
+     * current page. Returns false when the bar isn't in charge, leaving it to upstream's replace.
+     *
+     * The two tab pages, the Devices list and Settings, are built once and then kept, hidden,
+     * while another page is shown - switching tabs just shows the kept one, instead of building
+     * the whole page again (a visible wait before anything moved). Hidden, a page is held at
+     * STARTED, so it isn't the resumed page: no toolbar buttons, and it sets its title again when
+     * shown. Every other page is removed when left, as before.
+     */
+    fun show(fragment: Fragment): Boolean {
+        if (!active) return false
+        val fm = activity.supportFragmentManager
+        val page = substitute(fragment)
+        val from = currentPage()
+        val tag = keptTag(page)
+        val kept = tag?.let { fm.findFragmentByTag(it) }?.takeIf { tag !in stalePages && !it.isRemoving }
+        val transaction = fm.beginTransaction()
+        animate(transaction, from, fragment)
+        if (kept != null && kept === from) {
+            // Already on screen (eg. back to Settings from Settings): nothing to change.
+            pendingTabSlide = 0
+            return true
+        }
+        for (f in fm.fragments) {
+            if (f.id != contentView.id || f === kept || f.isRemoving) continue
+            val fTag = keptTag(f)?.takeIf { f.tag == it && it !in stalePages }
+            when {
+                fTag == null -> transaction.remove(f)
+                !f.isHidden -> transaction.hide(f).setMaxLifecycle(f, androidx.lifecycle.Lifecycle.State.STARTED)
+            }
+        }
+        if (kept != null) {
+            transaction.show(kept).setMaxLifecycle(kept, androidx.lifecycle.Lifecycle.State.RESUMED)
+        } else {
+            transaction.add(contentView.id, page, tag)
+            tag?.let { stalePages -= it }
+        }
+        transaction.commit()
+        // A kept page is laid out already, so its slide (and the bar's with it) starts right away.
+        if (kept != null) shownTab = currentTab
+        return true
+    }
 
     /** Re-reads whether back/the arrow apply on the current page. */
     fun pageBackStateChanged() {
@@ -299,16 +361,13 @@ class WeldBottomNav private constructor(
     /** Shows [page] below Settings - the bar stays on Settings, back returns to it (see
      * backToSettings). Returns false when the bar isn't in charge, so the caller does what
      * upstream would. */
-    fun openSettingsSubPage(page: Fragment): Boolean {
-        if (!active) return false
-        val transaction = activity.supportFragmentManager.beginTransaction()
-        animate(transaction, currentPage(), page)
-        transaction.replace(contentView.id, page).commit()
-        return true
-    }
+    fun openSettingsSubPage(page: Fragment): Boolean = show(page)
 
-    fun backToSettings(): Boolean {
+    /** [fresh]: rebuild Settings rather than reuse the kept one, so it runs what it does when
+     * first shown (the search's scroll to an entry). */
+    fun backToSettings(fresh: Boolean = false): Boolean {
         if (!active) return false
+        if (fresh) stalePages += TAG_SETTINGS_PAGE
         open(ids.settings)
         return true
     }
@@ -328,6 +387,7 @@ class WeldBottomNav private constructor(
 
     private fun attach() {
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+        PreferenceManager.getDefaultSharedPreferences(activity).registerOnSharedPreferenceChangeListener(stalenessListener)
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
         // The drawer toggle set a hamburger as the up icon; sub-pages need the plain back arrow.
         activity.supportActionBar?.setHomeAsUpIndicator(null)
@@ -335,6 +395,9 @@ class WeldBottomNav private constructor(
             object : FragmentManager.FragmentLifecycleCallbacks() {
                 override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
                     if (f.id != contentView.id) return
+                    // Upstream's Settings sets its title only when its view is built; kept and
+                    // shown again, it needs it set here.
+                    if (f is SettingsFragment) activity.supportActionBar?.apply { setTitle(R.string.settings); subtitle = null }
                     pageBackStateChanged()
                     if (shownTab == -1) shownTab = currentTab // the first page: nothing to slide from
                 }
@@ -384,9 +447,9 @@ class WeldBottomNav private constructor(
     private fun Bar() {
         val entry = selectedEntry
         val showSearch = searchInBar && extraEntries.isEmpty()
-        // With the search button over the middle, each tab's icon and label move out a little
-        // from under it; the tabs themselves keep their full width.
-        val shift by animateDpAsState(if (showSearch) 26.dp else 0.dp, spring(stiffness = Spring.StiffnessMediumLow), label = "tabShift")
+        // Icon and label sit centred in their tab, search button or not: the highlight reaches
+        // as far on both sides of them (partly under the search button) rather than further
+        // towards the middle.
         // Content scrolling under the bar fades out into the page background instead of meeting a
         // hard edge. Only drawn, never touch-handling: taps on the fade fall through to the content.
         val background = MaterialTheme.colorScheme.background
@@ -433,7 +496,6 @@ class WeldBottomNav private constructor(
                         icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.devices),
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(end = shift),
                         onClick = {
                             val here = onDevicesTab
                             // Already on the list itself: nothing to reload (rebuilding it had both
@@ -453,7 +515,6 @@ class WeldBottomNav private constructor(
                         icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.settings),
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(start = shift),
                         onClick = {
                             val here = onSettingsTab
                             if (here && currentPage() is SettingsFragment) return@Tab
@@ -644,10 +705,12 @@ class WeldBottomNav private constructor(
     }
 
     companion object {
+        private const val TAG_DEVICES_PAGE = "weld_tab_devices"
+        private const val TAG_SETTINGS_PAGE = "weld_tab_settings"
         private val TAB_SPACING = 4.dp
         private val TAB_SHAPE = RoundedCornerShape(22.dp)
         /** As long as the pages' own slide (anim/weld_tab_*), so bar and page move as one. */
-        private const val TAB_SLIDE_MS = 170
+        private const val TAB_SLIDE_MS = 150
         private const val KEY_CLASSIC_DRAWER = "weld_classic_navigation_drawer"
         // Matches the layout-w820dp qualifier: at and above this, upstream's sidebar layout is used.
         private const val SIDEBAR_MIN_WIDTH_DP = 820

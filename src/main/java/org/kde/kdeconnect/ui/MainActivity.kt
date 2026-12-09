@@ -455,13 +455,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     private val currentFragment: Fragment?
-        get() = supportFragmentManager.findFragmentById(R.id.container)
+        get() = bottomNav?.currentPage() ?: supportFragmentManager.findFragmentById(R.id.container)
 
     private fun setContentFragment(fragment: Fragment) {
+        if (bottomNav?.show(fragment) == true) return // Weld
         supportFragmentManager
             .beginTransaction()
-            .also { bottomNav?.animate(it, currentFragment, fragment) }
-            .replace(R.id.container, bottomNav?.substitute(fragment) ?: fragment)
+            .replace(R.id.container, fragment)
             .commit()
     }
 

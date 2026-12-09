@@ -113,7 +113,7 @@ object WeldSearch {
             }
             is Target.DeviceAction -> main.onDeviceSelected(target.deviceId, fromDeviceList = true)
             is Target.DeviceFeature -> main.onDeviceSelected(target.deviceId, fromDeviceList = true)
-            is Target.AppSetting -> if (WeldBottomNav.of(main)?.backToSettings() != true) pending = null
+            is Target.AppSetting -> if (WeldBottomNav.of(main)?.backToSettings(fresh = true) != true) pending = null
             is Target.FeatureSetting ->
                 main.startActivity(PluginSettingsActivity.createIntent(main, target.deviceId, target.pluginKey))
         }

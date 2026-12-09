@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 -->
 <!-- Switching to a tab to the left: the new page slides in from the left. Both pages move together, so the screen is never empty between them. -->
 <translate xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="170"
+    android:duration="150"
     android:interpolator="@android:interpolator/decelerate_quad"
     android:fromXDelta="-100%"
     android:toXDelta="0" />
