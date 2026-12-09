@@ -115,7 +115,7 @@ class WeldDeviceFragment : Fragment() {
         device.addPairingCallback(pairingCallback)
         device.removePluginsChangedListener(pluginsChangedListener)
         device.addPluginsChangedListener(pluginsChangedListener)
-        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner)
+        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner, androidx.lifecycle.Lifecycle.State.RESUMED)
     }
 
     override fun onResume() {

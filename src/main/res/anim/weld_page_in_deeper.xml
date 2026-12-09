@@ -6,8 +6,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 -->
 <!-- Opening a sub-page (a device, About): fades in while settling a few percent from the right. -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="220"
-    android:interpolator="@android:interpolator/decelerate_cubic">
+    android:duration="280"
+    android:interpolator="@android:interpolator/decelerate_quad">
     <alpha android:fromAlpha="0" android:toAlpha="1" />
-    <translate android:fromXDelta="6%" android:toXDelta="0" />
+    <translate android:fromXDelta="8%" android:toXDelta="0" />
 </set>

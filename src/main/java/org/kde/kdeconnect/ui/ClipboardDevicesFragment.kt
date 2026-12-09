@@ -120,7 +120,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         BackgroundService.instance?.isConnectedToNonCellularNetwork?.observe(viewLifecycleOwner) { connected ->
             isWifiAvailable = connected
         }
-        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner)
+        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner, androidx.lifecycle.Lifecycle.State.RESUMED)
         // Without the bottom bar (classic drawer layout) nothing else closes Add by IP on back;
         // with it, the bar's own callback is registered later and so is asked first.
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, addByIpBackCallback)

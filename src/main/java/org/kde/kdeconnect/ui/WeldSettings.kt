@@ -96,6 +96,8 @@ object WeldSettings {
                     override fun onMenuItemSelected(menuItem: android.view.MenuItem) = false
                 },
                 owner,
+                // Only while shown: a page on its way out must not add its buttons next to the new one's.
+                androidx.lifecycle.Lifecycle.State.RESUMED,
             )
         }
     }

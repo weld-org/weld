@@ -81,6 +81,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -138,6 +139,17 @@ class WeldBottomNav private constructor(
     private var lastDevice: String? = null
     private var lastSettingsEntry = ids.settings
 
+    /** The bar's tab for the current entry (-1 before the first one), and the direction of a tab
+     * change not yet animated: +1 to a tab further right, -1 to one further left, 0 none. */
+    private var currentTab = -1
+    private var pendingTabSlide = 0
+
+    private fun tabOf(entry: Int): Int = when {
+        entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId -> 0
+        entry == ids.settings || entry == ids.about -> 1
+        else -> 2 // the "More" tab
+    }
+
     /** With the bar, every device is opened from the Devices list, so back from one should return
      * there - upstream only does that for unconnected devices (connected ones are drawer entries). */
     val isActive: Boolean get() = active
@@ -173,6 +185,9 @@ class WeldBottomNav private constructor(
 
     fun onEntrySelected(entry: Int) {
         selectedEntry = entry
+        val tab = tabOf(entry)
+        if (currentTab != -1 && tab != currentTab) pendingTabSlide = if (tab > currentTab) 1 else -1
+        currentTab = tab
         when {
             entry == ids.devices || entry == ids.controls -> lastDevice = null
             entry >= ids.firstDeviceId -> lastDevice = currentDevice()
@@ -206,13 +221,23 @@ class WeldBottomNav private constructor(
         else -> fragment
     }
 
-    /** Page transitions (Settings > Animations): into a sub-page (a device, About) it fades in
-     * from slightly right, back out it drifts right and fades, between tabs a quick crossfade.
-     * Called with the page being left and upstream's page about to be shown. */
+    /** Page transitions (Settings > Animations): between tabs the pages slide side by side, in
+     * the direction of the tab tapped; into a sub-page (a device, About) it fades in from
+     * slightly right, back out it drifts right and fades; anything else a quick crossfade.
+     * Called with the page being left and upstream's page about to be shown.
+     *
+     * Reordering is allowed so the new page can hold its start until it's laid out (see
+     * [attach]): a heavy page (a connected device's lists) otherwise took longer to build than
+     * the whole animation, which then had already ended by its first frame. */
     fun animate(transaction: FragmentTransaction, from: Fragment?, to: Fragment) {
+        val slide = pendingTabSlide
+        pendingTabSlide = 0
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
+        transaction.setReorderingAllowed(true)
         fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment
         when {
+            slide > 0 -> transaction.setCustomAnimations(R.anim.weld_tab_in_from_right, R.anim.weld_tab_out_to_left)
+            slide < 0 -> transaction.setCustomAnimations(R.anim.weld_tab_in_from_left, R.anim.weld_tab_out_to_right)
             isSubPage(to) && !isSubPage(from) ->
                 transaction.setCustomAnimations(R.anim.weld_page_in_deeper, R.anim.weld_page_fade_out)
             !isSubPage(to) && isSubPage(from) ->
@@ -302,6 +327,15 @@ class WeldBottomNav private constructor(
                 override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
                     if (f.id == contentView.id) pageBackStateChanged()
                 }
+
+                // Each new page holds its entering animation until its first layout is done (a
+                // no-op unless the transaction allows reordering, see [animate]); capped, so a
+                // page that never lays out can't hold navigation up.
+                override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: android.os.Bundle?) {
+                    if (f.id != contentView.id) return
+                    f.postponeEnterTransition(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    v.doOnPreDraw { f.startPostponedEnterTransition() }
+                }
             },
             false,
         )
@@ -380,6 +414,13 @@ class WeldBottomNav private constructor(
                         contentPadding = PaddingValues(end = shift),
                         onClick = {
                             val here = onDevicesTab
+                            // Already on the list itself: nothing to reload (rebuilding it had both
+                            // pages' toolbar buttons showing for a moment) - only close Add by IP.
+                            val page = currentPage()
+                            if (here && page is ClipboardDevicesFragment) {
+                                page.handleWeldBack()
+                                return@Tab
+                            }
                             // Tapping the current tab goes to its top level; another tab, to where it was left.
                             val device = lastDevice
                             if (!here && device != null) openDevice(device) else open(ids.devices)
@@ -393,6 +434,7 @@ class WeldBottomNav private constructor(
                         contentPadding = PaddingValues(start = shift),
                         onClick = {
                             val here = entry == ids.settings || entry == ids.about
+                            if (here && currentPage() is SettingsFragment) return@Tab
                             open(if (here) ids.settings else lastSettingsEntry)
                         },
                     )
