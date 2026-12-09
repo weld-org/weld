@@ -47,6 +47,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -143,6 +147,11 @@ class WeldBottomNav private constructor(
      * change not yet animated: +1 to a tab further right, -1 to one further left, 0 none. */
     private var currentTab = -1
     private var pendingTabSlide = 0
+
+    /** The tab the bar shows as selected. Follows [currentTab] once the new page is laid out and
+     * starts its slide, not at the tap: building the page holds up the screen for a few frames,
+     * and a highlight sliding during them had its frames dropped and just jumped. */
+    private var shownTab by mutableIntStateOf(-1)
 
     private fun tabOf(entry: Int): Int = when {
         entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId -> 0
@@ -325,7 +334,9 @@ class WeldBottomNav private constructor(
         activity.supportFragmentManager.registerFragmentLifecycleCallbacks(
             object : FragmentManager.FragmentLifecycleCallbacks() {
                 override fun onFragmentResumed(fm: FragmentManager, f: Fragment) {
-                    if (f.id == contentView.id) pageBackStateChanged()
+                    if (f.id != contentView.id) return
+                    pageBackStateChanged()
+                    if (shownTab == -1) shownTab = currentTab // the first page: nothing to slide from
                 }
 
                 // Each new page holds its entering animation until its first layout is done (a
@@ -334,7 +345,10 @@ class WeldBottomNav private constructor(
                 override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: android.os.Bundle?) {
                     if (f.id != contentView.id) return
                     f.postponeEnterTransition(400, java.util.concurrent.TimeUnit.MILLISECONDS)
-                    v.doOnPreDraw { f.startPostponedEnterTransition() }
+                    v.doOnPreDraw {
+                        f.startPostponedEnterTransition()
+                        shownTab = currentTab
+                    }
                 }
             },
             false,
@@ -401,13 +415,21 @@ class WeldBottomNav private constructor(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val onDevicesTab = entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId
+                val onSettingsTab = entry == ids.settings || entry == ids.about
+                val tabCount = if (extraEntries.isEmpty()) 2 else 3
+                // What's highlighted follows the page on screen (see [shownTab]); what a tap does
+                // follows the entry already selected.
+                val selectedTab = shownTab.takeIf { it < tabCount } ?: -1
+                BoxWithConstraints(Modifier.padding(6.dp)) {
+                // The selection is one pill sliding from tab to tab (under the search button, when
+                // there is one), rather than each tab lighting up on its own.
+                TabIndicator(selectedTab, tabCount, maxWidth, Modifier.matchParentSize())
                 Row(
-                    modifier = Modifier.padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TAB_SPACING),
                 ) {
-                    val onDevicesTab = entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId
                     Tab(
-                        selected = onDevicesTab,
+                        selected = selectedTab == 0,
                         icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.devices),
                         modifier = Modifier.weight(1f),
@@ -427,13 +449,13 @@ class WeldBottomNav private constructor(
                         },
                     )
                     Tab(
-                        selected = entry == ids.settings || entry == ids.about,
+                        selected = selectedTab == 1,
                         icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
                         label = stringResource(R.string.settings),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(start = shift),
                         onClick = {
-                            val here = entry == ids.settings || entry == ids.about
+                            val here = onSettingsTab
                             if (here && currentPage() is SettingsFragment) return@Tab
                             open(if (here) ids.settings else lastSettingsEntry)
                         },
@@ -443,7 +465,7 @@ class WeldBottomNav private constructor(
                         var expanded by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {
                             Tab(
-                                selected = extras.any { it.id == entry },
+                                selected = selectedTab == 2,
                                 icon = { Icon(Icons.Default.MoreVert, null, Modifier.size(24.dp)) },
                                 label = stringResource(R.string.bottom_nav_more),
                                 onClick = { expanded = true },
@@ -462,6 +484,7 @@ class WeldBottomNav private constructor(
                             }
                         }
                     }
+                }
                 }
             }
             // The search's own button, optional (Settings): inside the bar, over the seam between
@@ -490,13 +513,16 @@ class WeldBottomNav private constructor(
         val scope = rememberCoroutineScope()
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
+        // Springs that settle rather than wobble, and the shadow sinking with the button instead
+        // of jumping, so a press reads as one smooth motion.
         val scale by animateFloatAsState(
-            if (pressed) 0.9f else 1f,
-            spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
+            if (pressed) 0.92f else 1f,
+            spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
             label = "searchPress",
         )
-        val container by animateColorAsState(if (pressed) colors.primary else colors.primaryContainer, tween(120), label = "searchFill")
-        val content by animateColorAsState(if (pressed) colors.onPrimary else colors.onPrimaryContainer, tween(120), label = "searchGlyph")
+        val elevation by animateDpAsState(if (pressed) 2.dp else 6.dp, tween(140), label = "searchShadow")
+        val container by animateColorAsState(if (pressed) colors.primary else colors.primaryContainer, tween(140), label = "searchFill")
+        val content by animateColorAsState(if (pressed) colors.onPrimary else colors.onPrimaryContainer, tween(140), label = "searchGlyph")
         val pulse = remember { Animatable(1f) }
         val turn = remember { Animatable(0f) }
         val ring = colors.primary
@@ -506,7 +532,7 @@ class WeldBottomNav private constructor(
         Surface(
             shape = CircleShape,
             color = Color.Transparent,
-            shadowElevation = if (pressed) 2.dp else 6.dp,
+            shadowElevation = elevation,
             // A rim in the bar's own colour sets it apart from the tab pill it partly covers.
             border = BorderStroke(3.dp, colors.surfaceContainerHigh),
             modifier = Modifier
@@ -531,8 +557,8 @@ class WeldBottomNav private constructor(
                     scope.launch {
                         launch { pulse.snapTo(0f); pulse.animateTo(1f, tween(480, easing = FastOutSlowInEasing)) }
                         launch {
-                            turn.animateTo(-20f, tween(110))
-                            turn.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
+                            turn.animateTo(-18f, tween(120, easing = FastOutSlowInEasing))
+                            turn.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow))
                         }
                         WeldSearch.open(activity)
                     }
@@ -550,6 +576,38 @@ class WeldBottomNav private constructor(
         }
     }
 
+    /**
+     * The selected tab's pill: a solid piece raised from the bar (a soft shadow, lit a touch from
+     * above, a hairline edge) that slides to the tab tapped - passing under the search button
+     * between the two - and fades away when no tab is selected.
+     */
+    @Composable
+    private fun TabIndicator(selectedTab: Int, tabCount: Int, rowWidth: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        val position by animateFloatAsState(
+            maxOf(selectedTab, 0).toFloat(),
+            tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing),
+            label = "tabIndicator",
+        )
+        val alpha by animateFloatAsState(if (selectedTab >= 0) 1f else 0f, tween(TAB_SLIDE_MS), label = "tabIndicatorAlpha")
+        val tabWidth = (rowWidth - TAB_SPACING * (tabCount - 1)) / tabCount
+        val container = colors.secondaryContainer
+        Box(
+            modifier.graphicsLayer { this.alpha = alpha },
+        ) {
+            Box(
+                Modifier
+                    .offset(x = (tabWidth + TAB_SPACING) * position)
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .shadow(3.dp, TAB_SHAPE, clip = false)
+                    .clip(TAB_SHAPE)
+                    .background(Brush.verticalGradient(listOf(lerp(container, Color.White, 0.06f), container, lerp(container, Color.Black, 0.05f))))
+                    .border(1.dp, colors.outlineVariant.copy(alpha = 0.35f), TAB_SHAPE),
+            )
+        }
+    }
+
     /** One tab: the selection highlight wraps icon *and* label as a single pill - Material3's
      * NavigationBarItem only highlights the icon, which left the label hanging outside it. */
     @Composable
@@ -562,22 +620,11 @@ class WeldBottomNav private constructor(
         contentPadding: PaddingValues = PaddingValues(0.dp),
     ) {
         val colors = MaterialTheme.colorScheme
-        val container by animateColorAsState(if (selected) colors.secondaryContainer else Color.Transparent, label = "tabContainer")
-        val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, label = "tabContent")
-        // The selected tab is a solid piece raised from the bar: a soft shadow, lit a touch from
-        // above, a hairline edge. The others lie flat in it.
-        val lift by animateDpAsState(if (selected) 3.dp else 0.dp, label = "tabLift")
-        val shape = RoundedCornerShape(22.dp)
+        // The highlight itself is [TabIndicator], sliding underneath; the tab only recolours.
+        val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, tween(TAB_SLIDE_MS), label = "tabContent")
         Column(
             modifier = modifier
-                .shadow(lift, shape, clip = false)
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(lerp(container, Color.White, if (selected) 0.06f else 0f), container, lerp(container, Color.Black, if (selected) 0.05f else 0f)),
-                    ),
-                )
-                .border(1.dp, colors.outlineVariant.copy(alpha = if (selected) 0.35f else 0f), shape)
+                .clip(TAB_SHAPE)
                 .clickable(onClick = onClick)
                 .padding(vertical = 8.dp)
                 .padding(contentPadding),
@@ -597,6 +644,10 @@ class WeldBottomNav private constructor(
     }
 
     companion object {
+        private val TAB_SPACING = 4.dp
+        private val TAB_SHAPE = RoundedCornerShape(22.dp)
+        /** As long as the pages' own slide (anim/weld_tab_*), so bar and page move as one. */
+        private const val TAB_SLIDE_MS = 170
         private const val KEY_CLASSIC_DRAWER = "weld_classic_navigation_drawer"
         // Matches the layout-w820dp qualifier: at and above this, upstream's sidebar layout is used.
         private const val SIDEBAR_MIN_WIDTH_DP = 820
