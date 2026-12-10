@@ -131,6 +131,15 @@ fun RecyclerView.addCardGroups() {
         override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
     })
 
+    // The cards are centred by offsets worked out from the list's width, and RecyclerView keeps
+    // each row's offsets until something marks them stale - a change of width alone doesn't. So
+    // when the width changes (the landscape rail moving sides, the cutout strip with it), they're
+    // all worked out again, or a row rebuilt at that moment (the switch just flipped) stays
+    // where the old width put it.
+    addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (right - left != oldRight - oldLeft) v.post { invalidateItemDecorations() }
+    }
+
     addItemDecoration(object : RecyclerView.ItemDecoration() {
         override fun getItemOffsets(outRect: Rect, view: android.view.View, parent: RecyclerView, state: RecyclerView.State) {
             val adapter = parent.adapter as? PreferenceGroupAdapter
