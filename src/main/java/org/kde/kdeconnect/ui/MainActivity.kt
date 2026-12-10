@@ -59,6 +59,7 @@ private const val MENU_ENTRY_DEVICE_FIRST_ID = 1000 //All subsequent ids are dev
 private const val MENU_ENTRY_DEVICE_UNKNOWN = 9999 //It's still a device, but we don't know which one yet
 private const val STATE_SELECTED_MENU_ENTRY = "selected_entry" //Saved only in onSaveInstanceState
 private const val STATE_SELECTED_DEVICE = "selected_device" //Saved persistently in preferences
+private const val STATE_WELD_LIST_DETAIL = "weld_list_detail" // Weld: saved only in onSaveInstanceState
 
 class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private val binding by lazy { ActivityMainBinding.inflate(layoutInflater) }
@@ -204,6 +205,14 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 mCurrentDevice = savedInstanceState.getString(STATE_SELECTED_DEVICE)
                 mCurrentMenuEntry = savedInstanceState.getInt(STATE_SELECTED_MENU_ENTRY, MENU_ENTRY_ADD_DEVICE)
                 mNavigationView.setCheckedItem(mCurrentMenuEntry)
+                // Weld: rotated between a device beside the list and a device as its own page -
+                // reopen it the way this screen shape shows it.
+                val device = mCurrentDevice
+                if (bottomNav?.isActive == true && device != null && mCurrentMenuEntry >= MENU_ENTRY_DEVICE_FIRST_ID &&
+                    savedInstanceState.getBoolean(STATE_WELD_LIST_DETAIL) != WeldBottomNav.isListDetail(this)
+                ) {
+                    onDeviceSelected(device, fromDeviceList = true)
+                }
             }
 
             isClipboardSyncTileLongPress() -> showDevicesPage()
@@ -470,6 +479,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SELECTED_DEVICE, mCurrentDevice)
         outState.putInt(STATE_SELECTED_MENU_ENTRY, mCurrentMenuEntry)
+        outState.putBoolean(STATE_WELD_LIST_DETAIL, WeldBottomNav.isListDetail(this)) // Weld
         tileVisit.onSaveInstanceState(outState) // Weld
     }
 

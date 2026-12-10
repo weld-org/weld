@@ -31,10 +31,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import org.kde.kdeconnect.ui.compose.screen.clipboard.TWO_PANE_MIN_WIDTH
+import org.kde.kdeconnect.ui.compose.screen.clipboard.isTwoPane
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
@@ -219,14 +222,42 @@ fun WeldDeviceScreen(
         }
     }
 
+    // A search result's row is only built once its section is on screen (a lazy list builds no
+    // more than it shows): the list first scrolls to the section, the row then brings itself
+    // fully into view. Needed on short screens - sideways, the Actions section alone can push
+    // Features out of sight.
+    val sectionKey = when {
+        highlightFeature != null -> "features"
+        highlightAction != null -> "actions"
+        else -> null
+    }
+    val singleState = rememberLazyListState()
+    val leftState = rememberLazyListState()
+    val rightState = rememberLazyListState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val spacing = Arrangement.spacedBy(12.dp)
-        if (maxWidth >= TWO_PANE_MIN_WIDTH) {
+        val twoPane = isTwoPane(constraints)
+        LaunchedEffect(sectionKey, twoPane) {
+            sectionKey ?: return@LaunchedEffect
+            // Where the section is: after the status card, Actions (when there are any) and then
+            // Features in one column; with two, Actions under the status card on the left,
+            // Features at the top of the right.
+            val (state, index) = when {
+                !twoPane -> singleState to (if (sectionKey == "features" && actions.isNotEmpty()) 2 else 1)
+                sectionKey == "features" -> rightState to 0
+                else -> leftState to 1
+            }
+            // Once the list has its items.
+            snapshotFlow { state.layoutInfo.totalItemsCount }.first { it > index }
+            state.animateScrollToItem(index)
+        }
+        if (twoPane) {
             // Wide (landscape, tablets): two columns, each scrolling on its own - what you do with
             // the device on one side, how it's set up on the other - instead of one long column
             // stretched across the width.
             Row(Modifier.fillMaxSize()) {
                 LazyColumn(
+                    state = leftState,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 16.dp + bottomInset),
                     verticalArrangement = spacing,
@@ -235,6 +266,7 @@ fun WeldDeviceScreen(
                     actionsSection()
                 }
                 LazyColumn(
+                    state = rightState,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     contentPadding = PaddingValues(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
                     verticalArrangement = spacing,
@@ -245,6 +277,7 @@ fun WeldDeviceScreen(
             }
         } else {
             LazyColumn(
+                state = singleState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
                 verticalArrangement = spacing,

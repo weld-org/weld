@@ -196,6 +196,9 @@ class WeldBottomNav private constructor(
     interface BackHandler {
         val hasWeldBack: Boolean
         fun handleWeldBack(): Boolean
+        /** Whether the toolbar shows the back arrow for it (not, eg., for clearing the Devices
+         * page's selected device beside the list, which isn't a page of its own). */
+        val weldBackShowsArrow: Boolean get() = hasWeldBack
     }
 
     /** The page on screen. Not findFragmentById: hidden tab pages (see [show]) share the container. */
@@ -235,6 +238,8 @@ class WeldBottomNav private constructor(
         val from = currentPage()
         val tag = keptTag(page)
         val kept = tag?.let { fm.findFragmentByTag(it) }?.takeIf { tag !in stalePages && !it.isRemoving }
+        // The Devices page beside its device (list-detail): the kept page takes the device asked for.
+        if (kept is ClipboardDevicesFragment && page is ClipboardDevicesFragment) kept.select(page.requestedDevice)
         val transaction = fm.beginTransaction()
         animate(transaction, from, fragment)
         if (kept != null && kept === from) {
@@ -289,8 +294,11 @@ class WeldBottomNav private constructor(
     private fun updateUpArrow() {
         if (!active) return
         val entry = selectedEntry
-        val pageBack = (currentPage() as? BackHandler)?.hasWeldBack == true
-        activity.supportActionBar?.setDisplayHomeAsUpEnabled(entry >= ids.firstDeviceId || entry == ids.about || pageBack)
+        val page = currentPage()
+        val pageBack = (page as? BackHandler)?.weldBackShowsArrow == true
+        // A device beside the list (list-detail) is still the Devices tab's top level.
+        val devicePage = entry >= ids.firstDeviceId && page !is ClipboardDevicesFragment
+        activity.supportActionBar?.setDisplayHomeAsUpEnabled(devicePage || entry == ids.about || pageBack)
     }
 
     /**
@@ -302,6 +310,8 @@ class WeldBottomNav private constructor(
     fun substitute(fragment: Fragment): Fragment = when {
         !active -> fragment
         fragment is PairingFragment -> ClipboardDevicesFragment()
+        // Wide enough for both: the device opens beside the list, on the Devices page itself.
+        fragment is DeviceFragment && isListDetail(activity) -> ClipboardDevicesFragment.showing(WeldDeviceFragment.deviceIdOf(fragment))
         fragment is DeviceFragment -> WeldDeviceFragment.from(fragment)
         fragment is org.kde.kdeconnect.ui.about.AboutFragment -> WeldAboutFragment()
         else -> fragment
@@ -511,8 +521,17 @@ class WeldBottomNav private constructor(
             }
             insets
         }
+        // The toolbar tints once the page scrolls under it; the band carries on across the rail's
+        // column, rather than stopping short beside the rail.
+        val appBar = pageColumn.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.toolbar_layout)
+        appBar?.addLiftOnScrollListener { _, color -> toolbarBandColor = Color(color) }
+        appBar?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> toolbarBandHeight = v.bottom }
         barView.setContent { KdeTheme(activity) { Rail() } }
     }
+
+    /** The toolbar's lifted colour and its height (status bar included), see [attachRail]. */
+    private var toolbarBandColor by mutableStateOf(Color.Transparent)
+    private var toolbarBandHeight by mutableIntStateOf(0)
 
     /** What the Devices tab does when tapped. */
     private fun onDevicesTab() {
@@ -596,6 +615,9 @@ class WeldBottomNav private constructor(
         Column(
             Modifier
                 .fillMaxHeight()
+                .drawBehind {
+                    drawRect(toolbarBandColor, size = androidx.compose.ui.geometry.Size(size.width, toolbarBandHeight.toFloat()))
+                }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.Center,
@@ -867,6 +889,14 @@ class WeldBottomNav private constructor(
 
         /** Weld's navigation, on every screen size - unless the classic design is chosen. */
         fun isEnabled(context: Context): Boolean = !isClassicDrawerPreferred(context)
+
+        /** From this window width on (Material's "expanded"), a device opens beside the Devices
+         * list instead of in its place. */
+        private const val LIST_DETAIL_MIN_WIDTH_DP = 840
+
+        /** Whether the Devices page shows the list and the selected device side by side. */
+        fun isListDetail(context: Context): Boolean =
+            isEnabled(context) && usesRail(context) && context.resources.configuration.screenWidthDp >= LIST_DETAIL_MIN_WIDTH_DP
 
         /** The rail rather than the bottom bar: sideways, or a wide window either way up. */
         fun usesRail(context: Context): Boolean {

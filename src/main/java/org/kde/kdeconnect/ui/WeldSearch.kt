@@ -176,6 +176,13 @@ object WeldSearch {
         }
     }
 
+    /** Whether a result asked to show an action or feature of [deviceId], not yet taken. */
+    fun hasDeviceHighlight(deviceId: String): Boolean {
+        val target = pending
+        return (target is Target.DeviceAction && target.deviceId == deviceId) ||
+            (target is Target.DeviceFeature && target.deviceId == deviceId)
+    }
+
     /** For the device page: an action or feature of [deviceId] a result asked to show. */
     fun takeDeviceHighlight(deviceId: String): Target? {
         val target = pending

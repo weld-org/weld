@@ -193,7 +193,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            if (maxWidth >= org.kde.kdeconnect.ui.compose.screen.clipboard.TWO_PANE_MIN_WIDTH) {
+            if (org.kde.kdeconnect.ui.compose.screen.clipboard.isTwoPane(constraints)) {
                 // Wide (landscape, tablets): the icon and name beside the cards rather than above
                 // them - sideways they took the whole first screen.
                 Row(Modifier.fillMaxSize()) {

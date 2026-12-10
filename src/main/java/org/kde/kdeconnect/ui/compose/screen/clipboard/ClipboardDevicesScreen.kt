@@ -152,6 +152,8 @@ private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.ja
 fun ClipboardDevicesPageContent(
     onOpenDevice: (Device) -> Unit,
     modifier: Modifier = Modifier,
+    // The device open beside the list (list-detail): its row is marked.
+    selectedDeviceId: String? = null,
     optionsOpen: Boolean = false,
     onCloseOptions: () -> Unit = {},
     onOptionsChanged: (DeviceListOptions) -> Unit = {},
@@ -199,6 +201,7 @@ fun ClipboardDevicesPageContent(
                 }
             },
             onOpenDevice = onOpenDevice,
+            selectedDeviceId = selectedDeviceId,
             header = header,
             // A normal launch within our own task - back returns here, unlike the popup path.
             onOpenSettings = { device, pluginKey ->
@@ -212,7 +215,7 @@ fun ClipboardDevicesPageContent(
         )
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        if (maxWidth >= TWO_PANE_MIN_WIDTH) {
+        if (isTwoPane(constraints)) {
             // Wide (landscape, tablets): the sync tile in a column of its own, so the devices get
             // the page's whole height - sideways, the tile on top left little room for them.
             Row(Modifier.fillMaxSize()) {
@@ -462,6 +465,7 @@ private fun ClipboardDeviceList(
     options: DeviceListOptions = DeviceListOptions(),
     // Section headings (Pinned, Connected, ...) when more than one section is there.
     sections: Boolean = false,
+    selectedDeviceId: String? = null,
     // Long-press on a row pins it to the top / unpins it (the page; the popup has no pins).
     onTogglePin: ((Device) -> Unit)? = null,
     header: @Composable (isEmpty: Boolean) -> Unit = {},
@@ -604,6 +608,7 @@ private fun ClipboardDeviceList(
                         comfortable = comfortable,
                         pinned = device.deviceId in options.pinned,
                         onTogglePin = onTogglePin?.let { { it(device) } },
+                        selected = device.deviceId == selectedDeviceId,
                     )
                 }
             }
@@ -835,6 +840,7 @@ private fun DeviceRow(
     comfortable: Boolean,
     pinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -883,11 +889,18 @@ private fun DeviceRow(
     // handle their own taps first.
     val pinLabel = stringResource(if (pinned) R.string.weld_devices_unpin else R.string.weld_devices_pin)
     Box {
+    // The device open beside the list: tinted, with an accent edge.
+    val rowColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        label = "rowSelected",
+    )
     Surface(
         shape = rowShape,
+        color = rowColor,
         // A touch more raised than the page's other cards: the devices are what the page is about.
-        tonalElevation = 4.dp,
+        tonalElevation = if (selected) 0.dp else 4.dp,
         shadowElevation = 5.dp,
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
     Row(
@@ -1233,6 +1246,18 @@ private fun Modifier.fadeEdges(top: Dp, bottom: Dp): Modifier = this
     }
 
 /** From this page width on, the Devices page and a device's page lay out side by side. */
-val TWO_PANE_MIN_WIDTH = 600.dp
+private val TWO_PANE_MIN_WIDTH = 600.dp
+
+/**
+ * Whether a page laid out within [constraints] (a BoxWithConstraints') is wide enough for two
+ * columns. An unbounded width doesn't count: a View parent can measure a page that way once, in
+ * passing (a baseline-aligned LinearLayout does), and taking it for "wide" swapped the layout to
+ * two columns and back - rebuilding the list, which lost any drag under way.
+ */
+@Composable
+fun isTwoPane(constraints: androidx.compose.ui.unit.Constraints): Boolean {
+    if (!constraints.hasBoundedWidth) return false
+    return with(androidx.compose.ui.platform.LocalDensity.current) { constraints.maxWidth.toDp() } >= TWO_PANE_MIN_WIDTH
+}
 /** The Devices page's side column, with the sync tile. */
 private val SIDE_PANE_WIDTH = 300.dp

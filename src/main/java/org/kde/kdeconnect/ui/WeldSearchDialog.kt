@@ -126,11 +126,21 @@ class WeldSearchDialog : DialogFragment() {
      * always has exactly what that page has, upstream's settings and Weld's alike.
      */
     private fun appSettings(): PreferenceGroup? = runCatching {
+        // Building the page sets the toolbar's title to "Settings" (upstream's page does that as
+        // its view is made); the page underneath the search keeps its own.
+        val bar = (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar
+        val title = bar?.title
+        val subtitle = bar?.subtitle
         val page = SettingsFragment()
-        childFragmentManager.beginTransaction().add(page, "weld_search_settings").commitNow()
-        val screen = page.preferenceScreen
-        childFragmentManager.beginTransaction().remove(page).commitNow()
-        screen
+        try {
+            childFragmentManager.beginTransaction().add(page, "weld_search_settings").commitNow()
+            val screen = page.preferenceScreen
+            childFragmentManager.beginTransaction().remove(page).commitNow()
+            screen
+        } finally {
+            bar?.title = title
+            bar?.subtitle = subtitle
+        }
     }.onFailure { android.util.Log.w("KdeClipBridge", "Search: couldn't read the settings", it) }.getOrNull()
 
     override fun onStart() {

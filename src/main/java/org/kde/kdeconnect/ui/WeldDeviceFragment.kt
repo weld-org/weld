@@ -25,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.view.MenuProvider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.animation.togetherWith
 import androidx.fragment.app.Fragment
@@ -57,6 +59,10 @@ import org.kde.kdeconnect_tp.R
 class WeldDeviceFragment : Fragment() {
 
     private val deviceId: String by lazy { requireArguments().getString(ARG_DEVICE_ID)!! }
+
+    /** Shown beside the Devices list (list-detail, see ClipboardDevicesFragment) rather than as a
+     * page of its own: the toolbar, its buttons and back stay the Devices page's. */
+    private val embedded: Boolean get() = parentFragment is ClipboardDevicesFragment
     private val device: Device? get() = KdeConnect.getInstance().getDevice(deviceId)
 
     // Bumped whenever the device's plugins or pairing change, re-reading everything shown.
@@ -94,11 +100,13 @@ class WeldDeviceFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         // Back (and the toolbar's up arrow) returns to the Devices list.
-        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                (activity as? MainActivity)?.onDeviceSelected(null)
-            }
-        })
+        if (!embedded) {
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    (activity as? MainActivity)?.onDeviceSelected(null)
+                }
+            })
+        }
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { KdeTheme(requireContext()) { PageContent() } }
@@ -115,15 +123,17 @@ class WeldDeviceFragment : Fragment() {
         device.addPairingCallback(pairingCallback)
         device.removePluginsChangedListener(pluginsChangedListener)
         device.addPluginsChangedListener(pluginsChangedListener)
-        requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner, androidx.lifecycle.Lifecycle.State.RESUMED)
+        if (!embedded) requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner, androidx.lifecycle.Lifecycle.State.RESUMED)
     }
 
     override fun onResume() {
         super.onResume()
         val device = device ?: return
-        (activity as? AppCompatActivity)?.supportActionBar?.apply {
-            title = device.name
-            subtitle = null
+        if (!embedded) {
+            (activity as? AppCompatActivity)?.supportActionBar?.apply {
+                title = device.name
+                subtitle = null
+            }
         }
         // Once in-app, there is no point in keep displaying the notification if any
         device.hidePairingNotification()
@@ -163,7 +173,10 @@ class WeldDeviceFragment : Fragment() {
             WeldPairing.request(context, device, showMessage)
             refresh()
         }
-        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+        // Beside the list, the device's name heads its pane (the toolbar says "Devices").
+        if (embedded) PaneTitle(device)
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().weight(1f)) {
         androidx.compose.animation.AnimatedContent(
             targetState = ready,
             transitionSpec = {
@@ -227,6 +240,20 @@ class WeldDeviceFragment : Fragment() {
                 .padding(bottom = org.kde.kdeconnect.extensions.safeDrawingBottomPadding().calculateBottomPadding()),
         )
         }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun PaneTitle(device: Device) {
+        androidx.compose.material3.Text(
+            device.name,
+            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+            // Not on a Surface, so no content colour to inherit.
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = androidx.compose.ui.Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        )
     }
 
     @androidx.compose.runtime.Composable
@@ -337,6 +364,11 @@ class WeldDeviceFragment : Fragment() {
         private const val ARG_DEVICE_ID = "deviceId"
 
         fun from(upstream: DeviceFragment): WeldDeviceFragment = WeldDeviceFragment().apply { arguments = upstream.arguments }
+
+        fun forDevice(deviceId: String): WeldDeviceFragment =
+            WeldDeviceFragment().apply { arguments = android.os.Bundle().apply { putString(ARG_DEVICE_ID, deviceId) } }
+
+        fun deviceIdOf(upstream: DeviceFragment): String? = upstream.arguments?.getString(ARG_DEVICE_ID)
 
         /** Upstream's menu entries carry no icon; the ones it ships get one by plugin so the list
          * reads evenly (here and in the search's results). */

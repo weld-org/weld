@@ -27,6 +27,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,20 @@ import org.kde.kdeconnect_tp.R
  * composables for them so they look the same and pick up upstream's future changes.
  */
 class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
+    /** List and selected device side by side (WeldBottomNav.isListDetail): set per view. */
+    private var listDetail = false
+    /** The device shown beside the list (list-detail only), null for none. */
+    private var selectedDevice by mutableStateOf<String?>(null)
+    /** The device this page was opened for, see [showing]. */
+    val requestedDevice: String? get() = arguments?.getString(ARG_SELECTED_DEVICE)
+    private var listView: View? = null
+    private var devicePane: View? = null
+    private var placeholderView: View? = null
+
+    private fun updatePlaceholder() {
+        placeholderView?.visibility = if (selectedDevice == null) View.VISIBLE else View.GONE
+    }
+
     /** "Add by IP", opened in place from the toolbar's IP+ button so the bottom bar stays. */
     private var showingAddByIp by mutableStateOf(false)
     /** Each opening gets a fresh view model, so its hosts are pinged again. */
@@ -86,7 +102,120 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             if (granted) BackgroundService.ForceRefreshConnections(requireContext())
         }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        selectedDevice = savedInstanceState?.getString(ARG_SELECTED_DEVICE) ?: requestedDevice
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(ARG_SELECTED_DEVICE, selectedDevice)
+    }
+
+    /**
+     * The list, and - wide enough for both (list-detail) - the selected device's page beside it,
+     * or a hint to pick one. The pane is there either way (hidden when not used), so a device
+     * page restored from before a rotation always finds its place.
+     */
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val ctx = requireContext()
+        listDetail = WeldBottomNav.isListDetail(ctx)
+        val list = listContent()
+        // The hint and the device page each in a view of their own, the hint gone while a device shows.
+        val placeholder = ComposeView(ctx).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { KdeTheme(ctx) { PanePlaceholder() } }
+        }
+        placeholderView = placeholder
+        val pane = android.widget.FrameLayout(ctx).apply {
+            addView(placeholder)
+            addView(android.widget.FrameLayout(ctx).apply { id = R.id.weld_device_pane })
+        }
+        updatePlaceholder()
+        listView = list
+        devicePane = pane
+        return android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            // Not baseline-aligned (a LinearLayout's default): finding the pane's baseline measured
+            // it once more with no size limits at all, which threw the device page's list away
+            // under the finger - it wouldn't scroll, nor scroll to a search result.
+            isBaselineAligned = false
+            addView(list)
+            addView(pane, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            updatePanes()
+        }
+    }
+
+    /** Sizes the list and the device pane for the current mode (Add by IP takes the whole page). */
+    private fun updatePanes() {
+        val list = listView ?: return
+        val pane = devicePane ?: return
+        val split = listDetail && !showingAddByIp
+        pane.visibility = if (split) View.VISIBLE else View.GONE
+        list.layoutParams = if (split) {
+            android.widget.LinearLayout.LayoutParams(listPaneWidth(), ViewGroup.LayoutParams.MATCH_PARENT)
+        } else {
+            android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+    }
+
+    /** About two fifths of the page, within what a device row needs and what still reads as a list. */
+    private fun listPaneWidth(): Int {
+        val config = resources.configuration
+        val pageDp = config.screenWidthDp - RAIL_ALLOWANCE_DP
+        val dp = (pageDp * 0.42f).coerceIn(300f, 420f)
+        return (dp * resources.displayMetrics.density).toInt()
+    }
+
+    /** Shows [deviceId]'s page beside the list (list-detail), or the hint for none. */
+    fun select(deviceId: String?) {
+        val current = childFragmentManager.findFragmentById(R.id.weld_device_pane)
+        val showing = (current as? WeldDeviceFragment)?.arguments?.getString(ARG_DEVICE_ID)
+        // Asked again for the device already shown: only rebuilt if a search result wants a
+        // feature or action of it pointed out (the page picks that up when built).
+        val unchanged = deviceId == selectedDevice && showing == deviceId &&
+            (deviceId == null || !WeldSearch.hasDeviceHighlight(deviceId))
+        selectedDevice = deviceId
+        updatePlaceholder()
+        if (!listDetail || view == null || unchanged || childFragmentManager.isStateSaved) {
+            WeldBottomNav.of(activity)?.pageBackStateChanged()
+            return
+        }
+        val transaction = childFragmentManager.beginTransaction()
+        if (WeldSettings.isAnimationsEnabled(requireContext())) {
+            transaction.setCustomAnimations(R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_out_fast)
+        }
+        if (deviceId == null) current?.let(transaction::remove)
+        else transaction.replace(R.id.weld_device_pane, WeldDeviceFragment.forDevice(deviceId))
+        transaction.commit()
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
+    }
+
+    @Composable
+    private fun PanePlaceholder() {
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxSize().padding(32.dp),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(R.drawable.ic_phonelink_36dp),
+                    contentDescription = null,
+                    tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = androidx.compose.ui.Modifier.size(56.dp),
+                )
+                androidx.compose.material3.Text(
+                    stringResource(R.string.weld_devices_pane_empty),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = androidx.compose.ui.Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+    }
+
+    private fun listContent(): View =
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -111,6 +240,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                                 onOpenDevice = { device ->
                                     (activity as? MainActivity)?.onDeviceSelected(device.deviceId, fromDeviceList = true)
                                 },
+                                selectedDeviceId = if (listDetail) selectedDevice else null,
                                 optionsOpen = showingListOptions,
                                 onCloseOptions = { showingListOptions = false },
                                 onOptionsChanged = { options ->
@@ -127,6 +257,15 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val restored = childFragmentManager.findFragmentById(R.id.weld_device_pane)
+        if (!listDetail) {
+            // From before a rotation to a narrower screen: MainActivity reopens it as a page.
+            restored?.let { childFragmentManager.beginTransaction().remove(it).commit() }
+        } else if (restored == null && selectedDevice != null) {
+            val wanted = selectedDevice
+            selectedDevice = null
+            select(wanted)
+        }
         listOptionsCustomized = !org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceListOptions.load(requireContext()).isDefault
         BackgroundService.instance?.isConnectedToNonCellularNetwork?.observe(viewLifecycleOwner) { connected ->
             isWifiAvailable = connected
@@ -198,9 +337,16 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
-    override val hasWeldBack: Boolean get() = showingAddByIp
+    override val hasWeldBack: Boolean get() = showingAddByIp || (listDetail && selectedDevice != null)
+
+    // Clearing the device beside the list isn't going back a page: no arrow for it.
+    override val weldBackShowsArrow: Boolean get() = showingAddByIp
 
     override fun handleWeldBack(): Boolean {
+        if (!showingAddByIp && listDetail && selectedDevice != null) {
+            (activity as? MainActivity)?.onDeviceSelected(null)
+            return true
+        }
         if (!showingAddByIp) return false
         setAddByIp(false)
         // Pick up hosts added or changed while it was open.
@@ -211,6 +357,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private fun setAddByIp(show: Boolean) {
         if (show) addByIpSession++
         showingAddByIp = show
+        updatePanes()
         addByIpBackCallback.isEnabled = show
         updateTitle()
         requireActivity().invalidateOptionsMenu()
@@ -302,5 +449,15 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     companion object {
         // Shared with upstream's PairingFragment, so "already asked once" is remembered across both.
         private const val PERMISSION_PREFS = "permission_prefs"
+        private const val ARG_SELECTED_DEVICE = "weld_selected_device"
+        // WeldDeviceFragment's (and upstream's DeviceFragment's) argument key.
+        private const val ARG_DEVICE_ID = "deviceId"
+        /** The rail and its margins, taken off the window's width (see WeldBottomNav). */
+        private const val RAIL_ALLOWANCE_DP = 104
+
+        /** The Devices page with [deviceId] beside the list (list-detail), or none. */
+        fun showing(deviceId: String?) = ClipboardDevicesFragment().apply {
+            arguments = Bundle().apply { putString(ARG_SELECTED_DEVICE, deviceId) }
+        }
     }
 }
