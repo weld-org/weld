@@ -35,6 +35,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
@@ -711,10 +713,16 @@ class WeldBottomNav private constructor(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // The room for it opens smoothly, the tabs gliding aside, as the button pops into the
+            // gap; leaving, it shrinks away first and then the gap closes behind it.
             AnimatedVisibility(
                 visible = showSearch,
-                enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = scaleOut(tween(160)) + fadeOut(tween(160)),
+                enter = expandVertically(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                    expandFrom = Alignment.CenterVertically,
+                ) + scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.3f) + fadeIn(),
+                exit = scaleOut(tween(160), targetScale = 0.3f) + fadeOut(tween(160)) +
+                    shrinkVertically(tween(280, delayMillis = 100, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically),
             ) {
                 Box(Modifier.padding(bottom = 16.dp)) { SearchButton() }
             }
