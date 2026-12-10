@@ -27,6 +27,7 @@ object WeldSettings {
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
     private const val KEY_SEARCH_IN_BAR = "weld_search_in_bar"
+    const val KEY_RAIL_ON_RIGHT = "weld_rail_on_right"
     private const val KEY_OFFLINE_CLIPBOARD = "weld_offline_clipboard_changeable"
     private const val KEY_SYNC_CARD_COMPACT = "weld_sync_card_compact"
 
@@ -46,6 +47,13 @@ object WeldSettings {
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SEARCH_IN_BAR, false)
 
     /** Devices page: section headings (Pinned, Connected, ...) over the groups of devices. */
+    /** Sideways and on wide screens: the tabs' rail on the right of the screen instead of the left. */
+    fun isRailOnRight(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_RAIL_ON_RIGHT, false)
+
+    fun setRailOnRight(context: Context, value: Boolean) =
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(KEY_RAIL_ON_RIGHT, value).apply()
+
     fun isDeviceSectionsShown(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SECTIONS, true)
 
@@ -220,6 +228,17 @@ object WeldSettings {
                     setOnPreferenceChangeListener { _, _ ->
                         // After the value is saved, so the bar reads the new one.
                         fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
+                        true
+                    }
+                })
+                add(Group.APPEARANCE to SwitchPreference(context).apply {
+                    key = KEY_RAIL_ON_RIGHT
+                    setDefaultValue(false)
+                    setTitle(R.string.settings_rail_on_right_title)
+                    setSummary(R.string.settings_rail_on_right_summary)
+                    setOnPreferenceChangeListener { _, _ ->
+                        // After the value is saved, so the rail reads the new one.
+                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.railSideChanged() }
                         true
                     }
                 })

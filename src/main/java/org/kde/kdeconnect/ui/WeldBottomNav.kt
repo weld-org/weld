@@ -67,6 +67,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.absolutePadding
+import android.view.ViewGroup
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -84,8 +87,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -511,12 +516,17 @@ class WeldBottomNav private constructor(
      * Neither did before: upstream's pages assume portrait, where those are only at the top and
      * bottom. */
     private fun attachRail() {
+        // Toolbar and page share the row with the rail, on whichever side it is (see [placeRail]):
+        // the page takes the room the rail leaves. Not baseline-aligned: that measures a weighted
+        // child once more with no size limits (see ClipboardDevicesFragment).
+        (pageColumn.parent as? android.widget.LinearLayout)?.isBaselineAligned = false
+        pageColumn.layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        placeRail(animated = false)
         ViewCompat.setOnApplyWindowInsetsListener(pageColumn) { v, insets ->
             val sides = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val rtl = v.layoutDirection == View.LAYOUT_DIRECTION_RTL
             when {
                 !active -> v.setPadding(0, 0, 0, 0)
-                rtl -> v.setPadding(sides.left, 0, 0, 0)
+                railOnRight -> v.setPadding(sides.left, 0, 0, 0)
                 else -> v.setPadding(0, 0, sides.right, 0)
             }
             insets
@@ -524,9 +534,82 @@ class WeldBottomNav private constructor(
         // The toolbar tints once the page scrolls under it; the band carries on across the rail's
         // column, rather than stopping short beside the rail.
         val appBar = pageColumn.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.toolbar_layout)
-        appBar?.addLiftOnScrollListener { _, color -> toolbarBandColor = Color(color) }
-        appBar?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> toolbarBandHeight = v.bottom }
+        // ...and on the far side too, across the strip the page keeps clear of a camera cutout.
+        val edgeBand = object : android.graphics.drawable.Drawable() {
+            val paint = android.graphics.Paint()
+            override fun draw(canvas: android.graphics.Canvas) {
+                if (!active) return
+                val v = pageColumn
+                paint.color = toolbarBandColor.toArgb()
+                val h = toolbarBandHeight.toFloat()
+                if (v.paddingLeft > 0) canvas.drawRect(0f, 0f, v.paddingLeft.toFloat(), h, paint)
+                if (v.paddingRight > 0) canvas.drawRect((v.width - v.paddingRight).toFloat(), 0f, v.width.toFloat(), h, paint)
+            }
+            override fun setAlpha(alpha: Int) {}
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
+        pageColumn.foreground = edgeBand
+        appBar?.addLiftOnScrollListener { _, color ->
+            toolbarBandColor = Color(color)
+            edgeBand.invalidateSelf()
+        }
+        appBar?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            toolbarBandHeight = v.bottom
+            edgeBand.invalidateSelf()
+        }
         barView.setContent { KdeTheme(activity) { Rail() } }
+    }
+
+    /** Settings > Bar on the right side: the rail's side of the screen (left or right as seen,
+     * whatever the language's direction). */
+    private var railOnRight by mutableStateOf(WeldSettings.isRailOnRight(activity))
+
+    /** Re-reads the rail's side (changed in Settings, or by the rail's own arrow) and moves it there. */
+    fun railSideChanged() {
+        val onRight = WeldSettings.isRailOnRight(activity)
+        if (onRight == railOnRight) return
+        railOnRight = onRight
+        if (active && rail) placeRail(animated = WeldSettings.isAnimationsEnabled(activity))
+    }
+
+    /** The rail's arrow: to the other side, saved like the setting (and shown on the Settings
+     * page at once, if that's the page beside it). */
+    private fun moveRailToOtherSide() {
+        val onRight = !railOnRight
+        WeldSettings.setRailOnRight(activity, onRight)
+        (currentPage() as? androidx.preference.PreferenceFragmentCompat)
+            ?.findPreference<androidx.preference.TwoStatePreference>(WeldSettings.KEY_RAIL_ON_RIGHT)
+            ?.isChecked = onRight
+        railSideChanged()
+    }
+
+    /** Puts the rail before or after the page in the row, so it's on [railOnRight]'s side; the
+     * move slides it across, the page sliding the other way. */
+    private fun placeRail(animated: Boolean) {
+        val row = barView.parent as? ViewGroup ?: return
+        // A row lays out from the right in right-to-left languages.
+        val rtl = row.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val railFirst = railOnRight == rtl
+        if ((row.indexOfChild(barView) < row.indexOfChild(pageColumn)) == railFirst) return
+        if (animated) {
+            android.transition.TransitionManager.beginDelayedTransition(
+                row,
+                android.transition.ChangeBounds().apply {
+                    // Only these two: inside them, lists rebuilding rows at the same moment (a
+                    // Settings switch flipping) would be left where the slide caught them.
+                    addTarget(barView)
+                    addTarget(pageColumn)
+                    duration = tabSlideMs(activity) * 2L
+                    interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+                },
+            )
+        }
+        row.removeView(barView)
+        val pageAt = row.indexOfChild(pageColumn)
+        row.addView(barView, if (railFirst) pageAt else pageAt + 1)
+        ViewCompat.requestApplyInsets(pageColumn)
     }
 
     /** The toolbar's lifted colour and its height (status bar included), see [attachRail]. */
@@ -612,14 +695,19 @@ class WeldBottomNav private constructor(
         val showSearch = searchInBar && extraEntries.isEmpty()
         val tabCount = if (extraEntries.isEmpty()) 2 else 3
         val selectedTab = shownTab.takeIf { it < tabCount } ?: -1
+        val onRight = railOnRight
         Column(
             Modifier
                 .fillMaxHeight()
                 .drawBehind {
                     drawRect(toolbarBandColor, size = androidx.compose.ui.geometry.Size(size.width, toolbarBandHeight.toFloat()))
                 }
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                // Clear of the camera cutout and a sideways navigation bar on its own side - which
+                // side that is depends on which way the phone was turned.
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + if (onRight) WindowInsetsSides.Right else WindowInsetsSides.Left),
+                )
+                .absolutePadding(left = if (onRight) 4.dp else 12.dp, right = if (onRight) 12.dp else 4.dp, top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -643,6 +731,53 @@ class WeldBottomNav private constructor(
                         TabItems(selectedTab, Modifier.fillMaxWidth().height(RAIL_TAB_HEIGHT))
                     }
                 }
+            }
+            SideArrow(onRight, Modifier.padding(top = 12.dp))
+        }
+    }
+
+    /**
+     * A small round arrow under the rail, pointing to the other side of the screen: tapped, the
+     * rail moves there (Settings > Bar on the right side). The arrow turns round as the rail
+     * crosses, so it always points where a tap would send it.
+     */
+    @Composable
+    private fun SideArrow(onRight: Boolean, modifier: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        val haptics = LocalHapticFeedback.current
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        // The glyph is mirrored in right-to-left languages; turned so it points left or right as seen.
+        val pointsRightUnturned = !rtl
+        val turn by animateFloatAsState(
+            if (pointsRightUnturned == !onRight) 0f else 180f,
+            tween(tabSlideMs(activity) * 2, easing = FastOutSlowInEasing),
+            label = "railArrow",
+        )
+        val label = stringResource(if (onRight) R.string.weld_rail_move_left else R.string.weld_rail_move_right)
+        Surface(
+            shape = CircleShape,
+            color = colors.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 4.dp,
+            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+            modifier = modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) {
+                    haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    moveRailToOtherSide()
+                }
+                .semantics { contentDescription = label },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    // Read while composing, not in a layer block: moving the rail across re-parents this view,
+                    // and a layer then stops noticing the angle change.
+                    modifier = Modifier.size(22.dp).rotate(turn),
+                )
             }
         }
     }

@@ -220,6 +220,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_settings_group_help">Help</string>
     <string name="weld_settings_group_more">More</string>
     <string name="weld_devices_pane_empty">Choose a device to see its actions and features here</string>
+    <string name="settings_rail_on_right_title">Bar on the right side</string>
+    <string name="settings_rail_on_right_summary">Sideways and on wide screens. The arrow under the tabs moves it too</string>
+    <string name="weld_rail_move_right">Move the bar to the right</string>
+    <string name="weld_rail_move_left">Move the bar to the left</string>
     <string name="settings_search_in_bar_title">Search button in the bar</string>
     <string name="settings_search_in_bar_summary">A round button with the tabs, in place of the top magnifier</string>
     <string name="settings_device_sections_title">Group devices into sections</string>
