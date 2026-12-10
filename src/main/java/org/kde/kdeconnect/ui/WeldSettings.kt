@@ -80,7 +80,7 @@ object WeldSettings {
      * Weld's device page shows directly. The classic design keeps it. */
     fun addTo(fragment: Fragment, screen: PreferenceScreen) {
         val context = fragment.requireContext()
-        // Only where Weld's own device page is used (the bottom bar), so not on tablets either.
+        // Only where Weld's own device page is used (Weld's navigation, not the classic design).
         if (WeldBottomNav.isEnabled(context)) {
             val moreSettings = context.getString(R.string.settings_more_settings_title)
             (0 until screen.preferenceCount).map(screen::getPreference)
@@ -208,7 +208,6 @@ object WeldSettings {
             setSummary(R.string.settings_sync_card_compact_summary)
         }
         val devicesPage = listOf(syncCardCompact, devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
-        if (!WeldBottomNav.isPhoneLayout(context)) return devicesPage
         return buildList {
             addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.

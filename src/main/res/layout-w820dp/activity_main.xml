@@ -12,6 +12,13 @@
         android:layout_gravity="start"
         app:headerLayout="@layout/nav_header" />
 
+    <!-- Weld: the navigation rail, in place of the sidebar above (hidden then), see WeldBottomNav. -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/weld_nav_rail"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <androidx.coordinatorlayout.widget.CoordinatorLayout
         android:id="@+id/coordinatorLayout"
         android:layout_height="match_parent"

@@ -33,6 +33,9 @@ fun RecyclerView.addCardGroups() {
     val gap = (8 * density).toInt()
     val radius = 12 * density
     val inset = 16 * density
+    // On wide screens (landscape, tablets) the cards stop growing and stay centred: rows
+    // stretched across the whole width put the switches far from what they switch.
+    val maxWidth = (MAX_CARD_LIST_WIDTH_DP * density).toInt()
 
     val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = MaterialColors.getColor(this@addCardGroups, com.google.android.material.R.attr.colorSurfaceContainer, Color.DKGRAY)
@@ -133,13 +136,15 @@ fun RecyclerView.addCardGroups() {
             val adapter = parent.adapter as? PreferenceGroupAdapter
             val position = parent.getChildAdapterPosition(view)
             if (position == RecyclerView.NO_POSITION) return
+            val side = maxOf(0, (parent.width - parent.paddingLeft - parent.paddingRight - maxWidth) / 2)
             if (isCategory(adapter, position)) {
                 // Heading text lines up with the cards' edge, like the Compose pages' section titles.
-                outRect.left = (4 * density).toInt()
+                outRect.left = (4 * density).toInt() + side
+                outRect.right = side
                 return
             }
-            outRect.left = margin
-            outRect.right = margin
+            outRect.left = margin + side
+            outRect.right = margin + side
             if (isCategory(adapter, position - 1)) outRect.top = if (position == 0) gap else 0
             if (isCategory(adapter, position + 1)) outRect.bottom = gap * 2
         }
@@ -189,3 +194,6 @@ fun RecyclerView.addCardGroups() {
         }
     })
 }
+
+/** The widest a card list gets (cards and their margins), see [addCardGroups]. */
+private const val MAX_CARD_LIST_WIDTH_DP = 720

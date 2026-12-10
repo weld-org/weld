@@ -148,7 +148,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             supportActionBar?.setHomeButtonEnabled(false)
         }
         bottomNav = WeldBottomNav.attachIfEnabled(
-            this, mDrawerLayout, mNavigationView, root.findViewById(R.id.weld_bottom_nav), root.findViewById(R.id.container),
+            this, mDrawerLayout, mNavigationView, root.findViewById(R.id.weld_bottom_nav), root.findViewById(R.id.weld_nav_rail),
+            binding.coordinatorLayout, root.findViewById(R.id.container),
             WeldBottomNav.MenuIds(MENU_ENTRY_ADD_DEVICE, MENU_ENTRY_CLIPBOARD_DEVICES, MENU_ENTRY_SETTINGS, MENU_ENTRY_ABOUT, MENU_ENTRY_DEVICE_FIRST_ID),
             currentDevice = { mCurrentDevice },
             // Only reopen a device that still exists (it may have been unpaired meanwhile).

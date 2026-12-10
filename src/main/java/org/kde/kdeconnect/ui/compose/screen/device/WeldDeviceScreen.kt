@@ -31,6 +31,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import org.kde.kdeconnect.ui.compose.screen.clipboard.TWO_PANE_MIN_WIDTH
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
@@ -123,11 +127,7 @@ fun WeldDeviceScreen(
     val paused = remember(device.deviceId, refreshTick) { device.isAllPluginsPaused() }
     val features = remember(device.deviceId, refreshTick) { PluginFactory.sortPluginList(device.supportedPlugins) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    val status: LazyListScope.() -> Unit = {
         item(key = "status") {
             Surface(
                 shape = MaterialTheme.shapes.medium,
@@ -165,7 +165,9 @@ fun WeldDeviceScreen(
                 }
             }
         }
+    }
 
+    val actionsSection: LazyListScope.() -> Unit = {
         if (actions.isNotEmpty()) {
             item(key = "actions") {
                 Section(stringResource(R.string.weld_device_section_actions), "actions", actions.size, Icons.AutoMirrored.Filled.List, openByDefault = true) {
@@ -176,7 +178,9 @@ fun WeldDeviceScreen(
                 }
             }
         }
+    }
 
+    val featuresSection: LazyListScope.() -> Unit = {
         item(key = "features") {
             Section(stringResource(R.string.weld_device_section_features), "features", features.size, Icons.Filled.Build) {
                 features.forEachIndexed { index, key ->
@@ -185,7 +189,9 @@ fun WeldDeviceScreen(
                 }
             }
         }
+    }
 
+    val permissionsSection: LazyListScope.() -> Unit = {
         val permissionCount = needPermissions.size + needOptionalPermissions.size
         if (permissionCount > 0) {
             item(key = "permissions") {
@@ -209,6 +215,44 @@ fun WeldDeviceScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val spacing = Arrangement.spacedBy(12.dp)
+        if (maxWidth >= TWO_PANE_MIN_WIDTH) {
+            // Wide (landscape, tablets): two columns, each scrolling on its own - what you do with
+            // the device on one side, how it's set up on the other - instead of one long column
+            // stretched across the width.
+            Row(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+                    verticalArrangement = spacing,
+                ) {
+                    status()
+                    actionsSection()
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+                    verticalArrangement = spacing,
+                ) {
+                    featuresSection()
+                    permissionsSection()
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+                verticalArrangement = spacing,
+            ) {
+                status()
+                actionsSection()
+                featuresSection()
+                permissionsSection()
             }
         }
     }

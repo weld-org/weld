@@ -30,6 +30,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -141,36 +146,35 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         )
     }
 
+    /** Icon, name, version and tagline. */
+    @Composable
+    private fun Hero() {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            // The launcher icon, drawn from its two layers (an adaptive icon can't be
+            // painted directly), clipped to a circle like most launchers show it.
+            Box(Modifier.size(96.dp).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(144.dp))
+                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(144.dp))
+            }
+            Text(stringResource(R.string.kde_connect), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
+            Text(
+                stringResource(R.string.weld_about_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(R.string.weld_about_tagline),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp),
+            )
+        }
+    }
+
     @Composable
     private fun WeldAbout() {
         val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(key = "header") {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    // The launcher icon, drawn from its two layers (an adaptive icon can't be
-                    // painted directly), clipped to a circle like most launchers show it.
-                    Box(Modifier.size(96.dp).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(144.dp))
-                        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(144.dp))
-                    }
-                    Text(stringResource(R.string.kde_connect), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
-                    Text(
-                        stringResource(R.string.weld_about_version, BuildConfig.VERSION_NAME),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        stringResource(R.string.weld_about_tagline),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp),
-                    )
-                }
-            }
+        val cards: LazyListScope.() -> Unit = {
             item(key = "weld") {
                 Card { DeveloperCard() }
             }
@@ -185,6 +189,37 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                     LinkRow(stringResource(R.string.licenses), null) {
                         startActivity(Intent(requireContext(), LicensesActivity::class.java))
                     }
+                }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth >= org.kde.kdeconnect.ui.compose.screen.clipboard.TWO_PANE_MIN_WIDTH) {
+                // Wide (landscape, tablets): the icon and name beside the cards rather than above
+                // them - sideways they took the whole first screen.
+                Row(Modifier.fillMaxSize()) {
+                    // Centred top to bottom, still scrolling if the window is too short for it.
+                    val paneHeight = this@BoxWithConstraints.maxHeight
+                    Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = paneHeight)
+                                .padding(start = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
+                            contentAlignment = Alignment.Center,
+                        ) { Hero() }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1.2f).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) { cards() }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "header") { Hero() }
+                    cards()
                 }
             }
         }

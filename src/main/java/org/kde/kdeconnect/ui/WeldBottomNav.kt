@@ -49,6 +49,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
@@ -112,13 +119,21 @@ import org.kde.kdeconnect_tp.R
  * back to the stock drawer by itself ([refresh]) - the worst case after an upstream update is
  * "looks like stock KDE Connect", never broken navigation.
  *
- * Tablets keep upstream's permanent sidebar: the wide layout has no DrawerLayout and no bar view.
+ * Landscape and wide screens (tablets, unfolded foldables) get the same tabs as a vertical rail
+ * at the side instead ([rail]): a bottom bar would take a big share of a landscape phone's short
+ * height. The wide layout (layout-w820dp) has upstream's permanent sidebar instead of a drawer;
+ * it's hidden there the same way, and shown again by [fallBackToDrawer].
  */
 class WeldBottomNav private constructor(
     private val activity: AppCompatActivity,
-    private val drawerLayout: DrawerLayout,
+    /** Null on the wide layout, whose sidebar is always shown rather than a drawer. */
+    private val drawerLayout: DrawerLayout?,
     private val navigationView: NavigationView,
+    /** The bottom bar's view, or the rail's when [rail]. */
     private val barView: ComposeView,
+    private val rail: Boolean,
+    /** Toolbar and page, beside the rail. */
+    private val pageColumn: View,
     private val contentView: View,
     private val ids: MenuIds,
     private val currentDevice: () -> String?,
@@ -407,12 +422,20 @@ class WeldBottomNav private constructor(
         pageBackCallback.isEnabled = false
         barView.isVisible = false
         ViewCompat.requestApplyInsets(contentView)
-        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-        activity.supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        ViewCompat.requestApplyInsets(pageColumn)
+        if (drawerLayout != null) {
+            drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
+            activity.supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        } else {
+            navigationView.isVisible = true
+            activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
+        }
     }
 
     private fun attach() {
-        drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+        drawerLayout?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+        // The wide layout's sidebar: the rail stands in for it.
+        if (drawerLayout == null) navigationView.isVisible = false
         PreferenceManager.getDefaultSharedPreferences(activity).registerOnSharedPreferenceChangeListener(stalenessListener)
         activity.supportActionBar?.setDisplayHomeAsUpEnabled(false)
         // The drawer toggle set a hamburger as the up icon; sub-pages need the plain back arrow.
@@ -443,6 +466,11 @@ class WeldBottomNav private constructor(
             false,
         )
         barView.isVisible = true
+        barView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        if (rail) {
+            attachRail()
+            return
+        }
         // The content keeps its full height and scrolls on under the floating bar (visible beside
         // and through its fade, rather than cut off along a straight line). Its screens already
         // keep their last item clear of the system navigation bar via the bottom window inset, so
@@ -465,13 +493,140 @@ class WeldBottomNav private constructor(
                 contentView.post { ViewCompat.requestApplyInsets(contentView) }
             }
         }
-        barView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         barView.setContent { KdeTheme(activity) { Bar() } }
+    }
+
+    /** The rail keeps the side it's on clear of the camera cutout and a sideways navigation bar
+     * itself (see [Rail]); the toolbar and page beside it are kept clear of them on the far side.
+     * Neither did before: upstream's pages assume portrait, where those are only at the top and
+     * bottom. */
+    private fun attachRail() {
+        ViewCompat.setOnApplyWindowInsetsListener(pageColumn) { v, insets ->
+            val sides = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val rtl = v.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            when {
+                !active -> v.setPadding(0, 0, 0, 0)
+                rtl -> v.setPadding(sides.left, 0, 0, 0)
+                else -> v.setPadding(0, 0, sides.right, 0)
+            }
+            insets
+        }
+        barView.setContent { KdeTheme(activity) { Rail() } }
+    }
+
+    /** What the Devices tab does when tapped. */
+    private fun onDevicesTab() {
+        val entry = selectedEntry
+        val here = entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId
+        // Already on the list itself: nothing to reload (rebuilding it had both
+        // pages' toolbar buttons showing for a moment) - only close Add by IP.
+        val page = currentPage()
+        if (here && page is ClipboardDevicesFragment) {
+            page.handleWeldBack()
+            return
+        }
+        // Tapping the current tab goes to its top level; another tab, to where it was left.
+        val device = lastDevice
+        if (!here && device != null) openDevice(device) else open(ids.devices)
+    }
+
+    /** What the Settings tab does when tapped. */
+    private fun onSettingsTab() {
+        val entry = selectedEntry
+        val here = entry == ids.settings || entry == ids.about
+        if (here && currentPage() is SettingsFragment) return
+        open(if (here) ids.settings else lastSettingsEntry)
+    }
+
+    /** The tabs themselves, the same in the bar and the rail; [tabModifier] sizes each one. */
+    @Composable
+    private fun TabItems(selectedTab: Int, tabModifier: Modifier) {
+        Tab(
+            selected = selectedTab == 0,
+            icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
+            label = stringResource(R.string.devices),
+            modifier = tabModifier,
+            onClick = ::onDevicesTab,
+        )
+        Tab(
+            selected = selectedTab == 1,
+            icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
+            label = stringResource(R.string.settings),
+            modifier = tabModifier,
+            onClick = ::onSettingsTab,
+        )
+        val extras = extraEntries
+        if (extras.isNotEmpty()) {
+            var expanded by remember { mutableStateOf(false) }
+            Box(tabModifier) {
+                Tab(
+                    selected = selectedTab == 2,
+                    icon = { Icon(Icons.Default.MoreVert, null, Modifier.size(24.dp)) },
+                    label = stringResource(R.string.bottom_nav_more),
+                    onClick = { expanded = true },
+                    // The rail's tabs have a set height to fill; the bar's take their content's.
+                    modifier = if (rail) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                )
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    extras.forEach { extra ->
+                        DropdownMenuItem(
+                            text = { Text(extra.title) },
+                            onClick = {
+                                expanded = false
+                                open(extra.id)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The tabs as a rail down the side, for landscape and wide screens: the same raised surface
+     * and sliding pill as the bottom bar, standing upright and centred top to bottom - where the
+     * thumbs are when a phone is held sideways. The search button, when it's in the bar
+     * (Settings), sits just above it.
+     */
+    @Composable
+    private fun Rail() {
+        val showSearch = searchInBar && extraEntries.isEmpty()
+        val tabCount = if (extraEntries.isEmpty()) 2 else 3
+        val selectedTab = shownTab.takeIf { it < tabCount } ?: -1
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedVisibility(
+                visible = showSearch,
+                enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = scaleOut(tween(160)) + fadeOut(tween(160)),
+            ) {
+                Box(Modifier.padding(bottom = 16.dp)) { SearchButton() }
+            }
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            ) {
+                Box(Modifier.padding(6.dp).width(RAIL_TAB_WIDTH)) {
+                    TabIndicator(selectedTab, tabCount, RAIL_TAB_HEIGHT, vertical = true, Modifier.matchParentSize())
+                    Column(verticalArrangement = Arrangement.spacedBy(TAB_SPACING)) {
+                        TabItems(selectedTab, Modifier.fillMaxWidth().height(RAIL_TAB_HEIGHT))
+                    }
+                }
+            }
+        }
     }
 
     @Composable
     private fun Bar() {
-        val entry = selectedEntry
         val showSearch = searchInBar && extraEntries.isEmpty()
         // A little narrower without the search button, a little wider with it, growing and
         // shrinking along with it.
@@ -507,8 +662,6 @@ class WeldBottomNav private constructor(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val onDevicesTab = entry == ids.devices || entry == ids.controls || entry >= ids.firstDeviceId
-                val onSettingsTab = entry == ids.settings || entry == ids.about
                 val tabCount = if (extraEntries.isEmpty()) 2 else 3
                 // What's highlighted follows the page on screen (see [shownTab]); what a tap does
                 // follows the entry already selected.
@@ -516,64 +669,12 @@ class WeldBottomNav private constructor(
                 BoxWithConstraints(Modifier.padding(6.dp)) {
                 // The selection is one pill sliding from tab to tab (under the search button, when
                 // there is one), rather than each tab lighting up on its own.
-                TabIndicator(selectedTab, tabCount, maxWidth, Modifier.matchParentSize())
+                val tabWidth = (maxWidth - TAB_SPACING * (tabCount - 1)) / tabCount
+                TabIndicator(selectedTab, tabCount, tabWidth, vertical = false, Modifier.matchParentSize())
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(TAB_SPACING),
                 ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        icon = { Icon(painterResource(R.drawable.ic_phonelink_36dp), null, Modifier.size(24.dp)) },
-                        label = stringResource(R.string.devices),
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            val here = onDevicesTab
-                            // Already on the list itself: nothing to reload (rebuilding it had both
-                            // pages' toolbar buttons showing for a moment) - only close Add by IP.
-                            val page = currentPage()
-                            if (here && page is ClipboardDevicesFragment) {
-                                page.handleWeldBack()
-                                return@Tab
-                            }
-                            // Tapping the current tab goes to its top level; another tab, to where it was left.
-                            val device = lastDevice
-                            if (!here && device != null) openDevice(device) else open(ids.devices)
-                        },
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        icon = { Icon(painterResource(R.drawable.ic_settings_24dp), null, Modifier.size(24.dp)) },
-                        label = stringResource(R.string.settings),
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            val here = onSettingsTab
-                            if (here && currentPage() is SettingsFragment) return@Tab
-                            open(if (here) ids.settings else lastSettingsEntry)
-                        },
-                    )
-                    val extras = extraEntries
-                    if (extras.isNotEmpty()) {
-                        var expanded by remember { mutableStateOf(false) }
-                        Box(Modifier.weight(1f)) {
-                            Tab(
-                                selected = selectedTab == 2,
-                                icon = { Icon(Icons.Default.MoreVert, null, Modifier.size(24.dp)) },
-                                label = stringResource(R.string.bottom_nav_more),
-                                onClick = { expanded = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                extras.forEach { extra ->
-                                    DropdownMenuItem(
-                                        text = { Text(extra.title) },
-                                        onClick = {
-                                            expanded = false
-                                            open(extra.id)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TabItems(selectedTab, Modifier.weight(1f))
                 }
                 }
             }
@@ -669,10 +770,11 @@ class WeldBottomNav private constructor(
     /**
      * The selected tab's pill: a solid piece raised from the bar (a soft shadow, lit a touch from
      * above, a hairline edge) that slides to the tab tapped - passing under the search button
-     * between the two - and fades away when no tab is selected.
+     * between the two - and fades away when no tab is selected. [tabSize] is each tab's length
+     * along the bar (its width), or the rail when [vertical] (its height).
      */
     @Composable
-    private fun TabIndicator(selectedTab: Int, tabCount: Int, rowWidth: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    private fun TabIndicator(selectedTab: Int, tabCount: Int, tabSize: androidx.compose.ui.unit.Dp, vertical: Boolean, modifier: Modifier) {
         val colors = MaterialTheme.colorScheme
         val position by animateFloatAsState(
             maxOf(selectedTab, 0).toFloat(),
@@ -680,16 +782,22 @@ class WeldBottomNav private constructor(
             label = "tabIndicator",
         )
         val alpha by animateFloatAsState(if (selectedTab >= 0) 1f else 0f, tween(tabSlideMs(activity)), label = "tabIndicatorAlpha")
-        val tabWidth = (rowWidth - TAB_SPACING * (tabCount - 1)) / tabCount
         val container = colors.secondaryContainer
         Box(
             modifier.graphicsLayer { this.alpha = alpha },
         ) {
             Box(
-                Modifier
-                    .offset(x = (tabWidth + TAB_SPACING) * position)
-                    .width(tabWidth)
-                    .fillMaxHeight()
+                if (vertical) {
+                    Modifier
+                        .offset(y = (tabSize + TAB_SPACING) * position)
+                        .height(tabSize)
+                        .fillMaxWidth()
+                } else {
+                    Modifier
+                        .offset(x = (tabSize + TAB_SPACING) * position)
+                        .width(tabSize)
+                        .fillMaxHeight()
+                }
                     .shadow(3.dp, TAB_SHAPE, clip = false)
                     .clip(TAB_SHAPE)
                     .background(Brush.verticalGradient(listOf(lerp(container, Color.White, 0.06f), container, lerp(container, Color.Black, 0.05f))))
@@ -719,7 +827,7 @@ class WeldBottomNav private constructor(
                 .padding(vertical = 8.dp)
                 .padding(contentPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
             CompositionLocalProvider(LocalContentColor provides content) {
                 icon()
@@ -738,6 +846,8 @@ class WeldBottomNav private constructor(
         private const val TAG_SETTINGS_PAGE = "weld_tab_settings"
         private val TAB_SPACING = 4.dp
         private val TAB_SHAPE = RoundedCornerShape(22.dp)
+        private val RAIL_TAB_WIDTH = 80.dp
+        private val RAIL_TAB_HEIGHT = 64.dp
         /** As long as the pages' own slide (anim/weld_tab_*, per Settings > Animation speed), so
          * bar and page move as one. */
         private fun tabSlideMs(context: Context) = when (WeldSettings.animationSpeed(context)) {
@@ -746,8 +856,8 @@ class WeldBottomNav private constructor(
             WeldSettings.AnimationSpeed.RELAXED -> 210
         }
         private const val KEY_CLASSIC_DRAWER = "weld_classic_navigation_drawer"
-        // Matches the layout-w820dp qualifier: at and above this, upstream's sidebar layout is used.
-        private const val SIDEBAR_MIN_WIDTH_DP = 820
+        /** From this window width on, the rail is used even upright (tablets, unfolded foldables). */
+        private const val RAIL_MIN_WIDTH_DP = 600
 
         fun isClassicDrawerPreferred(context: Context): Boolean =
             PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_CLASSIC_DRAWER, false)
@@ -755,34 +865,41 @@ class WeldBottomNav private constructor(
         fun setClassicDrawerPreferred(context: Context, value: Boolean) =
             PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(KEY_CLASSIC_DRAWER, value).apply()
 
-        /** Whether this screen width uses the phone (drawer) layout at all. */
-        fun isPhoneLayout(context: Context): Boolean =
-            context.resources.configuration.screenWidthDp < SIDEBAR_MIN_WIDTH_DP
+        /** Weld's navigation, on every screen size - unless the classic design is chosen. */
+        fun isEnabled(context: Context): Boolean = !isClassicDrawerPreferred(context)
 
-        fun isEnabled(context: Context): Boolean = isPhoneLayout(context) && !isClassicDrawerPreferred(context)
+        /** The rail rather than the bottom bar: sideways, or a wide window either way up. */
+        fun usesRail(context: Context): Boolean {
+            val config = context.resources.configuration
+            return config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
+                config.screenWidthDp >= RAIL_MIN_WIDTH_DP
+        }
 
-        /** Returns null (leaving upstream's navigation untouched) when disabled, or on the wide
-         * sidebar layout, which has no DrawerLayout and no bar view. */
         private val instances = java.util.WeakHashMap<android.app.Activity, WeldBottomNav>()
 
         /** The bar attached to [activity], if any - for Weld pages to report inner-view changes. */
         fun of(activity: android.app.Activity?): WeldBottomNav? = activity?.let { instances[it] }
 
+        /** Returns null (leaving upstream's navigation untouched) when disabled, or when the layout
+         * lacks the view this screen shape needs. */
         fun attachIfEnabled(
             activity: AppCompatActivity,
             drawerLayout: DrawerLayout?,
             navigationView: NavigationView,
             barView: ComposeView?,
+            railView: ComposeView?,
+            pageColumn: View,
             contentView: View,
             ids: MenuIds,
             currentDevice: () -> String?,
             openDevice: (String) -> Unit,
         ): WeldBottomNav? {
-            if (drawerLayout == null || barView == null || !isEnabled(activity)) {
-                barView?.isVisible = false
-                return null
-            }
-            return WeldBottomNav(activity, drawerLayout, navigationView, barView, contentView, ids, currentDevice, openDevice)
+            barView?.isVisible = false
+            railView?.isVisible = false
+            val rail = usesRail(activity)
+            val view = (if (rail) railView else barView)
+            if (view == null || !isEnabled(activity)) return null
+            return WeldBottomNav(activity, drawerLayout, navigationView, view, rail, pageColumn, contentView, ids, currentDevice, openDevice)
                 .also { it.attach() }
                 .also { instances[activity] = it }
         }

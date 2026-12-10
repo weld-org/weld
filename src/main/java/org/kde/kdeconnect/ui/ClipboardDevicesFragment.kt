@@ -27,6 +27,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +97,15 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                         label = "devices",
                     ) { addByIp ->
                         if (addByIp) {
-                            WeldAddByIpScreen(viewModel<CustomDevicesViewModel>(key = "add_by_ip_$addByIpSession"))
+                            // Capped and centred on wide screens, rather than a button stretched edge to edge.
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier.fillMaxSize(),
+                                contentAlignment = androidx.compose.ui.Alignment.TopCenter,
+                            ) {
+                                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max = 640.dp)) {
+                                    WeldAddByIpScreen(viewModel<CustomDevicesViewModel>(key = "add_by_ip_$addByIpSession"))
+                                }
+                            }
                         } else {
                             ClipboardDevicesPageContent(
                                 onOpenDevice = { device ->

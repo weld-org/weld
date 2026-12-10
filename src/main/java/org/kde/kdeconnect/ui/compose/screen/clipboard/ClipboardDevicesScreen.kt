@@ -31,6 +31,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -165,50 +170,72 @@ fun ClipboardDevicesPageContent(
     var syncTick by remember { mutableIntStateOf(0) }
     // Sort, filter and pins (kept across launches).
     var options by remember { mutableStateOf(DeviceListOptions.load(context)) }
-    Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            AutoClipboardSyncTile(
-                onChanged = { syncTick++ },
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            )
-            ClipboardDeviceList(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = 16.dp + bottomInset,
-                ),
-                roundLastRowBottom = false,
-                comfortable = true,
-                pullToRefresh = true,
-                fromBottom = fromBottom,
-                externalRefreshKey = syncTick,
-                options = options,
-                sections = remember { WeldSettings.isDeviceSectionsShown(context) },
-                onTogglePin = { device ->
-                    val pinning = device.deviceId !in options.pinned
-                    options = options.togglePin(device)
-                    DeviceListOptions.save(context, options)
-                    coroutineScope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar(
-                            context.getString(if (pinning) R.string.weld_devices_toast_pinned else R.string.weld_devices_toast_unpinned, device.name),
-                        )
-                    }
-                },
-                onOpenDevice = onOpenDevice,
-                header = header,
-                // A normal launch within our own task - back returns here, unlike the popup path.
-                onOpenSettings = { device, pluginKey ->
-                    context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
-                },
-                onMessage = { message -> coroutineScope.launch {
-                    // The latest action replaces any message still showing, rather than queueing behind it.
+    // The device list, wherever the page puts it (below the sync tile, or beside it).
+    val deviceList: @Composable (Modifier, Dp) -> Unit = { listModifier, listTop ->
+        ClipboardDeviceList(
+            modifier = listModifier,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = listTop,
+                bottom = 16.dp + bottomInset,
+            ),
+            roundLastRowBottom = false,
+            comfortable = true,
+            pullToRefresh = true,
+            fromBottom = fromBottom,
+            externalRefreshKey = syncTick,
+            options = options,
+            sections = remember { WeldSettings.isDeviceSectionsShown(context) },
+            onTogglePin = { device ->
+                val pinning = device.deviceId !in options.pinned
+                options = options.togglePin(device)
+                DeviceListOptions.save(context, options)
+                coroutineScope.launch {
                     snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(message)
-                } },
-            )
+                    snackbarHostState.showSnackbar(
+                        context.getString(if (pinning) R.string.weld_devices_toast_pinned else R.string.weld_devices_toast_unpinned, device.name),
+                    )
+                }
+            },
+            onOpenDevice = onOpenDevice,
+            header = header,
+            // A normal launch within our own task - back returns here, unlike the popup path.
+            onOpenSettings = { device, pluginKey ->
+                context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
+            },
+            onMessage = { message -> coroutineScope.launch {
+                // The latest action replaces any message still showing, rather than queueing behind it.
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(message)
+            } },
+        )
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        if (maxWidth >= TWO_PANE_MIN_WIDTH) {
+            // Wide (landscape, tablets): the sync tile in a column of its own, so the devices get
+            // the page's whole height - sideways, the tile on top left little room for them.
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .width(SIDE_PANE_WIDTH)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        // Top: level with the list's first card, which sits a little lower.
+                        .padding(start = 16.dp, top = 20.dp, bottom = 16.dp + bottomInset),
+                ) {
+                    AutoClipboardSyncTile(onChanged = { syncTick++ })
+                }
+                deviceList(Modifier.weight(1f).fillMaxHeight(), 8.dp)
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                AutoClipboardSyncTile(
+                    onChanged = { syncTick++ },
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
+                deviceList(Modifier.weight(1f).fillMaxWidth(), 16.dp)
+            }
         }
         if (optionsOpen) {
             DeviceListOptionsSheet(
@@ -1204,3 +1231,8 @@ private fun Modifier.fadeEdges(top: Dp, bottom: Dp): Modifier = this
             )
         }
     }
+
+/** From this page width on, the Devices page and a device's page lay out side by side. */
+val TWO_PANE_MIN_WIDTH = 600.dp
+/** The Devices page's side column, with the sync tile. */
+private val SIDE_PANE_WIDTH = 300.dp
