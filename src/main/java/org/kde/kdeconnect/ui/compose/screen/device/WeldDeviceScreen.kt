@@ -567,13 +567,16 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 tonalElevation = 3.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // Blur where the platform has it (12+); elsewhere the fade alone hides the detail.
-                    .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(5.dp) else Modifier)
-                    .alpha(0.75f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column {
+                // The card's contents are blurred, not the card: a blur's layer is square, and
+                // on the card it squared off the rounded corners. Blur where the platform has it
+                // (12+); elsewhere the fade alone hides the detail.
+                Column(
+                    Modifier
+                        .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(5.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier)
+                        .alpha(0.75f),
+                ) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

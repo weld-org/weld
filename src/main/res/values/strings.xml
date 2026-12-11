@@ -572,7 +572,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="block_notification_images">Block notification images</string>
 
     <string name="pairing_title">Connected devices</string>
-    <string name="pairing_description">Other devices running Weld or KDE Connect on your same network should appear here.</string>
+    <string name="pairing_description">Other devices running Weld or KDE Connect appear here</string>
     <string name="device_rename_title">Rename device</string>
     <string name="device_rename_confirm">Rename</string>
     <string name="refresh">Refresh</string>

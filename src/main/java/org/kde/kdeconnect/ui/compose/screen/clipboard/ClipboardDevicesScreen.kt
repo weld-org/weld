@@ -93,6 +93,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -512,6 +514,9 @@ private fun ClipboardDeviceList(
 
     // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
     var isRefreshing by remember { mutableStateOf(false) }
+    // Bumped once a pull-to-refresh is done: the rows settle back in, one after the other, so the
+    // list visibly reloaded even when nothing in it changed.
+    var reloadPulse by remember { mutableStateOf(0) }
     val onRefresh: () -> Unit = {
         coroutineScope.launch {
             isRefreshing = true
@@ -519,6 +524,7 @@ private fun ClipboardDeviceList(
             delay(1500)
             reloadDevices()
             isRefreshing = false
+            reloadPulse++
         }
     }
 
@@ -582,6 +588,16 @@ private fun ClipboardDeviceList(
                 if (appear.value < 1f) delay(120)
                 if (appear.value < 1f) appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
             }
+            // After a pull-to-refresh: dim, a little lower, then back in place - staggered down
+            // the list (see reloadPulse).
+            val settle = remember(device.deviceId) { Animatable(1f) }
+            LaunchedEffect(reloadPulse) {
+                if (reloadPulse == 0) return@LaunchedEffect
+                settle.snapTo(0f)
+                delay(45L * index)
+                settle.animateTo(1f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            }
+            val settleRise = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
             Column(
                 Modifier.animateItem(
                     fadeInSpec = null,
@@ -591,9 +607,11 @@ private fun ClipboardDeviceList(
             ) {
                 if (showSections && topOfSection) SectionHeading(section)
                 Box(
-                    Modifier.graphicsLayer {
+                    Modifier.fadeLayerWithRoom(12.dp) {
                         val p = appear.value
-                        alpha = p.coerceIn(0f, 1f)
+                        val q = settle.value
+                        alpha = p.coerceIn(0f, 1f) * (0.25f + 0.75f * q)
+                        translationY = (1f - q) * settleRise
                         scaleX = 0.85f + 0.15f * p
                         scaleY = 0.85f + 0.15f * p
                     },
@@ -650,6 +668,22 @@ private fun ClipboardDeviceList(
     }
 }
 
+/**
+ * A [graphicsLayer] with [room] to spare around the element. Fading something draws it into a
+ * buffer the size of its layer first, and a shadow falls outside that, so it was cut off square
+ * (the refresh wheel, rows popping in). Here the layer is larger by [room] each way, and the
+ * element still takes only its own size in the layout.
+ */
+private fun Modifier.fadeLayerWithRoom(room: androidx.compose.ui.unit.Dp, block: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit): Modifier =
+    this
+        .layout { measurable, constraints ->
+            val r = room.roundToPx()
+            val placeable = measurable.measure(constraints.offset(2 * r, 2 * r))
+            layout(placeable.width - 2 * r, placeable.height - 2 * r) { placeable.place(-r, -r) }
+        }
+        .graphicsLayer(block)
+        .padding(room)
+
 /** A small group heading in the list ("Connected", "Available to pair", "Not connected"). */
 @Composable
 private fun SectionHeading(title: Int) {
@@ -672,13 +706,13 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
         shadowElevation = 3.dp,
         modifier = modifier
             .padding(top = 16.dp)
-            .size(40.dp)
-            .graphicsLayer {
+            .fadeLayerWithRoom(12.dp) {
                 val f = fraction()
                 alpha = f
                 scaleX = 0.5f + 0.5f * f
                 scaleY = 0.5f + 0.5f * f
-            },
+            }
+            .size(40.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (isRefreshing) {
