@@ -98,6 +98,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.graphics.Color
@@ -211,9 +216,15 @@ fun ClipboardDevicesPageContent(
             onOpenDevice = onOpenDevice,
             selectedDeviceId = selectedDeviceId,
             header = header,
-            // A normal launch within our own task - back returns here, unlike the popup path.
+            // A feature's settings open on the device's own page, in the app with its bar (the
+            // page picks them up as it shows); the plugin list still in its own screen.
             onOpenSettings = { device, pluginKey ->
-                context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
+                if (pluginKey != null) {
+                    org.kde.kdeconnect.ui.WeldDeviceFragment.openFeatureSettingsWhenShown(device.deviceId, pluginKey)
+                    onOpenDevice(device)
+                } else {
+                    context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
+                }
             },
             onMessage = { message -> coroutineScope.launch {
                 // The latest action replaces any message still showing, rather than queueing behind it.
@@ -1020,6 +1031,11 @@ private fun DeviceRow(
     val buttonSize = if (comfortable) 40.dp else 36.dp
     val iconSize = if (comfortable) 20.dp else 18.dp
     val buttonShape = MaterialTheme.shapes.small
+    // A long press on the clipboard button: straight to this device's clipboard settings.
+    val openClipboardSettings = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onOpenSettings(device, CLIPBOARD_PLUGIN_KEY)
+    }
     val buttonSpacing = if (comfortable) 12.dp else 10.dp
     val rowCornerRadius = 12.dp // matches MaterialTheme.shapes.medium's actual radius
 
@@ -1221,12 +1237,13 @@ private fun DeviceRow(
         // its own fixed-size, centered Box so every Material3 variant lines up the same way.
         if (state == DeviceState.ACTIVE || state == DeviceState.PAUSED) {
             Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
-                val clipInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                FilledIconToggleButton(
-                    modifier = Modifier.size(buttonSize).pressScale(clipInteraction),
-                    interactionSource = clipInteraction,
-                    shape = buttonShape,
+                ClipboardButton(
                     checked = clipboardEnabled,
+                    size = buttonSize,
+                    iconSize = iconSize,
+                    shape = buttonShape,
+                    description = stringResource(R.string.clipboard_devices_toggle_clipboard),
+                    onLongClick = { openClipboardSettings() },
                     onCheckedChange = {
                         haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
                         clipboardEnabled = it
@@ -1240,13 +1257,7 @@ private fun DeviceRow(
                             ),
                         )
                     },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_baseline_content_paste_24),
-                        modifier = Modifier.size(iconSize),
-                        contentDescription = stringResource(R.string.clipboard_devices_toggle_clipboard),
-                    )
-                }
+                )
             }
             // The page's rows open the device page, which has every setting; only the popup,
             // which has no such page, keeps a settings button.
@@ -1289,18 +1300,40 @@ private fun DeviceRow(
                 }
             }
         }
+        // A device not paired yet shows the clipboard button too, faded: what pairing will give.
+        // Tapped (or long-pressed), it says so.
+        if (state == DeviceState.UNPAIRED || state == DeviceState.PAIRING || state == DeviceState.PAIR_REQUEST) {
+            val pairFirst = {
+                haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                onMessage(context.getString(R.string.weld_clipboard_pair_first, device.name))
+            }
+            Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+                ClipboardButton(
+                    checked = false,
+                    size = buttonSize,
+                    iconSize = iconSize,
+                    shape = buttonShape,
+                    description = stringResource(R.string.clipboard_devices_toggle_clipboard),
+                    modifier = Modifier.alpha(0.45f),
+                    onLongClick = pairFirst,
+                    onCheckedChange = { pairFirst() },
+                )
+            }
+        }
         // A paired device that's away keeps its clipboard button - faded, marked offline - so
         // what it's set to stays visible; tapping it changes it for when the device is back, or
         // (Settings) only says it's offline.
         if (state == DeviceState.UNREACHABLE && device.isPaired) {
             val changeable = remember(refreshTick) { WeldSettings.isOfflineClipboardChangeable(context) }
             Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
-                val offlineClipInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                FilledIconToggleButton(
-                    modifier = Modifier.size(buttonSize).pressScale(offlineClipInteraction).alpha(0.55f),
-                    interactionSource = offlineClipInteraction,
-                    shape = buttonShape,
+                ClipboardButton(
                     checked = clipboardEnabled,
+                    size = buttonSize,
+                    iconSize = iconSize,
+                    shape = buttonShape,
+                    description = stringResource(R.string.weld_offline_clipboard_description),
+                    modifier = Modifier.alpha(0.55f),
+                    onLongClick = { openClipboardSettings() },
                     onCheckedChange = {
                         haptics.performHapticFeedback(
                             when {
@@ -1323,13 +1356,7 @@ private fun DeviceRow(
                             onMessage(context.getString(R.string.weld_offline_clipboard_unavailable, device.name))
                         }
                     },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_baseline_content_paste_24),
-                        modifier = Modifier.size(iconSize),
-                        contentDescription = stringResource(R.string.weld_offline_clipboard_description),
-                    )
-                }
+                )
                 // The offline mark, on the button's corner.
                 Box(
                     Modifier
@@ -1375,9 +1402,12 @@ private fun DeviceRow(
 @Composable
 internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false) {
     val colors = MaterialTheme.colorScheme
+    // In light mode a soft tint with the symbol in the deep colour - a tonal button, light on the
+    // page; on a dark page the full colour, which a light page made too heavy.
+    val light = colors.surface.luminance() > 0.5f
     val (container, content) = when (state) {
-        DeviceState.ACTIVE -> Color(0xFF43A047) to Color.White
-        DeviceState.PAUSED -> Color(0xFFFFB300) to Color(0xFF3E2C00)
+        DeviceState.ACTIVE -> if (light) Color(0xFFC9EBCB) to Color(0xFF1E7B34) else Color(0xFF43A047) to Color.White
+        DeviceState.PAUSED -> if (light) Color(0xFFFFE3A3) to Color(0xFF6E4E00) else Color(0xFFFFB300) to Color(0xFF3E2C00)
         DeviceState.UNPAIRED, DeviceState.PAIRING -> Color.Transparent to colors.primary
         DeviceState.PAIR_REQUEST -> colors.primary to colors.onPrimary
         DeviceState.UNREACHABLE -> colors.surfaceVariant to colors.outline
@@ -1432,6 +1462,8 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         when {
             !raised -> 0.dp
             pressed -> 0.5.dp
+            // Lighter under the soft light-mode tint, which a deeper shadow outweighed.
+            light -> 2.dp
             else -> 3.dp
         },
         tween(if (pressed) 60 else 220),
@@ -1512,6 +1544,45 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         if (state == DeviceState.PAIRING || busy) {
             CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)
         }
+    }
+}
+
+/**
+ * A device's clipboard sharing switch, as a filled toggle button that also takes a long press
+ * (the Material one doesn't): its colours blend as it turns on or off, and it dips when pressed.
+ */
+@Composable
+private fun ClipboardButton(
+    checked: Boolean,
+    size: Dp,
+    iconSize: Dp,
+    shape: androidx.compose.ui.graphics.Shape,
+    description: String,
+    onCheckedChange: (Boolean) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IconButtonDefaults.filledIconToggleButtonColors()
+    val container by animateColorAsState(if (checked) colors.checkedContainerColor else colors.containerColor, label = "clipContainer")
+    val content by animateColorAsState(if (checked) colors.checkedContentColor else colors.contentColor, label = "clipContent")
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .size(size)
+            .pressScale(interaction)
+            .clip(shape)
+            .background(container)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                role = androidx.compose.ui.semantics.Role.Switch,
+                onLongClick = onLongClick,
+                onClick = { onCheckedChange(!checked) },
+            )
+            .semantics { contentDescription = description; stateDescription = if (checked) "On" else "Off" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(R.drawable.ic_baseline_content_paste_24), contentDescription = null, tint = content, modifier = Modifier.size(iconSize))
     }
 }
 

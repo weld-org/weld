@@ -81,19 +81,49 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
         }
     }
     if (open) {
+        val close = { open = false }
         AlertDialog(
-            onDismissRequest = { open = false },
+            onDismissRequest = close,
+            // A tap anywhere on it closes it too, not only outside it or on OK.
+            modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = close),
             icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
-            title = { Text(stringResource(R.string.weld_discovery_help_title)) },
+            title = { Text(stringResource(R.string.weld_discovery_help_title), Modifier.clickable(interactionSource = null, indication = null, onClick = close)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.weld_discovery_help_who))
-                    Text(stringResource(R.string.weld_discovery_help_network))
-                    Text(stringResource(R.string.weld_discovery_help_blocked))
-                    Text(stringResource(R.string.weld_discovery_help_manual))
+                Column(
+                    Modifier.clickable(interactionSource = null, indication = null, onClick = close).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(stringResource(R.string.weld_discovery_help_who), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.weld_discovery_help_check),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            R.string.weld_discovery_help_network,
+                            R.string.weld_discovery_help_app,
+                            R.string.weld_discovery_help_firewall,
+                            R.string.weld_discovery_help_vpn,
+                        ).forEach { Bullet(stringResource(it)) }
+                    }
+                    Text(
+                        stringResource(R.string.weld_discovery_help_manual),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             },
-            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.ok)) } },
+            confirmButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.ok)) } },
         )
+    }
+}
+
+@Composable
+private fun Bullet(text: String) {
+    Row {
+        Text("•", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }

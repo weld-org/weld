@@ -262,6 +262,21 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         device.hidePairingNotification()
         // Permissions or feature settings may have changed on another screen.
         refresh()
+        shown += this
+        takePendingFeatureSettings()
+    }
+
+    override fun onPause() {
+        shown -= this
+        super.onPause()
+    }
+
+    /** Opens the feature settings asked for this device (openFeatureSettingsWhenShown), if any. */
+    private fun takePendingFeatureSettings() {
+        val (id, key) = pendingFeatureSettings ?: return
+        if (id != deviceId) return
+        pendingFeatureSettings = null
+        if (openFeature != key && device?.supportedPlugins?.contains(key) == true) openFeatureSettings(key)
     }
 
     override fun onDestroyView() {
@@ -506,6 +521,18 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 
     companion object {
+        /** A feature's settings to open as soon as its device's page shows (the clipboard
+         * button's long press on the Devices list), and the pages showing now. */
+        private var pendingFeatureSettings: Pair<String, String>? = null
+        private val shown = mutableSetOf<WeldDeviceFragment>()
+
+        /** Opens [pluginKey]'s settings on [deviceId]'s page: at once if that page is showing
+         * (beside the list), otherwise as it opens. */
+        fun openFeatureSettingsWhenShown(deviceId: String, pluginKey: String) {
+            pendingFeatureSettings = deviceId to pluginKey
+            shown.firstOrNull { it.deviceId == deviceId }?.takePendingFeatureSettings()
+        }
+
         // Same argument key as upstream's DeviceFragment, whose arguments this takes over as-is.
         private const val ARG_DEVICE_ID = "deviceId"
         private const val STATE_OPEN_FEATURE = "weld_open_feature"
