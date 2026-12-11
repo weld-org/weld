@@ -73,6 +73,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     // Bumped whenever the device's plugins or pairing change, re-reading everything shown.
     private var tick by mutableIntStateOf(0)
+    private var pairNudge by mutableIntStateOf(0)
     private var pairingError by mutableStateOf<String?>(null)
     private var isRefreshing by mutableStateOf(false)
     private var showingEncryptionInfo by mutableStateOf(false)
@@ -346,6 +347,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 message = pairingError,
                 isRefreshing = isRefreshing,
                 pairingFailed = WeldPairing.recentlyFailed(device.deviceId),
+                pairNudge = pairNudge,
                 onPair = pairWithFeedback,
                 // Accepting goes through the same request (upstream accepts a pending one).
                 onAccept = pairWithFeedback,
@@ -372,7 +374,11 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                     }
                 },
                 onUnpair = { confirmUnpair(device) },
-                below = belowPairing(device),
+                // "Pair to unlock" pairs too, pointing at the button that does it.
+                below = belowPairing(device) {
+                    pairNudge++
+                    pairWithFeedback()
+                },
             )
         }
         }
@@ -398,7 +404,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     /** Under the pairing or "not reachable" card: a paired device's features, settable while
      * it's away; for one not paired yet, a glimpse of them. Nothing while a request is pending -
      * the key to compare is what matters then. */
-    private fun belowPairing(device: Device): LazyListScope.() -> Unit = when {
+    private fun belowPairing(device: Device, onUnlock: () -> Unit): LazyListScope.() -> Unit = when {
         device.isPaired -> {
             {
                 weldOfflineFeatures(
@@ -413,7 +419,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             }
         }
         device.pairStatus == PairingHandler.PairState.NotPaired ->
-            PluginFactory.sortPluginList(device.supportedPlugins).let { features -> { weldLockedFeaturesPreview(features) } }
+            PluginFactory.sortPluginList(device.supportedPlugins).let { features -> { weldLockedFeaturesPreview(features, onUnlock) } }
         else -> { {} }
     }
 

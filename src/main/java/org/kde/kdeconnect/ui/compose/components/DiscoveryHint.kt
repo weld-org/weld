@@ -49,37 +49,12 @@ import org.kde.kdeconnect_tp.R
 fun DiscoveryHint(modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val shape = RoundedCornerShape(50)
-    // Not Surface(onClick): that grows to the 48dp touch minimum, and its shadow with it, around
-    // a slimmer pill.
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .pressScale(interaction, pressedScale = 0.97f)
-            .weldShadow(shape, 1.dp)
-            .clip(shape)
-            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.Button) {
-                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                open = true
-            },
-    ) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.pairing_description), style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                painterResource(R.drawable.ic_baseline_info_24),
-                contentDescription = stringResource(R.string.weld_discovery_help_title),
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
+    HintPill(
+        stringResource(R.string.pairing_description),
+        infoDescription = stringResource(R.string.weld_discovery_help_title),
+        onClick = { open = true },
+        modifier = modifier,
+    )
     if (open) {
         val close = { open = false }
         AlertDialog(
@@ -111,11 +86,34 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
                             R.string.weld_discovery_help_vpn,
                         ).forEach { Bullet(stringResource(it)) }
                     }
-                    Text(
-                        stringResource(R.string.weld_discovery_help_manual),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    // Where the page can open Add by IP, the dialog has its button right here - the
+                    // toolbar's IP+ as a button with words - instead of pointing up at it.
+                    val addByIp = LocalAddByIp.current
+                    if (addByIp != null) {
+                        Text(
+                            stringResource(R.string.weld_discovery_help_manual_button),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                close()
+                                addByIp()
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_weld_add_ip_24dp), contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.weld_add_by_ip))
+                        }
+                    } else {
+                        Text(
+                            stringResource(R.string.weld_discovery_help_manual),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.ok)) } },
@@ -128,5 +126,50 @@ private fun Bullet(text: String) {
     Row {
         Text("•", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Opens the Devices page's Add by IP, where a page offers it (null elsewhere): the "Finding
+ * devices" dialog then shows a button for it. */
+val LocalAddByIp = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * A short hint on a soft pill, with an info mark at its end: tapping it (anywhere) tells more -
+ * [onClick] opens that. The Devices page's "Other devices running Weld appear here", a device's
+ * "Tap the link button to send a pairing request".
+ */
+@Composable
+fun HintPill(text: String, infoDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val shape = RoundedCornerShape(50)
+    // Not Surface(onClick): that grows to the 48dp touch minimum, and its shadow with it, around
+    // a slimmer pill.
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .pressScale(interaction, pressedScale = 0.97f)
+            .weldShadow(shape, 1.dp)
+            .clip(shape)
+            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.Button) {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onClick()
+            },
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                painterResource(R.drawable.ic_baseline_info_24),
+                contentDescription = infoDescription,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }

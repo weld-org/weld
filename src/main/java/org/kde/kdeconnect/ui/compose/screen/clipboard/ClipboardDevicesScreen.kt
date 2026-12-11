@@ -130,6 +130,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -1437,9 +1438,11 @@ private fun DeviceRow(
  * when not reachable. While a request waits for the other device, a ring spins around it.
  * Without [onClick] it's only an indicator. [busy] spins the ring too (eg. while searching).
  * [failed]: a pairing request just failed - for a moment the ring turns red around a "!", then
- * it's the pair button again. Connected, it glows softly, slowly breathing - see [ActiveGlow]. */
+ * it's the pair button again. Connected, it glows softly, slowly breathing - see [activeGlow];
+ * ready to pair, a faint light travels round its ring - see [linkSpark]. Each change of [nudge]
+ * draws the eye to it: a pop and a ring spreading out (eg. tapping "Pair to unlock" points here). */
 @Composable
-internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false, nudge: Int = 0) {
     val colors = MaterialTheme.colorScheme
     // In light mode a soft tint with the symbol in the deep colour - a tonal button, light on the
     // page; on a dark page the full colour, which a light page made too heavy.
@@ -1517,7 +1520,21 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
         ring.snapTo(0f)
     }
-    val ringColor = if (showFailed) colors.error else containerColor
+    LaunchedEffect(nudge) {
+        if (nudge == 0) return@LaunchedEffect
+        launch {
+            pop.snapTo(0.6f)
+            pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow))
+        }
+        ring.snapTo(0.001f)
+        ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        ring.snapTo(0f)
+    }
+    val ringColor = when {
+        showFailed -> colors.error
+        containerColor.alpha < 0.5f -> borderColor
+        else -> containerColor
+    }
     // Depth: a filled button sits a little above its row - a soft shadow and a faint light from
     // above - and sinks into it while pressed. An outlined one (pair) stays flat: a shadow under a
     // see-through button would show through it.
@@ -1528,6 +1545,9 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         when {
             !raised -> 0.dp
             pressed -> 0.5.dp
+            // Connected, the glow lifts it instead: a shadow under it muddied the halo, and a
+            // lighter one hugged the edge as a dark rim.
+            state == DeviceState.ACTIVE -> 0.dp
             // Lighter under the soft light-mode tint, which a deeper shadow outweighed.
             light -> 2.dp
             else -> 3.dp
@@ -1582,7 +1602,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         modifier = Modifier.size(size).graphicsLayer {
             val t = shake.value
             if (t < 1f) translationX = kotlin.math.sin(t * 6f * kotlin.math.PI.toFloat()) * (1f - t) * 3.dp.toPx()
-        }.activeGlow(state == DeviceState.ACTIVE, light).drawBehind {
+        }.activeGlow(state == DeviceState.ACTIVE, light).linkSpark(state == DeviceState.UNPAIRED && !showFailed, light).drawBehind {
             val r = ring.value
             if (r > 0f) {
                 // Kept within the row around the button (rows clip to their card).
@@ -1621,6 +1641,53 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
 }
 
 /**
+ * A device ready to pair: a faint light travels slowly round its link button's ring, as if
+ * something were reaching out along it - one lap every few seconds, on the ring only, so the link
+ * symbol stays clear. Drawn over the ring; only drawing changes as it moves. Still (and so not
+ * drawn) with animations off.
+ */
+@Composable
+private fun Modifier.linkSpark(shown: Boolean, light: Boolean): Modifier {
+    val strength by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(STATE_CHANGE_MS), label = "sparkStrength")
+    if (!shown && strength == 0f) return this
+    val context = LocalContext.current
+    val moving = remember {
+        WeldSettings.isAnimationsEnabled(context) &&
+            (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O || android.animation.ValueAnimator.areAnimatorsEnabled())
+    }
+    if (!moving) return this
+    val turn = androidx.compose.animation.core.rememberInfiniteTransition(label = "spark").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(4200, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "sparkTurn",
+    )
+    val primary = MaterialTheme.colorScheme.primary
+    // On a dark page a lighter tint of the accent reads as light; on a light page the accent itself.
+    val spark = if (light) primary else androidx.compose.ui.graphics.lerp(primary, Color.White, 0.45f)
+    return this.drawWithContent {
+        drawContent()
+        val a = strength
+        val stroke = 2.5.dp.toPx()
+        val radius = size.minDimension / 2f - 0.75.dp.toPx()
+        rotate(turn.value, center) {
+            drawCircle(
+                Brush.sweepGradient(
+                    0f to spark.copy(alpha = 0f),
+                    0.72f to spark.copy(alpha = 0f),
+                    0.92f to spark.copy(alpha = 0.55f * a),
+                    0.97f to spark.copy(alpha = 0.9f * a),
+                    1f to spark.copy(alpha = 0f),
+                    center = center,
+                ),
+                radius = radius,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+            )
+        }
+    }
+}
+
+/**
  * A connected device's button glows: a soft halo of its green around it, slowly breathing - one
  * breath every five seconds or so, never more than a gentle swell in brightness, so it reads as
  * "on" without anything flashing or flickering. Only drawing changes as it breathes, no layout.
@@ -1648,9 +1715,10 @@ private fun Modifier.activeGlow(active: Boolean, light: Boolean): Modifier {
     } else {
         remember { mutableStateOf(0.5f) }
     }
-    // Light pages: the tonal button is pale, so the halo takes the deeper green, more faintly.
-    val glow = if (light) Color(0xFF43A047) else Color(0xFF66BB6A)
-    val peak = if (light) 0.22f else 0.30f
+    // Light pages: a light mint - a deeper green, faint, turned into a grey-green shade around the
+    // button rather than a glow.
+    val glow = if (light) Color(0xFF8EDB92) else Color(0xFF66BB6A)
+    val peak = if (light) 0.45f else 0.30f
     return this.drawBehind {
         val radius = this.size.minDimension / 2f
         val alpha = peak * strength * (0.55f + 0.45f * breath.value)
@@ -1683,15 +1751,44 @@ private fun ClipboardButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = IconButtonDefaults.filledIconToggleButtonColors()
-    val container by animateColorAsState(if (checked) colors.checkedContainerColor else colors.containerColor, label = "clipContainer")
+    // On a light page the full accent stood out a little too much: on, it's toned a touch towards
+    // the page's grey-blue outline colour.
+    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val onColor = if (light) androidx.compose.ui.graphics.lerp(colors.checkedContainerColor, MaterialTheme.colorScheme.outline, 0.22f) else colors.checkedContainerColor
+    val container by animateColorAsState(if (checked) onColor else colors.containerColor, label = "clipContainer")
     val content by animateColorAsState(if (checked) colors.checkedContentColor else colors.contentColor, label = "clipContent")
     val interaction = remember { MutableInteractionSource() }
+    // Depth, as the power button beside it: on, it sits a little above the row - a soft shadow and
+    // a faint light from above - and sinks into it while pressed. Off, it lies flat.
+    val pressed by interaction.collectIsPressedAsState()
+    val elevation by androidx.compose.animation.core.animateDpAsState(
+        when {
+            !checked -> 0.dp
+            pressed -> 0.5.dp
+            light -> 1.5.dp
+            else -> 2.5.dp
+        },
+        tween(if (pressed) 60 else 220),
+        label = "clipElevation",
+    )
+    val highlight by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, tween(STATE_CHANGE_MS), label = "clipHighlight")
     Box(
         modifier
             .size(size)
             .pressScale(interaction)
+            .weldShadow(shape) { elevation }
             .clip(shape)
             .background(container)
+            .drawBehind {
+                if (highlight > 0f) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.16f * highlight),
+                            0.6f to Color.Transparent,
+                        ),
+                    )
+                }
+            }
             .combinedClickable(
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(),

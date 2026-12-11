@@ -28,12 +28,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import org.kde.kdeconnect.ui.compose.components.HintPill
 import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -95,6 +95,8 @@ fun WeldPairingScreen(
     onUnpair: () -> Unit,
     // A pairing request just failed: the button shows it for a moment (see WeldPairing.recentlyFailed).
     pairingFailed: Boolean = false,
+    // Bumped to point at the pair button (eg. "Pair to unlock" tapped): it pops, a ring spreads.
+    pairNudge: Int = 0,
     // Under the step: for a paired device that's away its features, for one not paired yet a
     // glimpse of them (see weldOfflineFeatures, weldLockedFeaturesPreview).
     below: LazyListScope.() -> Unit = {},
@@ -134,6 +136,7 @@ fun WeldPairingScreen(
                         },
                         busy = isRefreshing,
                         failed = pairingFailed,
+                        nudge = pairNudge,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -188,10 +191,18 @@ fun WeldPairingScreen(
             AnimatedContent(stage, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pairingStep") { current ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (current) {
-                        // Just the one step; what pairing means is a tap away, on the (i).
-                        WeldPairingStage.NOT_PAIRED -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Explanation(stringResource(R.string.weld_pairing_tap_to_pair), emphasis = true) }
-                            PairingInfoButton()
+                        // Just the one step, on a pill as the Devices page's hint is; what pairing
+                        // means is a tap on it away.
+                        WeldPairingStage.NOT_PAIRED -> {
+                            var infoOpen by remember { mutableStateOf(false) }
+                            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                HintPill(
+                                    stringResource(R.string.weld_pairing_tap_to_pair),
+                                    infoDescription = stringResource(R.string.weld_pairing_info_title),
+                                    onClick = { infoOpen = true },
+                                )
+                            }
+                            if (infoOpen) PairingInfoDialog(onDismiss = { infoOpen = false })
                         }
                         WeldPairingStage.REQUESTED -> {
                             KeyCard(verificationKey, waiting = true)
@@ -240,42 +251,23 @@ private fun Card(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** The (i) beside "Tap the link button…": what pairing means, in a dialog. */
+/** What pairing means, from the pairing step's pill. */
 @Composable
-private fun PairingInfoButton() {
-    var open by remember { mutableStateOf(false) }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    IconButton(
-        onClick = {
-            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-            open = true
+private fun PairingInfoDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
+        title = { Text(stringResource(R.string.weld_pairing_info_title)) },
+        text = {
+            val scroll = rememberScrollState()
+            Text(
+                stringResource(R.string.pairing_explanation),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.scrollEdgeFade(scroll).verticalScroll(scroll),
+            )
         },
-        modifier = Modifier.size(40.dp),
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_baseline_info_24),
-            contentDescription = stringResource(R.string.weld_pairing_info_title),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-            modifier = Modifier.size(20.dp),
-        )
-    }
-    if (open) {
-        val close = { open = false }
-        AlertDialog(
-            onDismissRequest = close,
-            icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
-            title = { Text(stringResource(R.string.weld_pairing_info_title)) },
-            text = {
-                val scroll = rememberScrollState()
-                Text(
-                    stringResource(R.string.pairing_explanation),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.scrollEdgeFade(scroll).verticalScroll(scroll),
-                )
-            },
-            confirmButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.ok)) } },
-        )
-    }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
+    )
 }
 
 /** [emphasis]: the line saying what the card's button does, in the accent colour. */

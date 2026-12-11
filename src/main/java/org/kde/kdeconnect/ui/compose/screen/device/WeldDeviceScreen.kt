@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.device
 
 import androidx.compose.foundation.clickable
+import org.kde.kdeconnect.ui.compose.screen.clipboard.pressScale
 import org.kde.kdeconnect.ui.compose.components.weldShadow
 import androidx.preference.PreferenceManager
 import androidx.compose.ui.platform.LocalContext
@@ -579,9 +580,10 @@ fun LazyListScope.weldOfflineFeatures(
 
 /**
  * A device not paired yet: a glimpse of what pairing gives - its features card, blurred and
- * fading out, with a lock saying how many there are. Nothing in it can be tapped.
+ * fading out, with a lock saying how many there are. Only the lock's pill can be tapped:
+ * [onUnlock] (pairing, pointing at the pair button).
  */
-fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
+fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: () -> Unit) {
     if (features.isEmpty()) return
     item(key = "lockedFeatures") {
         val colors = MaterialTheme.colorScheme
@@ -691,11 +693,21 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
                     }
                 }
             }
+            val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+            val unlockInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Surface(
                 shape = CircleShape,
                 color = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer,
-                modifier = Modifier.align(Alignment.Center).weldShadow(CircleShape, 4.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .pressScale(unlockInteraction, pressedScale = 0.95f)
+                    .weldShadow(CircleShape, 4.dp)
+                    .clip(CircleShape)
+                    .clickable(interactionSource = unlockInteraction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.Button) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                        onUnlock()
+                    },
             ) {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
