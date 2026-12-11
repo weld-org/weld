@@ -524,13 +524,9 @@ class WeldBottomNav private constructor(
         (pageColumn.parent as? android.widget.LinearLayout)?.isBaselineAligned = false
         pageColumn.layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         placeRail(animated = false)
-        ViewCompat.setOnApplyWindowInsetsListener(pageColumn) { v, insets ->
-            val sides = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            when {
-                !active -> v.setPadding(0, 0, 0, 0)
-                railOnRight -> v.setPadding(sides.left, 0, 0, 0)
-                else -> v.setPadding(0, 0, sides.right, 0)
-            }
+        ViewCompat.setOnApplyWindowInsetsListener(pageColumn) { _, insets ->
+            pageSides = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            padPageColumn()
             insets
         }
         // The toolbar tints once the page scrolls under it; the band carries on across the rail's
@@ -553,13 +549,28 @@ class WeldBottomNav private constructor(
             override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
         }
         pageColumn.foreground = edgeBand
+        // The band across the rail's whole column, its padding included.
+        barView.background = object : android.graphics.drawable.Drawable() {
+            val paint = android.graphics.Paint()
+            override fun draw(canvas: android.graphics.Canvas) {
+                if (!active) return
+                paint.color = toolbarBandColor.toArgb()
+                canvas.drawRect(0f, 0f, bounds.width().toFloat(), toolbarBandHeight.toFloat(), paint)
+            }
+            override fun setAlpha(alpha: Int) {}
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
         appBar?.addLiftOnScrollListener { _, color ->
             toolbarBandColor = Color(color)
             edgeBand.invalidateSelf()
+            barView.invalidate()
         }
         appBar?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             toolbarBandHeight = v.bottom
             edgeBand.invalidateSelf()
+            barView.invalidate()
         }
         barView.setContent { KdeTheme(activity) { Rail() } }
     }
@@ -611,7 +622,33 @@ class WeldBottomNav private constructor(
         row.removeView(barView)
         val pageAt = row.indexOfChild(pageColumn)
         row.addView(barView, if (railFirst) pageAt else pageAt + 1)
-        ViewCompat.requestApplyInsets(pageColumn)
+        // In the same layout pass as the move, not after a later insets pass: the slide records
+        // where the page ends up now, and padding arriving a frame later resized the page mid-
+        // slide (its text re-wrapping and snapping back - seen moving the rail towards a cutout).
+        padPageColumn()
+    }
+
+    /** The page's sides as last dispatched (system bars and camera cutout). */
+    private var pageSides = Insets.NONE
+
+    /** Keeps the page clear of the cutout or a sideways navigation bar on the side away from
+     * the rail, and the rail clear of them on its own side, with its gaps (wider towards the
+     * screen's edge). Both as view padding, set in one go: as Compose padding, the rail took its
+     * new width a frame after a move, so the page beside it resized mid-slide. */
+    private fun padPageColumn() {
+        val sides = pageSides
+        val near = (4 * activity.resources.displayMetrics.density).toInt()
+        val far = (12 * activity.resources.displayMetrics.density).toInt()
+        when {
+            !active -> pageColumn.setPadding(0, 0, 0, 0)
+            railOnRight -> pageColumn.setPadding(sides.left, 0, 0, 0)
+            else -> pageColumn.setPadding(0, 0, sides.right, 0)
+        }
+        if (rail) {
+            if (!active) barView.setPadding(0, 0, 0, 0)
+            else if (railOnRight) barView.setPadding(near, 0, far + sides.right, 0)
+            else barView.setPadding(far + sides.left, 0, near, 0)
+        }
     }
 
     /** The toolbar's lifted colour and its height (status bar included), see [attachRail]. */
@@ -701,15 +738,11 @@ class WeldBottomNav private constructor(
         Column(
             Modifier
                 .fillMaxHeight()
-                .drawBehind {
-                    drawRect(toolbarBandColor, size = androidx.compose.ui.geometry.Size(size.width, toolbarBandHeight.toFloat()))
-                }
-                // Clear of the camera cutout and a sideways navigation bar on its own side - which
-                // side that is depends on which way the phone was turned.
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + if (onRight) WindowInsetsSides.Right else WindowInsetsSides.Left),
-                )
-                .absolutePadding(left = if (onRight) 4.dp else 12.dp, right = if (onRight) 12.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+                // Its sides (clear of the camera cutout and a sideways navigation bar, and the
+                // gaps) are the rail view's own padding, see [padPageColumn]; the toolbar band
+                // behind it is the view's background.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+                .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

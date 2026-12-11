@@ -2,4 +2,7 @@
 
 <resources>
     <string name="quit_app_shortcut">Quit</string>
+    <!-- Weld: debug builds get their own name, so the two installs are easy to tell apart in the launcher -->
+    <string name="kde_connect" translatable="false">Weld Debug</string>
+    <string name="remote_keyboard_service" translatable="false">Weld Debug Remote Keyboard</string>
 </resources>
