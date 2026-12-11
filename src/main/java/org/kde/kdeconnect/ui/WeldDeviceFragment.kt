@@ -374,11 +374,8 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                     }
                 },
                 onUnpair = { confirmUnpair(device) },
-                // "Pair to unlock" pairs too, pointing at the button that does it.
-                below = belowPairing(device) {
-                    pairNudge++
-                    pairWithFeedback()
-                },
+                // "Pair to unlock" points at the button that pairs: it pops, a ring spreads.
+                below = belowPairing(device) { pairNudge++ },
             )
         }
         }

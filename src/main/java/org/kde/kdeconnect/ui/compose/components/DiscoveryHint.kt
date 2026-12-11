@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.withLink
 import org.kde.kdeconnect.ui.compose.screen.clipboard.pressScale
 import org.kde.kdeconnect_tp.R
 
@@ -86,27 +87,35 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
                             R.string.weld_discovery_help_vpn,
                         ).forEach { Bullet(stringResource(it)) }
                     }
-                    // Where the page can open Add by IP, the dialog has its button right here - the
-                    // toolbar's IP+ as a button with words - instead of pointing up at it.
+                    // Where the page can open Add by IP, the sentence links straight to it
+                    // instead of pointing up at the toolbar's IP+.
                     val addByIp = LocalAddByIp.current
                     if (addByIp != null) {
+                        val linkStyle = androidx.compose.ui.text.TextLinkStyles(
+                            androidx.compose.ui.text.SpanStyle(
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                            ),
+                        )
+                        val prefix = stringResource(R.string.weld_discovery_help_manual_prefix)
+                        val link = stringResource(R.string.weld_discovery_help_manual_link)
                         Text(
-                            stringResource(R.string.weld_discovery_help_manual_button),
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                append(prefix)
+                                append(" ")
+                                withLink(
+                                    androidx.compose.ui.text.LinkAnnotation.Clickable("addByIp", linkStyle) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                        close()
+                                        addByIp()
+                                    },
+                                ) { append(link) }
+                                append(".")
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 4.dp),
                         )
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                close()
-                                addByIp()
-                            },
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                        ) {
-                            Icon(painterResource(R.drawable.ic_weld_add_ip_24dp), contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.weld_add_by_ip))
-                        }
                     } else {
                         Text(
                             stringResource(R.string.weld_discovery_help_manual),

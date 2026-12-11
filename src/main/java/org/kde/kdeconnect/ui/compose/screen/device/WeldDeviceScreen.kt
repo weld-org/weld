@@ -581,7 +581,7 @@ fun LazyListScope.weldOfflineFeatures(
 /**
  * A device not paired yet: a glimpse of what pairing gives - its features card, blurred and
  * fading out, with a lock saying how many there are. Only the lock's pill can be tapped:
- * [onUnlock] (pairing, pointing at the pair button).
+ * [onUnlock] (pointing at the pair button).
  */
 fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: () -> Unit) {
     if (features.isEmpty()) return

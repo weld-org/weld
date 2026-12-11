@@ -1476,6 +1476,9 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             showFailed -> colors.error
             state == DeviceState.UNPAIRED -> colors.primary
             state == DeviceState.PAIRING -> colors.primary.copy(alpha = 0.25f)
+            // Connected: with no shadow under it (the glow lifts it), a rim in its own green
+            // keeps its edge clear against the halo.
+            state == DeviceState.ACTIVE -> if (light) Color(0xFF1E7B34).copy(alpha = 0.45f) else Color(0xFFA5D6A7).copy(alpha = 0.6f)
             else -> colors.primary.copy(alpha = 0f)
         },
         tween(STATE_CHANGE_MS),
@@ -1642,7 +1645,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
 
 /**
  * A device ready to pair: a faint light travels slowly round its link button's ring, as if
- * something were reaching out along it - one lap every few seconds, on the ring only, so the link
+ * something were reaching out along it - one slow lap every nine seconds, faint, on the ring only, so the link
  * symbol stays clear. Drawn over the ring; only drawing changes as it moves. Still (and so not
  * drawn) with animations off.
  */
@@ -1659,24 +1662,24 @@ private fun Modifier.linkSpark(shown: Boolean, light: Boolean): Modifier {
     val turn = androidx.compose.animation.core.rememberInfiniteTransition(label = "spark").animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(4200, easing = androidx.compose.animation.core.LinearEasing)),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(9000, easing = androidx.compose.animation.core.LinearEasing)),
         label = "sparkTurn",
     )
     val primary = MaterialTheme.colorScheme.primary
-    // On a dark page a lighter tint of the accent reads as light; on a light page the accent itself.
-    val spark = if (light) primary else androidx.compose.ui.graphics.lerp(primary, Color.White, 0.45f)
+    // A lighter tint of the ring's own colour, so it reads as light passing along it.
+    val spark = androidx.compose.ui.graphics.lerp(primary, Color.White, if (light) 0.6f else 0.45f)
     return this.drawWithContent {
         drawContent()
         val a = strength
-        val stroke = 2.5.dp.toPx()
-        val radius = size.minDimension / 2f - 0.75.dp.toPx()
+        // Exactly the ring's own width and place, so the light stays on it, never past its edge.
+        val stroke = 1.5.dp.toPx()
+        val radius = size.minDimension / 2f - stroke / 2f
         rotate(turn.value, center) {
             drawCircle(
                 Brush.sweepGradient(
                     0f to spark.copy(alpha = 0f),
-                    0.72f to spark.copy(alpha = 0f),
-                    0.92f to spark.copy(alpha = 0.55f * a),
-                    0.97f to spark.copy(alpha = 0.9f * a),
+                    0.6f to spark.copy(alpha = 0f),
+                    0.92f to spark.copy(alpha = 0.3f * a),
                     1f to spark.copy(alpha = 0f),
                     center = center,
                 ),
@@ -1707,7 +1710,7 @@ private fun Modifier.activeGlow(active: Boolean, light: Boolean): Modifier {
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                tween(4500, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                 androidx.compose.animation.core.RepeatMode.Reverse,
             ),
             label = "glowBreath",
@@ -1721,7 +1724,8 @@ private fun Modifier.activeGlow(active: Boolean, light: Boolean): Modifier {
     val peak = if (light) 0.45f else 0.30f
     return this.drawBehind {
         val radius = this.size.minDimension / 2f
-        val alpha = peak * strength * (0.55f + 0.45f * breath.value)
+        // A small swell, not a blink: between 80 and 100% of its strength.
+        val alpha = peak * strength * (0.8f + 0.2f * breath.value)
         drawCircle(
             androidx.compose.ui.graphics.Brush.radialGradient(
                 0f to glow.copy(alpha = alpha),
@@ -1751,44 +1755,15 @@ private fun ClipboardButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = IconButtonDefaults.filledIconToggleButtonColors()
-    // On a light page the full accent stood out a little too much: on, it's toned a touch towards
-    // the page's grey-blue outline colour.
-    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val onColor = if (light) androidx.compose.ui.graphics.lerp(colors.checkedContainerColor, MaterialTheme.colorScheme.outline, 0.22f) else colors.checkedContainerColor
-    val container by animateColorAsState(if (checked) onColor else colors.containerColor, label = "clipContainer")
+    val container by animateColorAsState(if (checked) colors.checkedContainerColor else colors.containerColor, label = "clipContainer")
     val content by animateColorAsState(if (checked) colors.checkedContentColor else colors.contentColor, label = "clipContent")
     val interaction = remember { MutableInteractionSource() }
-    // Depth, as the power button beside it: on, it sits a little above the row - a soft shadow and
-    // a faint light from above - and sinks into it while pressed. Off, it lies flat.
-    val pressed by interaction.collectIsPressedAsState()
-    val elevation by androidx.compose.animation.core.animateDpAsState(
-        when {
-            !checked -> 0.dp
-            pressed -> 0.5.dp
-            light -> 1.5.dp
-            else -> 2.5.dp
-        },
-        tween(if (pressed) 60 else 220),
-        label = "clipElevation",
-    )
-    val highlight by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, tween(STATE_CHANGE_MS), label = "clipHighlight")
     Box(
         modifier
             .size(size)
             .pressScale(interaction)
-            .weldShadow(shape) { elevation }
             .clip(shape)
             .background(container)
-            .drawBehind {
-                if (highlight > 0f) {
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.16f * highlight),
-                            0.6f to Color.Transparent,
-                        ),
-                    )
-                }
-            }
             .combinedClickable(
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(),
