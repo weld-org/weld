@@ -1015,13 +1015,18 @@ class WeldBottomNav private constructor(
         modifier: Modifier,
         contentPadding: PaddingValues = PaddingValues(0.dp),
     ) {
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         val colors = MaterialTheme.colorScheme
         // The highlight itself is [TabIndicator], sliding underneath; the tab only recolours.
         val content by animateColorAsState(if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant, tween(tabSlideMs(activity)), label = "tabContent")
         Column(
             modifier = modifier
                 .clip(TAB_SHAPE)
-                .clickable(onClick = onClick)
+                // A light tick, like the system's own tab bars.
+                .clickable {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                    onClick()
+                }
                 .padding(vertical = 8.dp)
                 .padding(contentPadding),
             horizontalAlignment = Alignment.CenterHorizontally,

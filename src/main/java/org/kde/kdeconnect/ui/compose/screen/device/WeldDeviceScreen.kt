@@ -12,6 +12,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -455,7 +459,11 @@ private fun FeatureRow(
     val info = remember(pluginKey) { PluginFactory.getPluginInfo(pluginKey) }
     var enabled by remember(device.deviceId, pluginKey, refreshTick) { mutableStateOf(device.isPluginEnabled(pluginKey)) }
     val hasSettings = info.hasSettings && enabled
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val toggle = { value: Boolean ->
+        haptics.performHapticFeedback(
+            if (value) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff,
+        )
         enabled = value
         onToggled(pluginKey, value)
     }
@@ -564,63 +572,77 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
                 .padding(top = 8.dp)
                 .clearAndSetSemantics { contentDescription = label },
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                // Raised a touch more than the page's other cards, so the glimpse reads as a
-                // solid card under frosted glass rather than a smudge on the page.
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                // The card's contents are blurred, not the card: a blur's layer is square, and
-                // on the card it squared off the rounded corners. Blur where the platform has it
-                // (12+); elsewhere the fade alone hides the detail.
-                Column(
-                    Modifier
-                        .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(5.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier)
-                        .alpha(0.75f),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(36.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Build, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
-                        }
-                        Text(stringResource(R.string.weld_device_section_features), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp))
+            // The card and its shadow fade out together towards the bottom, through a mask on a
+            // layer with room for the shadow - a page-coloured wash over the card couldn't reach
+            // the shadow below it, which ended in a hard line.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val r = LOCKED_PREVIEW_SHADOW_ROOM.roundToPx()
+                        val placeable = measurable.measure(constraints.offset(2 * r, 2 * r))
+                        layout(placeable.width - 2 * r, placeable.height - 2 * r) { placeable.place(-r, -r) }
                     }
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-                    features.take(LOCKED_PREVIEW_ROWS).forEachIndexed { index, key ->
-                        if (index > 0) RowDivider()
-                        val info = PluginFactory.getPluginInfo(key)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to androidx.compose.ui.graphics.Color.Black,
+                                0.3f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.9f),
+                                1f to androidx.compose.ui.graphics.Color.Transparent,
+                                // Gone by the card's own bottom edge, the shadow below it too.
+                                endY = size.height - LOCKED_PREVIEW_SHADOW_ROOM.toPx() * 1.5f,
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    }
+                    .padding(LOCKED_PREVIEW_SHADOW_ROOM),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    // Raised a touch more than the page's other cards, so the glimpse reads as a
+                    // solid card under frosted glass rather than a smudge on the page.
+                    tonalElevation = 4.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    // The card's contents are blurred, not the card: a blur's layer is square, and
+                    // on the card it squared off the rounded corners. Blur where the platform has it
+                    // (12+); elsewhere the fade alone hides the detail.
+                    Column(
+                        Modifier
+                            .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(5.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier)
+                            .alpha(0.75f),
+                    ) {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(info.displayName, style = MaterialTheme.typography.bodyLarge)
-                                Text(info.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.size(36.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Build, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Switch(checked = info.isEnabledByDefault, onCheckedChange = null, enabled = false)
+                            Text(stringResource(R.string.weld_device_section_features), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp))
+                        }
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                        features.take(LOCKED_PREVIEW_ROWS).forEachIndexed { index, key ->
+                            if (index > 0) RowDivider()
+                            val info = PluginFactory.getPluginInfo(key)
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(info.displayName, style = MaterialTheme.typography.bodyLarge)
+                                    Text(info.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Switch(checked = info.isEnabledByDefault, onCheckedChange = null, enabled = false)
+                            }
                         }
                     }
                 }
             }
-            // Fading into the page towards the bottom.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            // Not all the way into the page: the card's lower edge and shadow stay
-                            // faintly there, so it keeps its shape as it fades.
-                            0f to androidx.compose.ui.graphics.Color.Transparent,
-                            0.3f to colors.background.copy(alpha = 0.1f),
-                            1f to colors.background.copy(alpha = 0.8f),
-                        ),
-                    ),
-            )
             Surface(
                 shape = CircleShape,
                 color = colors.secondaryContainer,
@@ -636,6 +658,9 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
         }
     }
 }
+
+/** Room around the locked preview card for its shadow, inside the layer that fades it out. */
+private val LOCKED_PREVIEW_SHADOW_ROOM = 16.dp
 
 /** Enough rows to read as a list, few enough to keep it a glimpse. */
 private const val LOCKED_PREVIEW_ROWS = 5

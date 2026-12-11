@@ -22,7 +22,14 @@ import org.kde.kdeconnect_tp.R
 object WeldPairing {
 
     /** Sends a pairing request (or accepts the other device's, if it asked first). */
-    fun request(context: Context, device: Device, onMessage: (String) -> Unit) {
+    /** [haptics], when given: how the request ends is felt too - a confirmation once paired, a
+     * rejection when it failed or was turned down. */
+    fun request(
+        context: Context,
+        device: Device,
+        haptics: androidx.compose.ui.hapticfeedback.HapticFeedback? = null,
+        onMessage: (String) -> Unit,
+    ) {
         // Already waiting: a second request would only stack up a second set of messages.
         if (device.pairStatus == PairingHandler.PairState.Requested) {
             onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
@@ -35,11 +42,20 @@ object WeldPairing {
             override fun unpaired(device: Device) = Unit
             override fun pairingSuccessful() {
                 device.removePairingCallback(this)
-                main.post { onMessage(context.getString(R.string.weld_device_toast_paired, device.name)) }
+                main.post {
+                    haptics?.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                    onMessage(context.getString(R.string.weld_device_toast_paired, device.name))
+                }
             }
             override fun pairingFailed(error: String) {
                 device.removePairingCallback(this)
-                main.post { onMessage(failureMessage(context, device, error)) }
+                main.post {
+                    // Cancelling it here is no failure to feel.
+                    if (!isOwnCancel(context, error)) {
+                        haptics?.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
+                    }
+                    onMessage(failureMessage(context, device, error))
+                }
             }
         })
         device.requestPairing()

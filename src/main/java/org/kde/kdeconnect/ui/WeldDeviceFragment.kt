@@ -172,9 +172,10 @@ class WeldDeviceFragment : Fragment() {
                 snackbarHostState.showSnackbar(message)
             }
         }
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         val pairWithFeedback = {
             pairingError = null
-            WeldPairing.request(context, device, showMessage)
+            WeldPairing.request(context, device, haptics, showMessage)
             refresh()
         }
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {

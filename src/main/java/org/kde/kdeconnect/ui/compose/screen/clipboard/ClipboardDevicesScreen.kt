@@ -77,6 +77,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
@@ -129,6 +130,7 @@ import androidx.compose.ui.unit.Dp
 import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import org.kde.kdeconnect.BackgroundService
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.KdeConnect
@@ -295,7 +297,10 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
     // The status line is one line; when it doesn't fit, an info button shows it whole.
     var statusCut by remember { mutableStateOf(false) }
     var showStatus by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val tileInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val setSync = { enabled: Boolean ->
+        haptics.performHapticFeedback(if (enabled) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         listener.setShizukuSyncEnabled(enabled)
         on = enabled
         status = ShizukuSettingsFragment.statusTextAndColor(context)
@@ -313,7 +318,10 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                     setSync(true)
                     if (!ready) showGuide = true
                 }
-                !ready -> showGuide = true
+                !ready -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    showGuide = true
+                }
                 else -> setSync(false)
             }
         },
@@ -321,7 +329,8 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         color = container,
         contentColor = content,
         shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth(),
+        interactionSource = tileInteraction,
+        modifier = modifier.fillMaxWidth().pressScale(tileInteraction, pressedScale = 0.97f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 64.dp)
@@ -337,48 +346,19 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                 )
             }
             if (compact) {
-                // Weld, compact: "Auto sync ● status" on a single line, cut when too long (the
-                // info button then shows it whole).
-                val dotColor = Color(status.second)
-                val statusColor = LocalContentColor.current.copy(alpha = 0.8f)
-                val statusText = stringResource(status.first)
-                val title = stringResource(R.string.weld_sync_card_short_title)
-                val text = androidx.compose.ui.text.buildAnnotatedString {
-                    withStyle(MaterialTheme.typography.titleSmall.toSpanStyle()) { append(title) }
-                    appendInlineContent("dot", "•")
-                    withStyle(MaterialTheme.typography.bodySmall.toSpanStyle().copy(color = statusColor)) { append(statusText) }
+                // Weld, compact: "Auto sync ● status" on a single line, the status cut when too
+                // long (the info button then shows it whole).
+                Row(Modifier.weight(1f).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.weld_sync_card_short_title), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    // The same room on both sides of the dot, between the title and the status.
+                    SyncStatusDot(status.second, Modifier.padding(horizontal = 7.dp))
+                    SyncStatusText(status.first, onCut = { statusCut = it }, modifier = Modifier.weight(1f, fill = false))
                 }
-                Text(
-                    text,
-                    inlineContent = mapOf(
-                        "dot" to androidx.compose.foundation.text.InlineTextContent(
-                            // Wider than the dot, which sits centred in it: the same room on both
-                            // sides, between the title and the status.
-                            androidx.compose.ui.text.Placeholder(22.sp, 8.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(7.dp).background(dotColor, CircleShape))
-                            }
-                        },
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { statusCut = it.hasVisualOverflow },
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
-                )
             } else Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(stringResource(R.string.clipboard_sync_tile_label), style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                    Box(Modifier.size(8.dp).background(Color(status.second), CircleShape))
-                    Text(
-                        stringResource(status.first),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = LocalContentColor.current.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { statusCut = it.hasVisualOverflow },
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
+                    SyncStatusDot(status.second, Modifier.size(8.dp))
+                    SyncStatusText(status.first, onCut = { statusCut = it }, modifier = Modifier.padding(start = 6.dp))
                 }
             }
             // Its own tap target: tapping it shows the status, it doesn't switch sync.
@@ -415,6 +395,40 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                 setSync(false)
                 showGuide = false
             },
+        )
+    }
+}
+
+/** The sync status' coloured dot: blends to a new colour rather than switching. */
+@Composable
+private fun SyncStatusDot(color: Int, modifier: Modifier = Modifier) {
+    val shown by animateColorAsState(Color(color), tween(400), label = "syncDot")
+    Box(modifier.size(7.dp).background(shown, CircleShape))
+}
+
+/** The sync status in words. A new one (Off, Connecting..., Working) rises into place as the old
+ * one drifts up and fades - a small move, a beat of the eye towards the change. */
+@Composable
+private fun SyncStatusText(textRes: Int, onCut: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.animation.AnimatedContent(
+        targetState = textRes,
+        transitionSpec = {
+            (androidx.compose.animation.slideInVertically(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 2 } +
+                fadeIn(tween(260, delayMillis = 60))) togetherWith
+                (androidx.compose.animation.slideOutVertically(tween(220)) { -it / 2 } + fadeOut(tween(160))) using
+                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(300) }
+        },
+        contentAlignment = Alignment.CenterStart,
+        label = "syncStatus",
+        modifier = modifier,
+    ) { res ->
+        Text(
+            stringResource(res),
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalContentColor.current.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (res == textRes) onCut(it.hasVisualOverflow) },
         )
     }
 }
@@ -717,6 +731,33 @@ private fun Modifier.fadeLayerWithRoom(room: androidx.compose.ui.unit.Dp, block:
         .graphicsLayer(block)
         .padding(room)
 
+/**
+ * Pressing visibly gives: the element dips to [pressedScale] and springs back with a little
+ * bounce. A quick tap still dips all the way first (in a scrolling list, press and release can
+ * arrive together), so every tap is felt.
+ */
+@Composable
+internal fun Modifier.pressScale(interactionSource: androidx.compose.foundation.interaction.InteractionSource, pressedScale: Float = 0.9f): Modifier {
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collectLatest { interaction ->
+            when (interaction) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press ->
+                    scale.animateTo(pressedScale, spring(stiffness = Spring.StiffnessHigh))
+                is androidx.compose.foundation.interaction.PressInteraction.Release,
+                is androidx.compose.foundation.interaction.PressInteraction.Cancel -> {
+                    if (scale.value > pressedScale + 0.01f) scale.animateTo(pressedScale, tween(70))
+                    scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
+                }
+            }
+        }
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
 /** A small group heading in the list ("Connected", "Available to pair", "Not connected"). */
 @Composable
 private fun SectionHeading(title: Int) {
@@ -1016,7 +1057,7 @@ private fun DeviceRow(
                     DeviceState.UNPAIRED -> {
                         // Report how the request ends - accepted, rejected or timed out (upstream's
                         // pairing handler gives up after 30s) - instead of leaving the user guessing.
-                        WeldPairing.request(context, device) { message ->
+                        WeldPairing.request(context, device, haptics) { message ->
                             pairTick++
                             onMessage(message)
                         }
@@ -1113,11 +1154,14 @@ private fun DeviceRow(
         // its own fixed-size, centered Box so every Material3 variant lines up the same way.
         if (state == DeviceState.ACTIVE || state == DeviceState.PAUSED) {
             Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+                val clipInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 FilledIconToggleButton(
-                    modifier = Modifier.size(buttonSize),
+                    modifier = Modifier.size(buttonSize).pressScale(clipInteraction),
+                    interactionSource = clipInteraction,
                     shape = buttonShape,
                     checked = clipboardEnabled,
                     onCheckedChange = {
+                        haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
                         clipboardEnabled = it
                         device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
                         // Re-arm the global watcher if the quick tile had turned it off.
@@ -1141,11 +1185,16 @@ private fun DeviceRow(
             // which has no such page, keeps a settings button.
             if (!comfortable) Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
                 var settingsMenuOpen by remember { mutableStateOf(false) }
+                val settingsInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 FilledIconButton(
-                    modifier = Modifier.size(buttonSize),
+                    modifier = Modifier.size(buttonSize).pressScale(settingsInteraction),
+                    interactionSource = settingsInteraction,
                     shape = buttonShape,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                    onClick = { settingsMenuOpen = true },
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        settingsMenuOpen = true
+                    },
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_settings_24dp),
@@ -1179,11 +1228,20 @@ private fun DeviceRow(
         if (state == DeviceState.UNREACHABLE && device.isPaired) {
             val changeable = remember(refreshTick) { WeldSettings.isOfflineClipboardChangeable(context) }
             Box(modifier = Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+                val offlineClipInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 FilledIconToggleButton(
-                    modifier = Modifier.size(buttonSize).alpha(0.55f),
+                    modifier = Modifier.size(buttonSize).pressScale(offlineClipInteraction).alpha(0.55f),
+                    interactionSource = offlineClipInteraction,
                     shape = buttonShape,
                     checked = clipboardEnabled,
                     onCheckedChange = {
+                        haptics.performHapticFeedback(
+                            when {
+                                !changeable -> HapticFeedbackType.Reject
+                                it -> HapticFeedbackType.ToggleOn
+                                else -> HapticFeedbackType.ToggleOff
+                            },
+                        )
                         if (changeable) {
                             clipboardEnabled = it
                             device.setPluginEnabled(CLIPBOARD_PLUGIN_KEY, it)
@@ -1312,6 +1370,22 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             }
         }
     }
+    // A tap is felt: a toggle when it pauses or resumes, a click for the rest (pair, search again,
+    // open the request) - how a pairing ends is felt too, see WeldPairing.request.
+    val haptics = LocalHapticFeedback.current
+    val pressInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val tapped: (() -> Unit)? = onClick?.let { click ->
+        {
+            haptics.performHapticFeedback(
+                when (state) {
+                    DeviceState.ACTIVE -> HapticFeedbackType.ToggleOff
+                    DeviceState.PAUSED -> HapticFeedbackType.ToggleOn
+                    else -> HapticFeedbackType.ContextClick
+                },
+            )
+            click()
+        }
+    }
     Box(
         modifier = Modifier.size(size).drawBehind {
             val r = ring.value
@@ -1327,8 +1401,17 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         },
         contentAlignment = Alignment.Center,
     ) {
-        if (onClick != null) {
-            Surface(onClick = onClick, shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size), content = face)
+        if (tapped != null) {
+            Surface(
+                onClick = tapped,
+                shape = CircleShape,
+                color = containerColor,
+                contentColor = contentColor,
+                border = border,
+                interactionSource = pressInteraction,
+                modifier = Modifier.size(size).pressScale(pressInteraction, pressedScale = 0.88f),
+                content = face,
+            )
         } else {
             Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size), content = face)
         }
