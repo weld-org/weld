@@ -220,7 +220,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                KdeTheme(requireContext()) {
+                KdeTheme(requireContext()) { org.kde.kdeconnect.ui.compose.components.UnderToolbar {
                     AnimatedContent(
                         targetState = showingAddByIp,
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -252,7 +252,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                             )
                         }
                     }
-                }
+                }}
             }
         }
 

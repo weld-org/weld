@@ -8,6 +8,7 @@ package org.kde.kdeconnect.ui
 
 import android.content.Context
 import org.kde.kdeconnect.ui.compose.components.weldShadow
+import org.kde.kdeconnect.ui.compose.components.shadowRoom
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -132,6 +133,9 @@ import org.kde.kdeconnect_tp.R
  * height. The wide layout (layout-w820dp) has upstream's permanent sidebar instead of a drawer;
  * it's hidden there the same way, and shown again by [fallBackToDrawer].
  */
+/** Room around the search button for its shadow while it fades in or out. */
+private val SEARCH_SHADOW_ROOM = 20.dp
+
 class WeldBottomNav private constructor(
     private val activity: AppCompatActivity,
     /** Null on the wide layout, whose sidebar is always shown rather than a drawer. */
@@ -523,6 +527,12 @@ class WeldBottomNav private constructor(
         // the page takes the room the rail leaves. Not baseline-aligned: that measures a weighted
         // child once more with no size limits (see ClipboardDevicesFragment).
         (pageColumn.parent as? android.widget.LinearLayout)?.isBaselineAligned = false
+        // The rail's shadow falls onto the page beside it, softly, instead of stopping dead at
+        // the edge of the rail's column: drawn past the column, over the page (raised above it
+        // only to be drawn after it - no shadow of its own).
+        (pageColumn.parent as? ViewGroup)?.clipChildren = false
+        barView.outlineProvider = null
+        barView.translationZ = activity.resources.displayMetrics.density
         pageColumn.layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         placeRail(animated = false)
         ViewCompat.setOnApplyWindowInsetsListener(pageColumn) { _, insets ->
@@ -792,14 +802,18 @@ class WeldBottomNav private constructor(
             // gap; leaving, it shrinks away first and then the gap closes behind it.
             AnimatedVisibility(
                 visible = showSearch,
+                // Not clipped while the gap opens and closes, and with room for the button's
+                // shadow: it fades and scales with the button, not cut square around it.
                 enter = expandVertically(
                     spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
                     expandFrom = Alignment.CenterVertically,
+                    clip = false,
                 ) + scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.3f) + fadeIn(),
                 exit = scaleOut(tween(160), targetScale = 0.3f) + fadeOut(tween(160)) +
-                    shrinkVertically(tween(280, delayMillis = 100, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically),
+                    shrinkVertically(tween(280, delayMillis = 100, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically, clip = false),
+                modifier = Modifier.shadowRoom(SEARCH_SHADOW_ROOM),
             ) {
-                Box(Modifier.padding(bottom = 16.dp)) { SearchButton() }
+                Box(Modifier.padding(start = SEARCH_SHADOW_ROOM, end = SEARCH_SHADOW_ROOM, top = SEARCH_SHADOW_ROOM, bottom = 16.dp + SEARCH_SHADOW_ROOM)) { SearchButton() }
             }
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -924,9 +938,10 @@ class WeldBottomNav private constructor(
                 visible = showSearch,
                 enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
                 exit = scaleOut(tween(160)) + fadeOut(tween(160)),
-                modifier = Modifier.align(Alignment.Center),
+                // Room for its shadow in the fade's layer, so the shadow comes and goes with it.
+                modifier = Modifier.align(Alignment.Center).shadowRoom(SEARCH_SHADOW_ROOM),
             ) {
-                SearchButton()
+                Box(Modifier.padding(SEARCH_SHADOW_ROOM)) { SearchButton() }
             }
         }
     }

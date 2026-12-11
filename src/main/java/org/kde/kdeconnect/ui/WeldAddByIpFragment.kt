@@ -34,11 +34,11 @@ class WeldAddByIpFragment : Fragment(), WeldBottomNav.BackHandler {
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                KdeTheme(requireContext()) {
+                KdeTheme(requireContext()) { org.kde.kdeconnect.ui.compose.components.UnderToolbar {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                         WeldAddByIpScreen(viewModel())
                     }
-                }
+                }}
             }
         }
 

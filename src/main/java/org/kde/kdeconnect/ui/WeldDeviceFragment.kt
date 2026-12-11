@@ -216,7 +216,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         }
         val page = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { KdeTheme(requireContext()) { PageContent() } }
+            setContent { KdeTheme(requireContext()) { org.kde.kdeconnect.ui.compose.components.UnderToolbar { PageContent() }} }
         }
         // Over the page: a feature's settings, when one is open (see openFeatureSettings).
         val featureSettings = androidx.fragment.app.FragmentContainerView(requireContext()).apply { id = R.id.weld_feature_settings }

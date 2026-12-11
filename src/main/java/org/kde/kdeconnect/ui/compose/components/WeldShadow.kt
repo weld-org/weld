@@ -11,7 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -82,3 +86,28 @@ fun Modifier.weldShadow(shape: Shape, elevation: () -> Dp): Modifier =
     }
 
 private const val SHADOW_ALPHA = 0.2f
+
+/**
+ * A page under the activity's toolbar: its scrolling reaches the toolbar too, so the toolbar's
+ * band (and its shadow) comes in as the page scrolls under it - as it does for the settings lists,
+ * which are Views and tell it by themselves.
+ */
+@androidx.compose.runtime.Composable
+fun UnderToolbar(content: @androidx.compose.runtime.Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .fillMaxSize()
+            .nestedScroll(androidx.compose.ui.platform.rememberNestedScrollInteropConnection()),
+    ) { content() }
+}
+
+/**
+ * Takes up [room] less on every side than its content, which is drawn [room] further out: give
+ * the content padding(room) inside, and a layer applied here (an AnimatedVisibility's fade or
+ * scale) has that room for the content's shadow, instead of cutting it along the content's edge.
+ */
+fun Modifier.shadowRoom(room: Dp): Modifier = layout { measurable, constraints ->
+    val r = room.roundToPx()
+    val placeable = measurable.measure(constraints.offset(2 * r, 2 * r))
+    layout((placeable.width - 2 * r).coerceAtLeast(0), (placeable.height - 2 * r).coerceAtLeast(0)) { placeable.place(-r, -r) }
+}

@@ -91,7 +91,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                KdeTheme(requireContext()) {
+                KdeTheme(requireContext()) { org.kde.kdeconnect.ui.compose.components.UnderToolbar {
                     // Text outside a Surface would otherwise default to black, unreadable in dark theme.
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                     AnimatedContent(
@@ -102,7 +102,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                         if (upstream) UpstreamAbout() else WeldAbout()
                     }
                     }
-                }
+                }}
             }
         }
 

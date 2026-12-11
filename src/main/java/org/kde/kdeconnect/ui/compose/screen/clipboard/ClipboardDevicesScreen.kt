@@ -807,22 +807,23 @@ private class SyncTileTuck : androidx.compose.ui.input.nestedscroll.NestedScroll
 }
 
 /** Lays the card out [SyncTileTuck.hidden] shorter, the card itself rising a little, shrinking a
- * touch and fading as it goes - with room for its shadow while it fades. */
+ * touch and fading as it goes - in a layer with room around the card, so its shadow fades with it
+ * instead of being cut along the card's edge. */
 private fun Modifier.tuckable(tuck: SyncTileTuck): Modifier = this
     .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         tuck.height = placeable.height.toFloat()
         val hidden = tuck.hidden.coerceAtMost(tuck.height)
-        layout(placeable.width, (placeable.height - hidden).roundToInt().coerceAtLeast(0)) {
-            placeable.placeWithLayer(0, 0) {
-                val p = if (tuck.height > 0f) hidden / tuck.height else 0f
-                translationY = -hidden * 0.5f
-                alpha = 1f - p
-                scaleX = 1f - 0.04f * p
-                scaleY = 1f - 0.04f * p
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-            }
-        }
+        layout(placeable.width, (placeable.height - hidden).roundToInt().coerceAtLeast(0)) { placeable.place(0, 0) }
+    }
+    .fadeLayerWithRoom(16.dp) {
+        val hidden = tuck.hidden.coerceAtMost(tuck.height)
+        val p = if (tuck.height > 0f) hidden / tuck.height else 0f
+        translationY = -hidden * 0.5f
+        alpha = 1f - p
+        scaleX = 1f - 0.04f * p
+        scaleY = 1f - 0.04f * p
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
     }
 
 /** The pull-to-refresh wheel, growing and fading in where it stops instead of sliding down from
