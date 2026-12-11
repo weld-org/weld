@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.device
 
 import androidx.compose.foundation.clickable
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import androidx.preference.PreferenceManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
@@ -143,8 +144,7 @@ fun WeldDeviceScreen(
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 tonalElevation = 3.dp,
-                shadowElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -331,8 +331,7 @@ private fun Section(
     Surface(
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 3.dp,
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
     ) {
         Column {
             Row(
@@ -621,8 +620,7 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
                     // Raised a touch more than the page's other cards, so the glimpse reads as a
                     // solid card under frosted glass rather than a smudge on the page.
                     tonalElevation = 4.dp,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 6.dp),
                 ) {
                     // The card's contents are blurred, not the card: a blur's layer is square, and
                     // on the card it squared off the rounded corners. Blur where the platform has it
@@ -664,8 +662,7 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
                 shape = CircleShape,
                 color = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer,
-                shadowElevation = 4.dp,
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier.align(Alignment.Center).weldShadow(CircleShape, 4.dp),
             ) {
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))

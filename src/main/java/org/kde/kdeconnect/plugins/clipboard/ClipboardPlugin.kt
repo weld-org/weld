@@ -82,9 +82,11 @@ class ClipboardPlugin : Plugin() {
                     true
                 }
                 onOpenSubpage = {
-                    parentFragmentManager.beginTransaction()
+                    // Into whichever container holds this page: the settings screen's, or the
+                    // device page's when it shows these settings itself.
+                    if (!parentFragmentManager.isStateSaved) parentFragmentManager.beginTransaction()
                         .setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right)
-                        .replace(R.id.fragmentPlaceHolder, ShizukuSettingsFragment())
+                        .replace(id, ShizukuSettingsFragment())
                         .addToBackStack(null)
                         .commit()
                 }

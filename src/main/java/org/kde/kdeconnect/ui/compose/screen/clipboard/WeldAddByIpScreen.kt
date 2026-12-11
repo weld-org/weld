@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import androidx.compose.foundation.background
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,8 +121,7 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         tonalElevation = 3.dp,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
                     ) {
                         Column {
                             uiState.devices.forEachIndexed { index, model ->

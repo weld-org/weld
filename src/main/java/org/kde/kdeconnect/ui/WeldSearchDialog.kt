@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui
 
 import android.content.res.Configuration
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -230,8 +231,7 @@ private fun SearchPage(index: List<WeldSearch.Item>, onClose: () -> Unit, onOpen
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 tonalElevation = 3.dp,
-                                shadowElevation = 1.dp,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 1.dp),
                             ) {
                                 Column {
                                     list.forEachIndexed { i, result ->

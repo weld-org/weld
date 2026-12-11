@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import androidx.compose.animation.core.Spring
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
@@ -97,6 +98,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -238,10 +240,14 @@ fun ClipboardDevicesPageContent(
                 deviceList(Modifier.weight(1f).fillMaxHeight(), 8.dp)
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
+            val tucks = remember { WeldSettings.isSyncCardTuckedOnScroll(context) }
+            val tuck = remember { SyncTileTuck() }
+            Column(Modifier.fillMaxSize().then(if (tucks) Modifier.nestedScroll(tuck) else Modifier)) {
                 AutoClipboardSyncTile(
                     onChanged = { syncTick++ },
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    modifier = Modifier
+                        .then(if (tucks) Modifier.tuckable(tuck) else Modifier)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
                 deviceList(Modifier.weight(1f).fillMaxWidth(), 16.dp)
             }
@@ -332,9 +338,8 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         shape = RoundedCornerShape(28.dp),
         color = container,
         contentColor = content,
-        shadowElevation = tileElevation,
         interactionSource = tileInteraction,
-        modifier = modifier.fillMaxWidth().pressScale(tileInteraction, pressedScale = 0.97f),
+        modifier = modifier.fillMaxWidth().pressScale(tileInteraction, pressedScale = 0.97f).weldShadow(RoundedCornerShape(28.dp)) { tileElevation },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 64.dp)
@@ -775,6 +780,51 @@ private fun SectionHeading(title: Int) {
     )
 }
 
+/**
+ * The Auto sync card above the list, tucking away as the devices scroll down - taking the
+ * finger's movement itself until it's gone, so the rows never slide under it - and coming back as
+ * soon as they scroll up (before a pull-to-refresh starts). Let go halfway, it settles the nearer
+ * way.
+ */
+private class SyncTileTuck : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    /** The card's full height (padding included), and how much of it is tucked away. */
+    var height by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var hidden by androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+        val before = hidden
+        hidden = (hidden - available.y).coerceIn(0f, height)
+        return androidx.compose.ui.geometry.Offset(0f, before - hidden)
+    }
+
+    override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+        if (hidden > 0f && hidden < height) {
+            val target = if (hidden > height / 2f) height else 0f
+            androidx.compose.animation.core.animate(hidden, target, animationSpec = tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { v, _ -> hidden = v }
+        }
+        return androidx.compose.ui.unit.Velocity.Zero
+    }
+}
+
+/** Lays the card out [SyncTileTuck.hidden] shorter, the card itself rising a little, shrinking a
+ * touch and fading as it goes - with room for its shadow while it fades. */
+private fun Modifier.tuckable(tuck: SyncTileTuck): Modifier = this
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        tuck.height = placeable.height.toFloat()
+        val hidden = tuck.hidden.coerceAtMost(tuck.height)
+        layout(placeable.width, (placeable.height - hidden).roundToInt().coerceAtLeast(0)) {
+            placeable.placeWithLayer(0, 0) {
+                val p = if (tuck.height > 0f) hidden / tuck.height else 0f
+                translationY = -hidden * 0.5f
+                alpha = 1f - p
+                scaleX = 1f - 0.04f * p
+                scaleY = 1f - 0.04f * p
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            }
+        }
+    }
+
 /** The pull-to-refresh wheel, growing and fading in where it stops instead of sliding down from
  * under the title: it follows the pull, then spins while refreshing, then fades back out. */
 @Composable
@@ -783,7 +833,6 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 3.dp,
         modifier = modifier
             .padding(top = 16.dp)
             .fadeLayerWithRoom(12.dp) {
@@ -792,7 +841,8 @@ private fun RefreshIndicator(state: PullToRefreshState, isRefreshing: Boolean, m
                 scaleX = 0.5f + 0.5f * f
                 scaleY = 0.5f + 0.5f * f
             }
-            .size(40.dp),
+            .size(40.dp)
+            .weldShadow(CircleShape, 3.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (isRefreshing) {
@@ -1016,9 +1066,8 @@ private fun DeviceRow(
         color = rowColor,
         // A touch more raised than the page's other cards: the devices are what the page is about.
         tonalElevation = if (selected) 0.dp else 4.dp,
-        shadowElevation = 5.dp,
         border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().weldShadow(rowShape, 5.dp),
     ) {
     Row(
         modifier = Modifier
@@ -1444,13 +1493,12 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
                 color = containerColor,
                 contentColor = contentColor,
                 border = border,
-                shadowElevation = elevation,
                 interactionSource = pressInteraction,
-                modifier = Modifier.size(size).pressScale(pressInteraction, pressedScale = 0.88f),
+                modifier = Modifier.size(size).pressScale(pressInteraction, pressedScale = 0.88f).weldShadow(CircleShape) { elevation },
                 content = face,
             )
         } else {
-            Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, shadowElevation = elevation, modifier = Modifier.size(size), content = face)
+            Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size).weldShadow(CircleShape) { elevation }, content = face)
         }
         if (state == DeviceState.PAIRING || busy) {
             CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)

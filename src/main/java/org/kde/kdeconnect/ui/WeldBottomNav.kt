@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui
 
 import android.content.Context
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -555,8 +556,10 @@ class WeldBottomNav private constructor(
             override fun draw(canvas: android.graphics.Canvas) {
                 if (!active) return
                 paint.color = toolbarBandColor.toArgb()
-                // Its outer end rounded, like the toolbar's own (WeldToolbarBand).
+                // Its outer end rounded, like the toolbar's own (WeldToolbarBand), and its shadow
+                // carrying on the toolbar's - drawn under the rail, which sits over the band.
                 drawBand(canvas, paint, 0f, bounds.width().toFloat(), toolbarBandHeight.toFloat(), roundLeft = !railOnRight, roundRight = railOnRight)
+                appBar?.let { WeldToolbarBand.drawShadow(canvas, it, 0f, bounds.width().toFloat(), toolbarBandHeight.toFloat(), roundLeft = !railOnRight, roundRight = railOnRight) }
             }
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
@@ -568,6 +571,7 @@ class WeldBottomNav private constructor(
             edgeBand.invalidateSelf()
             barView.invalidate()
         }
+        appBar?.let { WeldToolbarBand.addShadowListener(it) { barView.invalidate() } }
         appBar?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             toolbarBandHeight = v.bottom
             edgeBand.invalidateSelf()
@@ -663,6 +667,13 @@ class WeldBottomNav private constructor(
         // The toolbar's own band: rounded only where the band ends, not where the rail's piece or
         // the cutout strip's carries it on.
         pageColumn.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.toolbar_layout)?.let { appBar ->
+            // Its shadow, across the page's column (a cutout's strip included): square only where
+            // the rail's piece carries it on.
+            WeldToolbarBand.setShadowEnds(
+                appBar,
+                roundLeft = !(active && rail && !railOnRight),
+                roundRight = !(active && rail && railOnRight),
+            )
             if (!active || !rail) {
                 WeldToolbarBand.setCorners(appBar, roundLeft = true, roundRight = true)
             } else {
@@ -794,7 +805,7 @@ class WeldBottomNav private constructor(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
-                shadowElevation = 8.dp,
+                modifier = Modifier.weldShadow(RoundedCornerShape(28.dp), 8.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             ) {
                 Box(Modifier.padding(6.dp).width(RAIL_TAB_WIDTH)) {
@@ -830,10 +841,10 @@ class WeldBottomNav private constructor(
             shape = CircleShape,
             color = colors.surfaceContainerHigh,
             tonalElevation = 6.dp,
-            shadowElevation = 4.dp,
             border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
             modifier = modifier
                 .size(36.dp)
+                .weldShadow(CircleShape, 4.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button) {
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -887,9 +898,8 @@ class WeldBottomNav private constructor(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
-                shadowElevation = 12.dp,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().weldShadow(RoundedCornerShape(28.dp), 12.dp),
             ) {
                 val tabCount = if (extraEntries.isEmpty()) 2 else 3
                 // What's highlighted follows the page on screen (see [shownTab]); what a tap does
@@ -952,7 +962,6 @@ class WeldBottomNav private constructor(
         Surface(
             shape = CircleShape,
             color = Color.Transparent,
-            shadowElevation = elevation,
             // A rim in the bar's own colour sets it apart from the tab pill it partly covers.
             border = BorderStroke(3.dp, colors.surfaceContainerHigh),
             modifier = Modifier
@@ -972,6 +981,9 @@ class WeldBottomNav private constructor(
                     scaleX = scale
                     scaleY = scale
                 }
+                // Painted, not cast: it fades and scales in with the button when the button
+                // appears, rather than popping in boxed once the button has settled.
+                .weldShadow(CircleShape) { elevation }
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     scope.launch {
@@ -1027,7 +1039,7 @@ class WeldBottomNav private constructor(
                         .width(tabSize)
                         .fillMaxHeight()
                 }
-                    .shadow(3.dp, TAB_SHAPE, clip = false)
+                    .weldShadow(TAB_SHAPE, 3.dp)
                     .clip(TAB_SHAPE)
                     .background(Brush.verticalGradient(listOf(lerp(container, Color.White, 0.06f), container, lerp(container, Color.Black, 0.05f))))
                     .border(1.dp, colors.outlineVariant.copy(alpha = 0.35f), TAB_SHAPE),

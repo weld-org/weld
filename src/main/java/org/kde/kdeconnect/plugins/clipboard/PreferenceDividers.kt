@@ -39,8 +39,10 @@ fun RecyclerView.addCardGroups() {
 
     val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = MaterialColors.getColor(this@addCardGroups, com.google.android.material.R.attr.colorSurfaceContainer, Color.DKGRAY)
-        setShadowLayer(3 * density, 0f, 1 * density, 0x33000000)
     }
+    // Settings > Shadows: followed on every draw, so the switch shows at once.
+    val shadowOn = { org.kde.kdeconnect.ui.compose.components.WeldEffects.shadowsEnabled(context) }
+    var shadowShown: Boolean? = null
     val linePaint = Paint().apply {
         color = MaterialColors.getColor(this@addCardGroups, com.google.android.material.R.attr.colorOutlineVariant, Color.GRAY)
         alpha = 128
@@ -180,6 +182,11 @@ fun RecyclerView.addCardGroups() {
                         floatArrayOf(roundTop, roundTop, roundTop, roundTop, roundBottom, roundBottom, roundBottom, roundBottom),
                         Path.Direction.CW,
                     )
+                }
+                val on = shadowOn()
+                if (on != shadowShown) {
+                    shadowShown = on
+                    if (on) cardPaint.setShadowLayer(3 * density, 0f, 1 * density, 0x33000000) else cardPaint.clearShadowLayer()
                 }
                 canvas.drawPath(path, cardPaint)
                 for (i in from until to) {

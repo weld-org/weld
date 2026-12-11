@@ -157,6 +157,10 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     private fun closeFeatureSettings() {
         openFeature = null
+        // Closing from a page within the settings (Shizuku's) closes both.
+        if (childFragmentManager.backStackEntryCount > 0 && !childFragmentManager.isStateSaved) {
+            childFragmentManager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
         childFragmentManager.findFragmentById(R.id.weld_feature_settings)?.let { settings ->
             if (!childFragmentManager.isStateSaved) {
                 childFragmentManager.beginTransaction().apply {
@@ -190,6 +194,11 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     override fun handleWeldBack(): Boolean {
         if (openFeature == null) return false
+        // A page opened from the feature's settings (Shizuku's) goes back to them first.
+        if (childFragmentManager.backStackEntryCount > 0 && !childFragmentManager.isStateSaved) {
+            childFragmentManager.popBackStack()
+            return true
+        }
         closeFeatureSettings()
         return true
     }

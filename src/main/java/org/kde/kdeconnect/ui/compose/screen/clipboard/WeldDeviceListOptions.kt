@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import android.content.Context
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -289,8 +290,7 @@ private fun ArrangeList(devices: List<Device>, pinned: Set<String>, onArranged: 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = if (dragging) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = elevation,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().weldShadow(RoundedCornerShape(12.dp), elevation),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui
 
 import android.content.Intent
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -38,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -230,20 +232,27 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         Surface(
             shape = MaterialTheme.shapes.medium,
             tonalElevation = 3.dp,
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
         ) {
             Column { content() }
         }
     }
 
     /** Who made Weld: a photo (or an initial, until there is one), the name, and links to the
-     * developer's website and GitHub - each shown only once it's filled in (strings.xml). */
+     * developer's website, GitHub and a donation page - each shown once it's filled in
+     * (strings.xml); debug builds show the website and Donate buttons before that, so the card
+     * can be seen as it will be. */
     @Composable
     private fun DeveloperCard() {
         val name = stringResource(R.string.weld_about_developer_name)
         val website = stringResource(R.string.weld_about_developer_website)
         val github = stringResource(R.string.weld_about_developer_github)
+        val donate = stringResource(R.string.weld_about_developer_donate)
+        val preview = BuildConfig.DEBUG
+        val open = { url: String ->
+            if (url.isNotEmpty()) openUrl(url)
+            else android.widget.Toast.makeText(requireContext(), R.string.weld_about_link_not_set, android.widget.Toast.LENGTH_SHORT).show()
+        }
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(name)
@@ -252,13 +261,18 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                     Text(name, style = MaterialTheme.typography.titleLarge)
                 }
             }
-            if (website.isNotEmpty() || github.isNotEmpty()) {
+            val showWebsite = website.isNotEmpty() || preview
+            val showDonate = donate.isNotEmpty() || preview
+            if (showWebsite || github.isNotEmpty() || showDonate) {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (website.isNotEmpty()) {
-                        LinkButton(R.drawable.ic_baseline_web_24, stringResource(R.string.weld_about_website), Modifier.weight(1f)) { openUrl(website) }
+                    if (showWebsite) {
+                        LinkButton(R.drawable.ic_weld_globe_24dp, stringResource(R.string.weld_about_website), Modifier.weight(1f)) { open(website) }
                     }
                     if (github.isNotEmpty()) {
-                        LinkButton(R.drawable.ic_weld_code_24dp, stringResource(R.string.weld_about_github), Modifier.weight(1f)) { openUrl(github) }
+                        LinkButton(R.drawable.ic_weld_code_24dp, stringResource(R.string.weld_about_github), Modifier.weight(1f)) { open(github) }
+                    }
+                    if (showDonate) {
+                        DonateButton(Modifier.weight(1f)) { open(donate) }
                     }
                 }
             }
@@ -273,7 +287,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         @Suppress("DiscouragedApi")
         val photo = remember { context.resources.getIdentifier("weld_developer_photo", "drawable", context.packageName) }
         Box(
-            Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (photo != 0) {
@@ -288,9 +302,34 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
+    /** The one button in the accent colour, a heart on it: giving takes a single tap. */
+    @Composable
+    private fun DonateButton(modifier: Modifier, onClick: () -> Unit) {
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        androidx.compose.material3.Button(
+            onClick = {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                onClick()
+            },
+            shape = RoundedCornerShape(28.dp),
+            modifier = modifier.heightIn(min = 44.dp),
+        ) {
+            Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.weld_about_donate), modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+        }
+    }
+
     @Composable
     private fun LinkButton(icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
-        FilledTonalButton(onClick = onClick, shape = RoundedCornerShape(28.dp), modifier = modifier.heightIn(min = 44.dp)) {
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        FilledTonalButton(
+            onClick = {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                onClick()
+            },
+            shape = RoundedCornerShape(28.dp),
+            modifier = modifier.heightIn(min = 44.dp),
+        ) {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
             Text(label, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
         }

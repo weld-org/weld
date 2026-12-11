@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui.compose.screen.device
 
 import androidx.compose.animation.AnimatedContent
+import org.kde.kdeconnect.ui.compose.components.weldShadow
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -221,8 +222,7 @@ private fun Card(content: @Composable () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         tonalElevation = 3.dp,
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
     ) { content() }
 }
 

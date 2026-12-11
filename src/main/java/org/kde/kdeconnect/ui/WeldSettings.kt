@@ -30,6 +30,12 @@ object WeldSettings {
     const val KEY_RAIL_ON_RIGHT = "weld_rail_on_right"
     private const val KEY_OFFLINE_CLIPBOARD = "weld_offline_clipboard_changeable"
     private const val KEY_SYNC_CARD_COMPACT = "weld_sync_card_compact"
+    private const val KEY_SYNC_CARD_TUCKS = "weld_sync_card_tucks_away"
+
+    /** Devices page: the Auto sync card slides away while the list scrolls down, and back on
+     * scrolling up, so it never sits over the devices. */
+    fun isSyncCardTuckedOnScroll(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SYNC_CARD_TUCKS, true)
 
     /** Devices page: the Auto Clipboard Sync card as a short one-text card ("Auto sync", dot and
      * status running on, two lines at most). */
@@ -140,6 +146,11 @@ object WeldSettings {
 
     /** Where each of upstream's rows goes - recognised by key or title, as upstream builds them
      * without a group (SettingsFragment). Anything new lands in [Group.MORE] until sorted here. */
+    private fun invalidateTree(view: android.view.View) {
+        view.invalidate()
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) invalidateTree(view.getChildAt(i))
+    }
+
     private fun upstreamGroup(context: Context, preference: Preference): Group {
         val title = preference.title?.toString()
         fun titled(vararg res: Int) = res.any { context.getString(it) == title }
@@ -223,7 +234,13 @@ object WeldSettings {
             setTitle(R.string.settings_sync_card_compact_title)
             setSummary(R.string.settings_sync_card_compact_summary)
         }
-        val devicesPage = listOf(syncCardCompact, devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
+        val syncCardTucks = SwitchPreference(context).apply {
+            key = KEY_SYNC_CARD_TUCKS
+            setDefaultValue(true)
+            setTitle(R.string.settings_sync_card_tucks_title)
+            setSummary(R.string.settings_sync_card_tucks_summary)
+        }
+        val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         return buildList {
             addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.
@@ -285,6 +302,20 @@ object WeldSettings {
                 setOnPreferenceChangeListener { _, newValue ->
                     val level = WeldHaptics.Level.valueOf(newValue as String)
                     WeldHaptics.perform(context, WeldHaptics.Kind.TOGGLE_ON, level)
+                    true
+                }
+            })
+            // Depth (shadows under cards, buttons and the toolbar), or a flat, lighter look.
+            add(Group.APPEARANCE to SwitchPreference(context).apply {
+                isPersistent = false
+                setTitle(R.string.settings_shadows_title)
+                setSummary(R.string.settings_shadows_summary)
+                isChecked = org.kde.kdeconnect.ui.compose.components.WeldEffects.shadowsEnabled(context)
+                setOnPreferenceChangeListener { _, newValue ->
+                    org.kde.kdeconnect.ui.compose.components.WeldEffects.setShadows(context, newValue as Boolean)
+                    // Compose screens follow by themselves; the settings cards and the toolbar
+                    // redraw here.
+                    fragment.activity?.window?.decorView?.let { root -> invalidateTree(root) }
                     true
                 }
             })

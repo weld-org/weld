@@ -30,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -48,17 +50,21 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val shape = RoundedCornerShape(50)
+    // Not Surface(onClick): that grows to the 48dp touch minimum, and its shadow with it, around
+    // a slimmer pill.
     Surface(
-        onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-            open = true
-        },
-        shape = RoundedCornerShape(50),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shadowElevation = 1.dp,
-        interactionSource = interaction,
-        modifier = modifier.pressScale(interaction, pressedScale = 0.97f),
+        modifier = modifier
+            .pressScale(interaction, pressedScale = 0.97f)
+            .weldShadow(shape, 1.dp)
+            .clip(shape)
+            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.Button) {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                open = true
+            },
     ) {
         Row(
             Modifier.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
