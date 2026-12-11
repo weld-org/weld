@@ -128,7 +128,7 @@ class SftpSettingsFragment :
     private fun restoreActionMode() {
         val state = savedActionModeState ?: return
         if (state.enabled) {
-            actionMode = (requireActivity() as PluginSettingsActivity).startSupportActionMode(this)
+            actionMode = (requireActivity() as androidx.appcompat.app.AppCompatActivity).startSupportActionMode(this) // Weld: also shown inside the main screen
 
             val currentActionMode = actionMode
             val category = preferenceCategory
@@ -274,7 +274,7 @@ class SftpSettingsFragment :
 
     override fun onLongClick(storagePreference: StoragePreference) {
         if (actionMode == null) {
-            actionMode = (requireActivity() as PluginSettingsActivity).startSupportActionMode(this)
+            actionMode = (requireActivity() as androidx.appcompat.app.AppCompatActivity).startSupportActionMode(this) // Weld: also shown inside the main screen
 
             val category = preferenceCategory
             if (actionMode != null && category != null) {

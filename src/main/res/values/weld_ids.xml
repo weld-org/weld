@@ -13,4 +13,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <item name="weld_menu_filter_devices" type="id" />
     <!-- Devices page, list-detail: the selected device's pane. -->
     <item name="weld_device_pane" type="id" />
+    <!-- A device's page: one of its features' settings, opened over the page itself. -->
+    <item name="weld_feature_settings" type="id" />
 </resources>

@@ -87,6 +87,9 @@ fun WeldPairingScreen(
     below: LazyListScope.() -> Unit = {},
 ) {
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
+    // The step's buttons are felt as they're pressed.
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val felt = { action: () -> Unit -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); action() } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
@@ -177,7 +180,7 @@ fun WeldPairingScreen(
                         }
                         WeldPairingStage.REQUESTED -> {
                             KeyCard(verificationKey, waiting = true)
-                            OutlinedButton(onClick = onCancel, shape = Pill, modifier = WideButton) {
+                            OutlinedButton(onClick = felt(onCancel), shape = Pill, modifier = WideButton) {
                                 Text(stringResource(R.string.cancel))
                             }
                         }
@@ -185,10 +188,10 @@ fun WeldPairingScreen(
                             KeyCard(verificationKey, waiting = false)
                             Explanation(stringResource(R.string.pairing_explanation))
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedButton(onClick = onReject, shape = Pill, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                                OutlinedButton(onClick = felt(onReject), shape = Pill, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                                     Text(stringResource(R.string.pairing_reject))
                                 }
-                                Button(onClick = onAccept, shape = Pill, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
+                                Button(onClick = felt(onAccept), shape = Pill, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) {
                                     Text(stringResource(R.string.pairing_accept))
                                 }
                             }

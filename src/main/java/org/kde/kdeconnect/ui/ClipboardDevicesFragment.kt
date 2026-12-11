@@ -337,12 +337,19 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
-    override val hasWeldBack: Boolean get() = showingAddByIp || (listDetail && selectedDevice != null)
+    /** The device beside the list (list-detail), which may have one of its features' settings
+     * open: back closes those first. */
+    private val devicePage: WeldDeviceFragment?
+        get() = if (isAdded) childFragmentManager.findFragmentById(R.id.weld_device_pane) as? WeldDeviceFragment else null
 
-    // Clearing the device beside the list isn't going back a page: no arrow for it.
-    override val weldBackShowsArrow: Boolean get() = showingAddByIp
+    override val hasWeldBack: Boolean get() = showingAddByIp || (listDetail && selectedDevice != null) || devicePage?.hasWeldBack == true
+
+    // Clearing the device beside the list isn't going back a page: no arrow for it. Closing its
+    // feature's settings is.
+    override val weldBackShowsArrow: Boolean get() = showingAddByIp || devicePage?.hasWeldBack == true
 
     override fun handleWeldBack(): Boolean {
+        if (devicePage?.handleWeldBack() == true) return true
         if (!showingAddByIp && listDetail && selectedDevice != null) {
             (activity as? MainActivity)?.onDeviceSelected(null)
             return true

@@ -26,6 +26,7 @@ abstract class BaseActivity<VB: ViewBinding> : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        org.kde.kdeconnect.ui.WeldToolbarBand.style(binding.root) // Weld
         binding.root.setOnApplyWindowInsetsListenerCompat { view, insets ->
             onWindowInsetsChanged(view, insets)
             insets

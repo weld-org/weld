@@ -11,7 +11,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_height="wrap_content"
     android:layout_width="match_parent"
-    android:fitsSystemWindows="true">
+    android:fitsSystemWindows="true"
+    android:theme="@style/ThemeOverlay.Weld.AppBar">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"

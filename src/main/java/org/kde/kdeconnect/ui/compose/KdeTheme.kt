@@ -29,8 +29,12 @@ fun KdeTheme(context : Context, content: @Composable () -> Unit) {
             false -> lightColorScheme()
         }
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content,
-    )
+    MaterialTheme(colorScheme = colorScheme) {
+        // Weld: taps felt at the strength chosen in Settings (see WeldHaptics).
+        val haptics = androidx.compose.runtime.remember(context) { org.kde.kdeconnect.ui.WeldHaptics.compose(context.applicationContext) }
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalHapticFeedback provides haptics,
+            content = content,
+        )
+    }
 }

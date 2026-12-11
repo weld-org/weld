@@ -77,6 +77,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         preferenceScreen = screen
     }
 
+    // Weld: a tapped row is felt (WeldHaptics).
+    override fun onPreferenceTreeClick(preference: Preference): Boolean {
+        WeldHaptics.preferenceClicked(requireContext(), preference)
+        return super.onPreferenceTreeClick(preference)
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         listView.setupBottomPadding()

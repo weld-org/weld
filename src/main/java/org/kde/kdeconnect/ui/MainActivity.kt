@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
         val root = binding.root
         setContentView(root)
+        WeldToolbarBand.style(root) // Weld
         mDrawerLayout = root as? DrawerLayout
 
         // Pad the drawer header directly: DrawerLayout's default child dispatch stops at

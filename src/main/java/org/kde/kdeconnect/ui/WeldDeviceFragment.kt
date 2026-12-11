@@ -54,13 +54,14 @@ import org.kde.kdeconnect.ui.compose.screen.device.weldOfflineFeatures
 import org.kde.kdeconnect.plugins.PluginFactory
 import androidx.compose.foundation.lazy.LazyListScope
 import org.kde.kdeconnect_tp.R
+import org.kde.kdeconnect.extensions.setupBottomPadding
 
 /**
  * Weld's device page, standing in for upstream's DeviceFragment while the bottom bar is on (see
  * WeldBottomNav.substitute). A paired, reachable device gets [WeldDeviceScreen]; pairing and
  * unreachable states keep upstream's own screens, so their logic stays theirs.
  */
-class WeldDeviceFragment : Fragment() {
+class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     private val deviceId: String by lazy { requireArguments().getString(ARG_DEVICE_ID)!! }
 
@@ -76,6 +77,11 @@ class WeldDeviceFragment : Fragment() {
     private var showingEncryptionInfo by mutableStateOf(false)
 
     private val pluginsChangedListener = Device.PluginsChangedListener { refreshOnUi() }
+
+    /** The feature whose settings are open over the page (see [openFeatureSettings]), if any. */
+    private var openFeature: String? = null
+    /** The toolbar's title before they opened, given back when they close. */
+    private var titleBeforeFeature: CharSequence? = null
 
     private val pairingCallback = object : PairingHandler.PairingCallback {
         override fun incomingPairRequest() = refreshOnUi()
@@ -102,18 +108,112 @@ class WeldDeviceFragment : Fragment() {
         activity?.invalidateOptionsMenu()
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        openFeature = savedInstanceState?.getString(STATE_OPEN_FEATURE)
+        titleBeforeFeature = savedInstanceState?.getCharSequence(STATE_TITLE_BEFORE_FEATURE)
+        // A feature's settings, shown over the page: on the page's own background (the container
+        // is see-through, so the page shows again as they leave) and clear of the bottom bar.
+        childFragmentManager.registerFragmentLifecycleCallbacks(
+            object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+                override fun onFragmentViewCreated(fm: androidx.fragment.app.FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
+                    if (f.id != R.id.weld_feature_settings) return
+                    v.setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(v, android.R.attr.colorBackground))
+                    (f as? androidx.preference.PreferenceFragmentCompat)?.listView?.apply {
+                        clipToPadding = false
+                        setupBottomPadding()
+                        androidx.core.view.ViewCompat.requestApplyInsets(this)
+                    }
+                }
+            },
+            false,
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_OPEN_FEATURE, openFeature)
+        outState.putCharSequence(STATE_TITLE_BEFORE_FEATURE, titleBeforeFeature)
+    }
+
+    /**
+     * A feature's settings, opened over this page rather than as a screen of their own, so the
+     * bottom bar (or rail) stays: back and the toolbar arrow return to the device (see
+     * [handleWeldBack]). Its settings while the device is away too (Device.getPluginForSettings).
+     */
+    private fun openFeatureSettings(pluginKey: String) {
+        val device = device ?: return
+        if (childFragmentManager.isStateSaved) return
+        val settings = device.getPluginForSettings(pluginKey)?.getSettingsFragment(requireActivity()) ?: return
+        if (openFeature == null) titleBeforeFeature = (activity as? AppCompatActivity)?.supportActionBar?.title
+        openFeature = pluginKey
+        showFeatureTitle()
+        childFragmentManager.beginTransaction().apply {
+            WeldBottomNav.subPageAnimations(requireContext())?.let { (enter, exit) -> setCustomAnimations(enter, exit, enter, exit) }
+            replace(R.id.weld_feature_settings, settings)
+        }.commit()
+        featureSettingsChanged()
+    }
+
+    private fun closeFeatureSettings() {
+        openFeature = null
+        childFragmentManager.findFragmentById(R.id.weld_feature_settings)?.let { settings ->
+            if (!childFragmentManager.isStateSaved) {
+                childFragmentManager.beginTransaction().apply {
+                    WeldBottomNav.subPageAnimations(requireContext())?.let { (enter, exit) -> setCustomAnimations(enter, exit, enter, exit) }
+                    remove(settings)
+                }.commit()
+            }
+        }
+        (activity as? AppCompatActivity)?.supportActionBar?.title = titleBeforeFeature ?: device?.name
+        titleBeforeFeature = null
+        featureSettingsChanged()
+    }
+
+    /** "<Feature> settings" in the toolbar while a feature's settings are open - set on the
+     * toolbar itself: the settings page names the activity, which this screen's toolbar doesn't
+     * follow. */
+    private fun showFeatureTitle() {
+        val key = openFeature ?: return
+        (activity as? AppCompatActivity)?.supportActionBar?.apply {
+            title = getString(R.string.plugin_settings_with_name, org.kde.kdeconnect.plugins.PluginFactory.getPluginInfo(key).displayName)
+            subtitle = null
+        }
+    }
+
+    private fun featureSettingsChanged() {
+        activity?.invalidateOptionsMenu()
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
+    }
+
+    override val hasWeldBack: Boolean get() = openFeature != null
+
+    override fun handleWeldBack(): Boolean {
+        if (openFeature == null) return false
+        closeFeatureSettings()
+        return true
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         // Back (and the toolbar's up arrow) returns to the Devices list.
         if (!embedded) {
             requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    // A feature's settings open over the page close first.
+                    if (handleWeldBack()) return
                     (activity as? MainActivity)?.onDeviceSelected(null)
                 }
             })
         }
-        return ComposeView(requireContext()).apply {
+        val page = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { KdeTheme(requireContext()) { PageContent() } }
+        }
+        // Over the page: a feature's settings, when one is open (see openFeatureSettings).
+        val featureSettings = androidx.fragment.app.FragmentContainerView(requireContext()).apply { id = R.id.weld_feature_settings }
+        return android.widget.FrameLayout(requireContext()).apply {
+            addView(page, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(featureSettings, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
     }
 
@@ -133,7 +233,9 @@ class WeldDeviceFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         val device = device ?: return
-        if (!embedded) {
+        if (openFeature != null) {
+            showFeatureTitle()
+        } else if (!embedded) {
             (activity as? AppCompatActivity)?.supportActionBar?.apply {
                 title = device.name
                 subtitle = null
@@ -146,6 +248,12 @@ class WeldDeviceFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        // Beside the list, replaced while a feature's settings were open (another device picked):
+        // the toolbar goes back to the list's title. A page of its own needs nothing - the page
+        // shown next sets its own.
+        if (embedded && openFeature != null && activity?.isChangingConfigurations != true) {
+            (activity as? AppCompatActivity)?.supportActionBar?.setTitle(R.string.clipboard_devices_title)
+        }
         device?.apply {
             removePluginsChangedListener(pluginsChangedListener)
             removePairingCallback(pairingCallback)
@@ -262,7 +370,7 @@ class WeldDeviceFragment : Fragment() {
                         device.setPluginEnabled(key, enabled)
                         reArmClipboardIfOn(device)
                     },
-                    onOpenFeatureSettings = { key -> startActivity(PluginSettingsActivity.createIntent(requireActivity(), deviceId, key)) },
+                    onOpenFeatureSettings = { key -> openFeatureSettings(key) },
                 )
             }
         }
@@ -320,7 +428,7 @@ class WeldDeviceFragment : Fragment() {
                 device.setPluginEnabled(key, enabled)
                 reArmClipboardIfOn(device)
             },
-            onOpenFeatureSettings = { key -> startActivity(PluginSettingsActivity.createIntent(activity, deviceId, key)) },
+            onOpenFeatureSettings = { key -> openFeatureSettings(key) },
         )
     }
 
@@ -390,6 +498,8 @@ class WeldDeviceFragment : Fragment() {
     companion object {
         // Same argument key as upstream's DeviceFragment, whose arguments this takes over as-is.
         private const val ARG_DEVICE_ID = "deviceId"
+        private const val STATE_OPEN_FEATURE = "weld_open_feature"
+        private const val STATE_TITLE_BEFORE_FEATURE = "weld_title_before_feature"
 
         fun from(upstream: DeviceFragment): WeldDeviceFragment = WeldDeviceFragment().apply { arguments = upstream.arguments }
 

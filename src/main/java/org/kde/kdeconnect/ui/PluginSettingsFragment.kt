@@ -59,6 +59,12 @@ open class PluginSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    // Weld: a tapped row is felt (WeldHaptics).
+    override fun onPreferenceTreeClick(preference: androidx.preference.Preference): Boolean {
+        WeldHaptics.preferenceClicked(requireContext(), preference)
+        return super.onPreferenceTreeClick(preference)
+    }
+
     // Weld: section cards, like the rest of Weld's pages (one hook for every plugin's settings).
     override fun onCreateRecyclerView(inflater: android.view.LayoutInflater, parent: android.view.ViewGroup, savedInstanceState: Bundle?) =
         super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply {

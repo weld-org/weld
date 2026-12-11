@@ -534,14 +534,14 @@ class WeldBottomNav private constructor(
         val appBar = pageColumn.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.toolbar_layout)
         // ...and on the far side too, across the strip the page keeps clear of a camera cutout.
         val edgeBand = object : android.graphics.drawable.Drawable() {
-            val paint = android.graphics.Paint()
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             override fun draw(canvas: android.graphics.Canvas) {
                 if (!active) return
                 val v = pageColumn
                 paint.color = toolbarBandColor.toArgb()
                 val h = toolbarBandHeight.toFloat()
-                if (v.paddingLeft > 0) canvas.drawRect(0f, 0f, v.paddingLeft.toFloat(), h, paint)
-                if (v.paddingRight > 0) canvas.drawRect((v.width - v.paddingRight).toFloat(), 0f, v.width.toFloat(), h, paint)
+                if (v.paddingLeft > 0) drawBand(canvas, paint, 0f, v.paddingLeft.toFloat(), h, roundLeft = true, roundRight = false)
+                if (v.paddingRight > 0) drawBand(canvas, paint, (v.width - v.paddingRight).toFloat(), v.width.toFloat(), h, roundLeft = false, roundRight = true)
             }
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
@@ -551,11 +551,12 @@ class WeldBottomNav private constructor(
         pageColumn.foreground = edgeBand
         // The band across the rail's whole column, its padding included.
         barView.background = object : android.graphics.drawable.Drawable() {
-            val paint = android.graphics.Paint()
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
             override fun draw(canvas: android.graphics.Canvas) {
                 if (!active) return
                 paint.color = toolbarBandColor.toArgb()
-                canvas.drawRect(0f, 0f, bounds.width().toFloat(), toolbarBandHeight.toFloat(), paint)
+                // Its outer end rounded, like the toolbar's own (WeldToolbarBand).
+                drawBand(canvas, paint, 0f, bounds.width().toFloat(), toolbarBandHeight.toFloat(), roundLeft = !railOnRight, roundRight = railOnRight)
             }
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
@@ -628,6 +629,21 @@ class WeldBottomNav private constructor(
         padPageColumn()
     }
 
+    /** A piece of the toolbar band, [roundLeft]/[roundRight]: its lower corner on that side
+     * rounded, where the band ends (see WeldToolbarBand). */
+    private fun drawBand(canvas: android.graphics.Canvas, paint: android.graphics.Paint, left: Float, right: Float, height: Float, roundLeft: Boolean, roundRight: Boolean) {
+        if (right <= left || height <= 0f) return
+        val r = minOf(WeldToolbarBand.RADIUS_DP * activity.resources.displayMetrics.density, right - left, height)
+        val path = android.graphics.Path().apply {
+            addRoundRect(
+                android.graphics.RectF(left, 0f, right, height),
+                floatArrayOf(0f, 0f, 0f, 0f, if (roundRight) r else 0f, if (roundRight) r else 0f, if (roundLeft) r else 0f, if (roundLeft) r else 0f),
+                android.graphics.Path.Direction.CW,
+            )
+        }
+        canvas.drawPath(path, paint)
+    }
+
     /** The page's sides as last dispatched (system bars and camera cutout). */
     private var pageSides = Insets.NONE
 
@@ -643,6 +659,21 @@ class WeldBottomNav private constructor(
             !active -> pageColumn.setPadding(0, 0, 0, 0)
             railOnRight -> pageColumn.setPadding(sides.left, 0, 0, 0)
             else -> pageColumn.setPadding(0, 0, sides.right, 0)
+        }
+        // The toolbar's own band: rounded only where the band ends, not where the rail's piece or
+        // the cutout strip's carries it on.
+        pageColumn.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.toolbar_layout)?.let { appBar ->
+            if (!active || !rail) {
+                WeldToolbarBand.setCorners(appBar, roundLeft = true, roundRight = true)
+            } else {
+                WeldToolbarBand.setCorners(
+                    appBar,
+                    roundLeft = railOnRight && pageColumn.paddingLeft == 0,
+                    roundRight = !railOnRight && pageColumn.paddingRight == 0,
+                )
+            }
+            barView.background?.invalidateSelf()
+            pageColumn.foreground?.invalidateSelf()
         }
         if (rail) {
             if (!active) barView.setPadding(0, 0, 0, 0)
@@ -1053,6 +1084,17 @@ class WeldBottomNav private constructor(
         private val RAIL_TAB_HEIGHT = 64.dp
         /** As long as the pages' own slide (anim/weld_tab_*, per Settings > Animation speed), so
          * bar and page move as one. */
+        /** Opening a page below the current one and leaving it again, at the chosen speed - for
+         * pages shown inside another (a device's feature settings); null with animations off. */
+        fun subPageAnimations(context: Context): Pair<Int, Int>? {
+            if (!WeldSettings.isAnimationsEnabled(context)) return null
+            return when (WeldSettings.animationSpeed(context)) {
+                WeldSettings.AnimationSpeed.FAST -> R.anim.weld_page_in_deeper_fast to R.anim.weld_page_out_shallower_fast
+                WeldSettings.AnimationSpeed.NORMAL -> R.anim.weld_page_in_deeper to R.anim.weld_page_out_shallower
+                WeldSettings.AnimationSpeed.RELAXED -> R.anim.weld_page_in_deeper_relaxed to R.anim.weld_page_out_shallower_relaxed
+            }
+        }
+
         private fun tabSlideMs(context: Context) = when (WeldSettings.animationSpeed(context)) {
             WeldSettings.AnimationSpeed.FAST -> 100
             WeldSettings.AnimationSpeed.NORMAL -> 150

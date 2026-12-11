@@ -69,6 +69,14 @@ object WeldSettings {
             ?.let { value -> AnimationSpeed.entries.firstOrNull { it.name == value } }
             ?: AnimationSpeed.FAST
 
+    /** How much longer than at Fast a Weld animation takes at the chosen speed - for animations
+     * timed in place rather than through the page transitions. */
+    fun animationScale(context: Context): Float = when (animationSpeed(context)) {
+        AnimationSpeed.FAST -> 1f
+        AnimationSpeed.NORMAL -> 1.35f
+        AnimationSpeed.RELAXED -> 1.8f
+    }
+
     /** Devices page rows: whether they show each device's IP address at all (off: a cleaner list;
      * the address is still on the device's own page). */
     fun isAddressShown(context: Context): Boolean =
@@ -265,6 +273,21 @@ object WeldSettings {
                 })
                 add(Group.APPEARANCE to speed)
             }
+            // How strongly taps are felt, or not at all (see WeldHaptics). Choosing one plays it.
+            add(Group.APPEARANCE to androidx.preference.ListPreference(context).apply {
+                key = WeldHaptics.KEY_LEVEL
+                setDefaultValue(WeldHaptics.Level.MEDIUM.name)
+                setTitle(R.string.settings_haptics_title)
+                setDialogTitle(R.string.settings_haptics_title)
+                entries = context.resources.getStringArray(R.array.settings_haptics_entries)
+                entryValues = WeldHaptics.Level.entries.map { it.name }.toTypedArray()
+                summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                setOnPreferenceChangeListener { _, newValue ->
+                    val level = WeldHaptics.Level.valueOf(newValue as String)
+                    WeldHaptics.perform(context, WeldHaptics.Kind.TOGGLE_ON, level)
+                    true
+                }
+            })
             add(Group.APPEARANCE to SwitchPreference(context).apply {
                 isPersistent = false
                 setTitle(R.string.settings_classic_drawer_title)

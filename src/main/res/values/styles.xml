@@ -25,6 +25,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <style name="KdeConnectTheme" parent="KdeConnectThemeBase" />
 
+    <!-- Weld: the toolbar's tint, once a page scrolls under it, fades in rather than seeming to
+         switch on (Material's default is quick enough to read as a jump). See WeldToolbarBand. -->
+    <style name="ThemeOverlay.Weld.AppBar" parent="">
+        <item name="motionDurationMedium2">420</item>
+    </style>
+
     <style name="KdeConnectThemeBase.NoActionBar" parent="KdeConnectTheme">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>

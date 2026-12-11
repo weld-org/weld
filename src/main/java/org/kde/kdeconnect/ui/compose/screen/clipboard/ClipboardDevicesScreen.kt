@@ -624,16 +624,19 @@ private fun ClipboardDeviceList(
                 if (appear.value < 1f) delay(120)
                 if (appear.value < 1f) appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
             }
-            // After a pull-to-refresh: dim, a little lower, then back in place - staggered down
-            // the list (see reloadPulse).
+            // After a pull-to-refresh: each row in turn, down the list, eases a little lower and
+            // dimmer, then settles back into place (see reloadPulse). Eased both ways - snapping
+            // down to start made it look like the rows came out of nowhere. At the chosen
+            // animation speed; not at all with animations off.
             val settle = remember(device.deviceId) { Animatable(1f) }
             LaunchedEffect(reloadPulse) {
-                if (reloadPulse == 0) return@LaunchedEffect
-                settle.snapTo(0f)
-                delay(45L * index)
-                settle.animateTo(1f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                if (reloadPulse == 0 || !WeldSettings.isAnimationsEnabled(context)) return@LaunchedEffect
+                val k = WeldSettings.animationScale(context)
+                delay((40L * index * k).toLong())
+                settle.animateTo(0f, tween((110 * k).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                settle.animateTo(1f, tween((300 * k).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
             }
-            val settleRise = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
+            val settleRise = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
             Column(
                 Modifier.animateItem(
                     fadeInSpec = null,
@@ -657,7 +660,7 @@ private fun ClipboardDeviceList(
                     Modifier.fadeLayerWithRoom(12.dp) {
                         val p = appear.value
                         val q = settle.value
-                        alpha = p.coerceIn(0f, 1f) * (0.25f + 0.75f * q)
+                        alpha = p.coerceIn(0f, 1f) * (0.5f + 0.5f * q)
                         translationY = (1f - q) * settleRise
                         scaleX = 0.85f + 0.15f * p
                         scaleY = 0.85f + 0.15f * p
@@ -1018,7 +1021,10 @@ private fun DeviceRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
-                onClick = { onOpenDevice(device) },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onOpenDevice(device)
+                },
                 onLongClickLabel = if (onTogglePin != null) pinLabel else null,
                 onLongClick = onTogglePin?.let {
                     {

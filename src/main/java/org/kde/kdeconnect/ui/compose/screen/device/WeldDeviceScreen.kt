@@ -325,6 +325,7 @@ private fun Section(
         if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach(::remove) }.apply()
     }
     var open by remember { mutableStateOf(sectionOpenState[key] ?: openByDefault) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val arrowRotation by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -338,6 +339,7 @@ private fun Section(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.VirtualKey)
                         open = !open
                         sectionOpenState[key] = open
                     }
@@ -395,11 +397,15 @@ private fun RowDivider() {
 
 @Composable
 private fun ActionRow(action: WeldDeviceAction, highlighted: Boolean = false) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .searchHighlight(highlighted)
-            .clickable(onClick = action.onClick)
+            .clickable {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.VirtualKey)
+                action.onClick()
+            }
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -422,10 +428,14 @@ private fun Box24(content: @Composable () -> Unit) {
 
 @Composable
 private fun PermissionRow(name: String, hint: String, required: Boolean, onClick: () -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.VirtualKey)
+                onClick()
+            }
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +481,14 @@ private fun FeatureRow(
         modifier = Modifier
             .fillMaxWidth()
             .searchHighlight(highlighted)
-            .clickable { if (hasSettings) onOpenSettings(pluginKey) else toggle(!enabled) }
+            .clickable {
+                if (hasSettings) {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.VirtualKey)
+                    onOpenSettings(pluginKey)
+                } else {
+                    toggle(!enabled)
+                }
+            }
             .heightIn(min = 64.dp)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

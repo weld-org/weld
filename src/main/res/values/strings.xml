@@ -123,6 +123,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_animations_title">Animations</string>
     <string name="settings_animations_summary">Short transitions when opening and leaving pages</string>
     <string name="settings_animation_speed_title">Animation speed</string>
+    <string name="settings_haptics_title">Vibration</string>
+    <string-array name="settings_haptics_entries">
+        <item>Off</item>
+        <item>Light</item>
+        <item>Medium</item>
+        <item>Strong</item>
+    </string-array>
     <string-array name="settings_animation_speed_entries">
         <item>Fast</item>
         <item>Normal</item>
@@ -572,7 +579,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="block_notification_images">Block notification images</string>
 
     <string name="pairing_title">Connected devices</string>
-    <string name="pairing_description">Other devices running Weld or KDE Connect appear here</string>
+    <string name="pairing_description">Other devices running Weld appear here</string>
     <string name="device_rename_title">Rename device</string>
     <string name="device_rename_confirm">Rename</string>
     <string name="refresh">Refresh</string>
