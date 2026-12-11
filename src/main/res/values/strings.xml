@@ -580,6 +580,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="pairing_title">Connected devices</string>
     <string name="pairing_description">Other devices running Weld appear here</string>
+    <string name="weld_discovery_help_title">Finding devices</string>
+    <string name="weld_discovery_help_who">Any device running Weld or KDE Connect shows up here: computers with KDE Connect, GSConnect or Valent, and other phones or tablets.</string>
+    <string name="weld_discovery_help_network">Both need to be on the same network, with the app open or running on the other side. Guest networks and some public or work Wi-Fi keep devices apart, so they can\'t see each other.</string>
+    <string name="weld_discovery_help_blocked">Still missing? A firewall may be blocking it: on the computer, allow ports 1714–1764 (TCP and UDP). VPNs on either device can get in the way too.</string>
+    <string name="weld_discovery_help_manual">If it still doesn\'t appear, add it by its IP address with the IP+ button at the top of the Devices page.</string>
     <string name="device_rename_title">Rename device</string>
     <string name="device_rename_confirm">Rename</string>
     <string name="refresh">Refresh</string>

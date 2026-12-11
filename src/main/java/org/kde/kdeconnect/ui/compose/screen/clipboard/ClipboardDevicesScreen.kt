@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -299,6 +300,9 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
     var showStatus by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val tileInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // A touch more lift than the rows below it, settling down while pressed.
+    val tilePressed by tileInteraction.collectIsPressedAsState()
+    val tileElevation by androidx.compose.animation.core.animateDpAsState(if (tilePressed) 1.dp else 4.dp, tween(if (tilePressed) 60 else 220), label = "tileElevation")
     val setSync = { enabled: Boolean ->
         haptics.performHapticFeedback(if (enabled) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         listener.setShizukuSyncEnabled(enabled)
@@ -328,7 +332,7 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         shape = RoundedCornerShape(28.dp),
         color = container,
         contentColor = content,
-        shadowElevation = 2.dp,
+        shadowElevation = tileElevation,
         interactionSource = tileInteraction,
         modifier = modifier.fillMaxWidth().pressScale(tileInteraction, pressedScale = 0.97f),
     ) {
@@ -686,14 +690,13 @@ private fun ClipboardDeviceList(
         // the list stacks up from the bar.
         // Not while filtering: it's about what the list will show, not what's left after a filter.
         if (comfortable && devices.isNotEmpty() && options.hidden.isEmpty()) item(key = "hint") {
-            Text(
-                stringResource(R.string.pairing_description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)
+            Box(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp)
                     .animateItem(placementSpec = spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = IntOffset.VisibilityThreshold)),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                org.kde.kdeconnect.ui.compose.components.DiscoveryHint()
+            }
         }
         if (fromBottom) item(key = "header") { header(!anyDevice) }
     }
@@ -1361,7 +1364,35 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             ring.snapTo(0f)
         }
     }
+    // Depth: a filled button sits a little above its row - a soft shadow and a faint light from
+    // above - and sinks into it while pressed. An outlined one (pair) stays flat: a shadow under a
+    // see-through button would show through it.
+    val pressInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by pressInteraction.collectIsPressedAsState()
+    val raised = container != Color.Transparent
+    val elevation by androidx.compose.animation.core.animateDpAsState(
+        when {
+            !raised -> 0.dp
+            pressed -> 0.5.dp
+            else -> 3.dp
+        },
+        tween(if (pressed) 60 else 220),
+        label = "powerElevation",
+    )
+    val highlight by androidx.compose.animation.core.animateFloatAsState(if (raised) 1f else 0f, tween(STATE_CHANGE_MS), label = "powerHighlight")
     val face: @Composable () -> Unit = {
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                if (highlight > 0f) {
+                    drawCircle(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.22f * highlight),
+                            0.55f to Color.Transparent,
+                        ),
+                    )
+                }
+            },
+        )
         androidx.compose.animation.Crossfade(icon, animationSpec = tween(STATE_CHANGE_MS), label = "powerIcon") { shownIcon ->
             // Filling the button: a crossfade lays its content out from the top-left corner.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1379,7 +1410,6 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     // A tap is felt: a toggle when it pauses or resumes, a click for the rest (pair, search again,
     // open the request) - how a pairing ends is felt too, see WeldPairing.request.
     val haptics = LocalHapticFeedback.current
-    val pressInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val tapped: (() -> Unit)? = onClick?.let { click ->
         {
             haptics.performHapticFeedback(
@@ -1414,12 +1444,13 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
                 color = containerColor,
                 contentColor = contentColor,
                 border = border,
+                shadowElevation = elevation,
                 interactionSource = pressInteraction,
                 modifier = Modifier.size(size).pressScale(pressInteraction, pressedScale = 0.88f),
                 content = face,
             )
         } else {
-            Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size), content = face)
+            Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, shadowElevation = elevation, modifier = Modifier.size(size), content = face)
         }
         if (state == DeviceState.PAIRING || busy) {
             CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)

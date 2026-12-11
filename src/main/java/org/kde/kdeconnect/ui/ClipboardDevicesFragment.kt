@@ -28,6 +28,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
@@ -422,7 +423,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             }
             if (isEmpty) {
                 if (isWifiAvailable) {
-                    PairingExplanationRow(text = stringResource(R.string.pairing_description))
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        org.kde.kdeconnect.ui.compose.components.DiscoveryHint()
+                    }
                 } else {
                     PairingExplanationRow(
                         text = stringResource(R.string.no_wifi),

@@ -1,0 +1,93 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.kde.kdeconnect.ui.compose.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import org.kde.kdeconnect.ui.compose.screen.clipboard.pressScale
+import org.kde.kdeconnect_tp.R
+
+/**
+ * "Other devices running Weld appear here", kept short, on a soft pill whose info icon (or the
+ * pill itself) opens the longer story: KDE Connect devices count too, the same network, and what
+ * to check when one doesn't show up.
+ */
+@Composable
+fun DiscoveryHint(modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            open = true
+        },
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        shadowElevation = 1.dp,
+        interactionSource = interaction,
+        modifier = modifier.pressScale(interaction, pressedScale = 0.97f),
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.pairing_description), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                painterResource(R.drawable.ic_baseline_info_24),
+                contentDescription = stringResource(R.string.weld_discovery_help_title),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
+            title = { Text(stringResource(R.string.weld_discovery_help_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.weld_discovery_help_who))
+                    Text(stringResource(R.string.weld_discovery_help_network))
+                    Text(stringResource(R.string.weld_discovery_help_blocked))
+                    Text(stringResource(R.string.weld_discovery_help_manual))
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.ok)) } },
+        )
+    }
+}
