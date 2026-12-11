@@ -566,7 +566,10 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
         ) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
-                tonalElevation = 3.dp,
+                // Raised a touch more than the page's other cards, so the glimpse reads as a
+                // solid card under frosted glass rather than a smudge on the page.
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 // The card's contents are blurred, not the card: a blur's layer is square, and
@@ -610,9 +613,11 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
                     .matchParentSize()
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
+                            // Not all the way into the page: the card's lower edge and shadow stay
+                            // faintly there, so it keeps its shape as it fades.
                             0f to androidx.compose.ui.graphics.Color.Transparent,
-                            0.25f to colors.background.copy(alpha = 0.15f),
-                            1f to colors.background,
+                            0.3f to colors.background.copy(alpha = 0.1f),
+                            1f to colors.background.copy(alpha = 0.8f),
                         ),
                     ),
             )

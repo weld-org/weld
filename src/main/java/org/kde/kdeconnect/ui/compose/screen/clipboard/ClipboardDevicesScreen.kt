@@ -94,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -510,6 +511,27 @@ private fun ClipboardDeviceList(
     }
 
     LaunchedEffect(externalRefreshKey) { if (externalRefreshKey != 0) reloadDevices() }
+
+    // A device connecting, leaving or (un)pairing reloads the list at once, rows included - with
+    // only the poll below, the list could regroup under a new heading ("Connected") while the row
+    // itself still said "Not reachable" until the next tick, up to 2s later.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val key = "weldDevicesList@" + System.identityHashCode(this)
+        // Changes come in bursts (just after launch: one device connects, another is found a
+        // moment later); one reload once they settle, so the list regroups once rather than
+        // twice in quick succession with headings and rows crossing over each other.
+        var pending: kotlinx.coroutines.Job? = null
+        KdeConnect.getInstance().addDeviceListChangedCallback(key) {
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                pending?.cancel()
+                pending = launch {
+                    delay(250)
+                    reloadDevices()
+                }
+            }
+        }
+        onDispose { KdeConnect.getInstance().removeDeviceListChangedCallback(key) }
+    }
     LaunchedEffect(options) { devices = visibleDevices() }
 
     // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
@@ -605,7 +627,18 @@ private fun ClipboardDeviceList(
                     fadeOutSpec = tween(200),
                 ),
             ) {
-                if (showSections && topOfSection) SectionHeading(section)
+                // Comes and goes by unfolding (the row glides down to make room, eg. when a device
+                // connects just after launch and the list splits into sections) rather than
+                // pushing the row in one jump; a changed heading crossfades.
+                // Fades in with its row when both turn up together (a new section's first device).
+                AnimatedVisibility(
+                    modifier = Modifier.graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) },
+                    visible = showSections && topOfSection,
+                    enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(300, delayMillis = 80)),
+                    exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(150)),
+                ) {
+                    androidx.compose.animation.Crossfade(section, animationSpec = tween(300), label = "sectionHeading") { SectionHeading(it) }
+                }
                 Box(
                     Modifier.fadeLayerWithRoom(12.dp) {
                         val p = appear.value
@@ -861,6 +894,9 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 }
 
 /** What a row's power button shows, and what tapping it does. */
+/** How long a row takes to show a new state (colours, text, icon). */
+private const val STATE_CHANGE_MS = 450
+
 internal enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, PAIRING, PAIR_REQUEST, UNREACHABLE }
 
 @Composable
@@ -1014,7 +1050,11 @@ private fun DeviceRow(
                         trim = LineHeightStyle.Trim.Both,
                     ),
                 ),
-                color = if (state == DeviceState.ACTIVE) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = animateColorAsState(
+                    if (state == DeviceState.ACTIVE) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tween(STATE_CHANGE_MS),
+                    label = "nameColor",
+                ).value,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -1040,15 +1080,22 @@ private fun DeviceRow(
                     // Away: where it was last seen (paired devices are remembered).
                     if (showAddress) device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId) else null
                 }
-                Text(
-                    if (!ownLine && address != null) "$stateText · $address" else stateText,
-                    style = MaterialTheme.typography.bodySmall,
-                    // A request waiting on this phone's answer stands out.
-                    color = if (state == DeviceState.PAIR_REQUEST) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+                // A new state crossfades in (eg. "Not reachable" turning into "Connected").
+                androidx.compose.animation.Crossfade(
+                    (if (!ownLine && address != null) "$stateText · $address" else stateText) to (state == DeviceState.PAIR_REQUEST),
+                    animationSpec = tween(STATE_CHANGE_MS),
+                    label = "stateLine",
+                ) { (line, request) ->
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        // A request waiting on this phone's answer stands out.
+                        color = if (request) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
                 // The address on a smaller, dimmer line of its own. Always there (blank when
                 // unknown) so every row keeps the same height - which it fits within anyway.
                 if (ownLine) Text(
@@ -1229,16 +1276,61 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         DeviceState.PAIRING -> BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.25f))
         else -> null
     }
-    val face: @Composable () -> Unit = {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = description, modifier = Modifier.size(iconSize))
+    // A change of state shows as one: the colours blend over, the icon crossfades - and on
+    // becoming connected (or a request arriving) the icon pops and a ring spreads out once in the
+    // new colour. Not on first showing: only a change.
+    val containerColor by animateColorAsState(container, tween(STATE_CHANGE_MS), label = "powerContainer")
+    val contentColor by animateColorAsState(content, tween(STATE_CHANGE_MS), label = "powerContent")
+    val pop = remember { Animatable(1f) }
+    val ring = remember { Animatable(0f) }
+    var shownState by remember { mutableStateOf(state) }
+    LaunchedEffect(state) {
+        if (state == shownState) return@LaunchedEffect
+        shownState = state
+        if (state == DeviceState.ACTIVE || state == DeviceState.PAIR_REQUEST) {
+            launch {
+                pop.snapTo(0.55f)
+                pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow))
+            }
+            ring.snapTo(0.001f)
+            ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+            ring.snapTo(0f)
         }
     }
-    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+    val face: @Composable () -> Unit = {
+        androidx.compose.animation.Crossfade(icon, animationSpec = tween(STATE_CHANGE_MS), label = "powerIcon") { shownIcon ->
+            // Filling the button: a crossfade lays its content out from the top-left corner.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(shownIcon),
+                    contentDescription = description,
+                    modifier = Modifier.size(iconSize).graphicsLayer {
+                        scaleX = pop.value
+                        scaleY = pop.value
+                    },
+                )
+            }
+        }
+    }
+    Box(
+        modifier = Modifier.size(size).drawBehind {
+            val r = ring.value
+            if (r > 0f) {
+                // Kept within the row around the button (rows clip to their card).
+                drawCircle(
+                    containerColor,
+                    radius = this.size.minDimension / 2f * (1f + 0.45f * r),
+                    alpha = 0.85f * (1f - r),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = (3f * (1f - r) + 1f) * density),
+                )
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         if (onClick != null) {
-            Surface(onClick = onClick, shape = CircleShape, color = container, contentColor = content, border = border, modifier = Modifier.size(size), content = face)
+            Surface(onClick = onClick, shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size), content = face)
         } else {
-            Surface(shape = CircleShape, color = container, contentColor = content, border = border, modifier = Modifier.size(size), content = face)
+            Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size), content = face)
         }
         if (state == DeviceState.PAIRING || busy) {
             CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)
