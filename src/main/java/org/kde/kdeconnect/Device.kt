@@ -600,6 +600,15 @@ class Device : PacketReceiver {
         return loadedPlugins[pluginKey] ?: pluginsWithoutPermissions[pluginKey]
     }
 
+    /**
+     * Weld: a plugin to show the settings of - the loaded one, or for a paired device that's away
+     * (or a plugin that's turned off), a temporary instance that is never created/started: its
+     * settings are only preferences, saved now and read when the device connects.
+     */
+    fun getPluginForSettings(pluginKey: String): Plugin? =
+        getPluginIncludingWithoutPermissions(pluginKey)
+            ?: if (isPaired) PluginFactory.instantiatePluginForDevice(context, pluginKey, this) else null
+
     // Helper function for reloadPluginsFromSettings(), do not call from elsewhere
     // Places the plugin in one of these buckets:
     // - required permissions missing: pluginsWithoutPermissions only

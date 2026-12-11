@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +82,9 @@ fun WeldPairingScreen(
     onCancel: () -> Unit,
     onSearchAgain: () -> Unit,
     onUnpair: () -> Unit,
+    // Under the step: for a paired device that's away its features, for one not paired yet a
+    // glimpse of them (see weldOfflineFeatures, weldLockedFeaturesPreview).
+    below: LazyListScope.() -> Unit = {},
 ) {
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
     LazyColumn(
@@ -201,6 +205,8 @@ fun WeldPairingScreen(
                 }
             }
         }
+
+        below()
     }
 }
 

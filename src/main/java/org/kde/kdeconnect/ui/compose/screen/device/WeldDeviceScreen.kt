@@ -11,6 +11,10 @@ import androidx.preference.PreferenceManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -511,3 +515,119 @@ private fun Modifier.searchHighlight(highlighted: Boolean): Modifier {
         .bringIntoViewRequester(requester)
         .drawBehind { drawRect(color.copy(alpha = 0.22f * wash.value)) }
 }
+
+/**
+ * A paired device that's away: its features as on its own page, switches and settings working -
+ * they're the device's saved settings, picked up when it connects (see
+ * Device.getPluginForSettings). Its actions need it connected, so they're left out.
+ */
+fun LazyListScope.weldOfflineFeatures(
+    device: Device,
+    refreshTick: Int,
+    onFeatureToggled: (pluginKey: String, enabled: Boolean) -> Unit,
+    onOpenFeatureSettings: (pluginKey: String) -> Unit,
+) {
+    item(key = "offlineNote") {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.weld_device_offline_features_note, device.name),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+    item(key = "features") {
+        val features = remember(device.deviceId, refreshTick) { PluginFactory.sortPluginList(device.supportedPlugins) }
+        Section(stringResource(R.string.weld_device_section_features), "features", features.size, Icons.Filled.Build, openByDefault = true) {
+            features.forEachIndexed { index, key ->
+                if (index > 0) RowDivider()
+                FeatureRow(device, key, refreshTick, onFeatureToggled, onOpenFeatureSettings)
+            }
+        }
+    }
+}
+
+/**
+ * A device not paired yet: a glimpse of what pairing gives - its features card, blurred and
+ * fading out, with a lock saying how many there are. Nothing in it can be tapped.
+ */
+fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
+    if (features.isEmpty()) return
+    item(key = "lockedFeatures") {
+        val colors = MaterialTheme.colorScheme
+        val label = androidx.compose.ui.res.pluralStringResource(R.plurals.weld_device_locked_features, features.size, features.size)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+                .clearAndSetSemantics { contentDescription = label },
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 3.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Blur where the platform has it (12+); elsewhere the fade alone hides the detail.
+                    .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(5.dp) else Modifier)
+                    .alpha(0.75f),
+            ) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(36.dp).background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Build, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                        }
+                        Text(stringResource(R.string.weld_device_section_features), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp))
+                    }
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                    features.take(LOCKED_PREVIEW_ROWS).forEachIndexed { index, key ->
+                        if (index > 0) RowDivider()
+                        val info = PluginFactory.getPluginInfo(key)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(info.displayName, style = MaterialTheme.typography.bodyLarge)
+                                Text(info.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(checked = info.isEnabledByDefault, onCheckedChange = null, enabled = false)
+                        }
+                    }
+                }
+            }
+            // Fading into the page towards the bottom.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.Transparent,
+                            0.25f to colors.background.copy(alpha = 0.15f),
+                            1f to colors.background,
+                        ),
+                    ),
+            )
+            Surface(
+                shape = CircleShape,
+                color = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
+                shadowElevation = 4.dp,
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Enough rows to read as a list, few enough to keep it a glimpse. */
+private const val LOCKED_PREVIEW_ROWS = 5

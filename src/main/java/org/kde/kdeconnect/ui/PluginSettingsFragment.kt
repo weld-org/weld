@@ -42,7 +42,7 @@ open class PluginSettingsFragment : PreferenceFragmentCompat() {
         val deviceId = requireArguments().getString(ARG_DEVICE_ID)!!
         // PluginSettingsActivity only creates or restores this fragment when the device and plugin are available
         this.device = KdeConnect.getInstance().getDevice(deviceId)!!
-        this.plugin = device.getPluginIncludingWithoutPermissions(pluginKey)!!
+        this.plugin = device.getPluginForSettings(pluginKey)!! // Weld: also while the device is away
         super.onCreate(savedInstanceState)
     }
 

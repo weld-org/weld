@@ -49,6 +49,10 @@ import org.kde.kdeconnect.ui.compose.screen.device.WeldPairingScreen
 import org.kde.kdeconnect.ui.compose.screen.device.weldPairingStage
 import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceAction
 import org.kde.kdeconnect.ui.compose.screen.device.WeldDeviceScreen
+import org.kde.kdeconnect.ui.compose.screen.device.weldLockedFeaturesPreview
+import org.kde.kdeconnect.ui.compose.screen.device.weldOfflineFeatures
+import org.kde.kdeconnect.plugins.PluginFactory
+import androidx.compose.foundation.lazy.LazyListScope
 import org.kde.kdeconnect_tp.R
 
 /**
@@ -221,6 +225,7 @@ class WeldDeviceFragment : Fragment() {
                     }
                 },
                 onUnpair = { confirmUnpair(device) },
+                below = belowPairing(device),
             )
         }
         }
@@ -241,6 +246,28 @@ class WeldDeviceFragment : Fragment() {
         )
         }
         }
+    }
+
+    /** Under the pairing or "not reachable" card: a paired device's features, settable while
+     * it's away; for one not paired yet, a glimpse of them. Nothing while a request is pending -
+     * the key to compare is what matters then. */
+    private fun belowPairing(device: Device): LazyListScope.() -> Unit = when {
+        device.isPaired -> {
+            {
+                weldOfflineFeatures(
+                    device,
+                    tick,
+                    onFeatureToggled = { key, enabled ->
+                        device.setPluginEnabled(key, enabled)
+                        reArmClipboardIfOn(device)
+                    },
+                    onOpenFeatureSettings = { key -> startActivity(PluginSettingsActivity.createIntent(requireActivity(), deviceId, key)) },
+                )
+            }
+        }
+        device.pairStatus == PairingHandler.PairState.NotPaired ->
+            PluginFactory.sortPluginList(device.supportedPlugins).let { features -> { weldLockedFeaturesPreview(features) } }
+        else -> { {} }
     }
 
     @androidx.compose.runtime.Composable

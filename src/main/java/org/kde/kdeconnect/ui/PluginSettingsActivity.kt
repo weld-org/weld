@@ -27,7 +27,8 @@ class PluginSettingsActivity : BaseActivity<ActivityPluginSettingsBinding>(), Pl
             ?: throw RuntimeException("You must start DeviceSettingActivity using an intent that has a $EXTRA_DEVICE_ID extra")
 
         // Don't restore a specific plugin settings fragment if the device is no longer connected
-        val deviceReachable = KdeConnect.getInstance().getDevice(settingsDeviceId)?.isReachable == true
+        // Weld: or, for a paired one, known (its settings open while it's away, see Device.getPluginForSettings)
+        val deviceReachable = KdeConnect.getInstance().getDevice(settingsDeviceId)?.let { it.isReachable || it.isPaired } == true
         super.onCreate(if (deviceReachable) savedInstanceState else null)
 
         setSupportActionBar(binding.toolbarLayout.toolbar)
@@ -39,7 +40,7 @@ class PluginSettingsActivity : BaseActivity<ActivityPluginSettingsBinding>(), Pl
             val pluginKey = intent.getStringExtra(EXTRA_PLUGIN_KEY)
             if (pluginKey != null) {
                 fragment = KdeConnect.getInstance().getDevice(settingsDeviceId)
-                    ?.getPluginIncludingWithoutPermissions(pluginKey)
+                    ?.getPluginForSettings(pluginKey) // Weld: also while the device is away
                     ?.getSettingsFragment(this)
             }
             if (fragment == null) {
