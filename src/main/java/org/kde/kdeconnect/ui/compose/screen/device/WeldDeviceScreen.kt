@@ -111,6 +111,8 @@ class WeldDeviceAction(val name: String, val iconRes: Int?, val onClick: () -> U
 @Composable
 fun WeldDeviceScreen(
     device: Device,
+    /** Space above the first card: more under a heading the page fades in beneath. */
+    listTop: androidx.compose.ui.unit.Dp = 8.dp,
     refreshTick: Int,
     statusLine: String,
     address: String?,
@@ -267,7 +269,7 @@ fun WeldDeviceScreen(
                 LazyColumn(
                     state = leftState,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+                    contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = listTop, bottom = 16.dp + bottomInset),
                     verticalArrangement = spacing,
                 ) {
                     status()
@@ -276,7 +278,7 @@ fun WeldDeviceScreen(
                 LazyColumn(
                     state = rightState,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+                    contentPadding = PaddingValues(start = 6.dp, end = 16.dp, top = listTop, bottom = 16.dp + bottomInset),
                     verticalArrangement = spacing,
                 ) {
                     featuresSection()
@@ -287,7 +289,7 @@ fun WeldDeviceScreen(
             LazyColumn(
                 state = singleState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = listTop, bottom = 16.dp + bottomInset),
                 verticalArrangement = spacing,
             ) {
                 status()

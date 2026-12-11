@@ -1522,7 +1522,7 @@ private fun OpenChevron() {
 }
 
 /** Fades whatever is drawn in the top [top] and bottom [bottom] of this element in from transparent. */
-private fun Modifier.fadeEdges(top: Dp, bottom: Dp): Modifier = this
+internal fun Modifier.fadeEdges(top: Dp, bottom: Dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()

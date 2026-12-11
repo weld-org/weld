@@ -164,6 +164,9 @@ object WeldToolbarBand {
             shadowPaint.maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
         }
         canvas.save()
+        // Only under its own stretch of the band: at a square end the next piece carries the
+        // shadow on, and this one's blur spilling past the seam showed there as a shaded strip.
+        canvas.clipRect(if (roundLeft) -Float.MAX_VALUE / 2 else left, 0f, if (roundRight) Float.MAX_VALUE / 2 else right, Float.MAX_VALUE / 2)
         if (Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(bandPath)
         else @Suppress("DEPRECATION") canvas.clipPath(bandPath, android.graphics.Region.Op.DIFFERENCE)
         canvas.translate(0f, SHADOW_DROP_DP * density)

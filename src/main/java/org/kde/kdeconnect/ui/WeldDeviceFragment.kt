@@ -6,6 +6,7 @@
 
 package org.kde.kdeconnect.ui
 
+import org.kde.kdeconnect.ui.compose.screen.clipboard.fadeEdges
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -298,7 +299,14 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
         // Beside the list, the device's name heads its pane (the toolbar says "Devices").
         if (embedded) PaneTitle(device)
-        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().weight(1f)) {
+        // Under that heading the page fades in rather than being cut along a line as it scrolls
+        // (as at the top of the Devices list beside it): the space above the first card, so at
+        // rest nothing of it is faded.
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxWidth().weight(1f).then(
+                if (embedded) androidx.compose.ui.Modifier.fadeEdges(top = PANE_FADE, bottom = 0.dp) else androidx.compose.ui.Modifier,
+            ),
+        ) {
         androidx.compose.animation.AnimatedContent(
             targetState = ready,
             transitionSpec = {
@@ -397,7 +405,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = androidx.compose.ui.Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            modifier = androidx.compose.ui.Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp),
         )
     }
 
@@ -414,6 +422,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         val highlight = androidx.compose.runtime.remember { WeldSearch.takeDeviceHighlight(device.deviceId) }
         WeldDeviceScreen(
             device = device,
+            listTop = if (embedded) PANE_FADE else 8.dp,
             highlightAction = (highlight as? WeldSearch.Target.DeviceAction)?.name,
             highlightFeature = (highlight as? WeldSearch.Target.DeviceFeature)?.pluginKey,
             refreshTick = tick,
@@ -527,3 +536,6 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 }
+
+/** Beside the Devices list: how far the page fades in under its heading. */
+private val PANE_FADE = 20.dp
