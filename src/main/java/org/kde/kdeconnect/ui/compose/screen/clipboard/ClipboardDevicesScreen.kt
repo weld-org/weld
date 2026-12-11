@@ -1057,23 +1057,31 @@ private fun DeviceRow(
     // handle their own taps first.
     val pinLabel = stringResource(if (pinned) R.string.weld_devices_unpin else R.string.weld_devices_pin)
     Box {
-    // The device open beside the list: tinted, with an accent edge.
+    // The device open beside the list: tinted, with an accent edge - blending in as it's chosen
+    // and out as another is, at the animation speed in Settings. Pressed, the card dips a touch.
+    val selectMs = (STATE_CHANGE_MS * 0.6f * WeldSettings.animationScale(context)).toInt()
     val rowColor by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+        tween(selectMs),
         label = "rowSelected",
     )
+    val edge by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, tween(selectMs), label = "rowEdge")
+    val rowTone by androidx.compose.animation.core.animateDpAsState(if (selected) 0.dp else 4.dp, tween(selectMs), label = "rowTone")
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
         shape = rowShape,
         color = rowColor,
         // A touch more raised than the page's other cards: the devices are what the page is about.
-        tonalElevation = if (selected) 0.dp else 4.dp,
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.fillMaxWidth().weldShadow(rowShape, 5.dp),
+        tonalElevation = rowTone,
+        border = if (edge > 0f) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = edge)) else null,
+        modifier = Modifier.fillMaxWidth().pressScale(rowInteraction, pressedScale = 0.98f).weldShadow(rowShape, 5.dp),
     ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
+                interactionSource = rowInteraction,
+                indication = androidx.compose.material3.ripple(),
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onOpenDevice(device)

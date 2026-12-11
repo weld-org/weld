@@ -68,16 +68,17 @@ object WeldSettings {
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ANIMATIONS, true)
 
     /** How quick Weld's page transitions and the bar's tab highlight are. */
-    enum class AnimationSpeed { FAST, NORMAL, RELAXED }
+    enum class AnimationSpeed { VERY_FAST, FAST, NORMAL, RELAXED }
 
     fun animationSpeed(context: Context): AnimationSpeed =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_ANIMATION_SPEED, null)
             ?.let { value -> AnimationSpeed.entries.firstOrNull { it.name == value } }
-            ?: AnimationSpeed.FAST
+            ?: AnimationSpeed.VERY_FAST
 
     /** How much longer than at Fast a Weld animation takes at the chosen speed - for animations
      * timed in place rather than through the page transitions. */
     fun animationScale(context: Context): Float = when (animationSpeed(context)) {
+        AnimationSpeed.VERY_FAST -> 0.65f
         AnimationSpeed.FAST -> 1f
         AnimationSpeed.NORMAL -> 1.35f
         AnimationSpeed.RELAXED -> 1.8f
@@ -269,7 +270,7 @@ object WeldSettings {
                 })
                 val speed = androidx.preference.ListPreference(context).apply {
                     key = KEY_ANIMATION_SPEED
-                    setDefaultValue(AnimationSpeed.FAST.name)
+                    setDefaultValue(AnimationSpeed.VERY_FAST.name)
                     setTitle(R.string.settings_animation_speed_title)
                     setDialogTitle(R.string.settings_animation_speed_title)
                     entries = context.resources.getStringArray(R.array.settings_animation_speed_entries)

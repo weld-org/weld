@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Settings > Animation speed: Fast - weld_page_out_shallower.xml with shorter timings. -->
+<!-- Leaving a sub-page: drifts back out to the right while fading. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="46"
+    android:interpolator="@android:interpolator/accelerate_cubic">
+    <alpha android:fromAlpha="1" android:toAlpha="0" />
+    <translate android:fromXDelta="0" android:toXDelta="6%" />
+</set>

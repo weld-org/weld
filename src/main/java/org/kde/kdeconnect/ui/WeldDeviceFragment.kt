@@ -229,6 +229,13 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        // Beside the list, arriving with an animation (ClipboardDevicesFragment.select): held
+        // until this page has drawn once, so the animation shows the page rather than playing
+        // out while it's still being built. Never longer than a moment.
+        if (embedded) {
+            postponeEnterTransition(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+            androidx.core.view.OneShotPreDrawListener.add(view) { startPostponedEnterTransition() }
+        }
         val device = device ?: run {
             (activity as? MainActivity)?.onDeviceSelected(null)
             return
@@ -297,11 +304,9 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             refresh()
         }
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
-        // Beside the list, the device's name heads its pane (the toolbar says "Devices").
-        if (embedded) PaneTitle(device)
-        // Under that heading the page fades in rather than being cut along a line as it scrolls
-        // (as at the top of the Devices list beside it): the space above the first card, so at
-        // rest nothing of it is faded.
+        // Beside the list there's no heading of the page's own: the device is the one highlighted
+        // in the list, its name right there. Its top fades in rather than being cut along a line
+        // as it scrolls, as at the top of the Devices list beside it.
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier.fillMaxWidth().weight(1f).then(
                 if (embedded) androidx.compose.ui.Modifier.fadeEdges(top = PANE_FADE, bottom = 0.dp) else androidx.compose.ui.Modifier,
@@ -397,19 +402,6 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 
     @androidx.compose.runtime.Composable
-    private fun PaneTitle(device: Device) {
-        androidx.compose.material3.Text(
-            device.name,
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-            // Not on a Surface, so no content colour to inherit.
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = androidx.compose.ui.Modifier.padding(start = 20.dp, end = 16.dp, top = 12.dp),
-        )
-    }
-
-    @androidx.compose.runtime.Composable
     private fun PairedPage(device: Device, showMessage: (String) -> Unit) {
         val activity = requireActivity()
         val actions = device.loadedPlugins.values.flatMap { plugin ->
@@ -422,7 +414,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         val highlight = androidx.compose.runtime.remember { WeldSearch.takeDeviceHighlight(device.deviceId) }
         WeldDeviceScreen(
             device = device,
-            listTop = if (embedded) PANE_FADE else 8.dp,
+            listTop = 8.dp,
             highlightAction = (highlight as? WeldSearch.Target.DeviceAction)?.name,
             highlightFeature = (highlight as? WeldSearch.Target.DeviceFeature)?.pluginKey,
             refreshTick = tick,
@@ -537,5 +529,5 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 }
 
-/** Beside the Devices list: how far the page fades in under its heading. */
-private val PANE_FADE = 20.dp
+/** Beside the Devices list: how far the page fades in at its top, as the list beside it does. */
+private val PANE_FADE = 16.dp

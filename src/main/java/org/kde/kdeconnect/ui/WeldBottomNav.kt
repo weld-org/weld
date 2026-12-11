@@ -344,19 +344,20 @@ class WeldBottomNav private constructor(
         transaction.setReorderingAllowed(true)
         fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment
         val speed = WeldSettings.animationSpeed(activity)
-        fun anim(normal: Int, fast: Int, relaxed: Int) = when (speed) {
+        fun anim(normal: Int, fast: Int, relaxed: Int, veryFast: Int) = when (speed) {
+            WeldSettings.AnimationSpeed.VERY_FAST -> veryFast
             WeldSettings.AnimationSpeed.FAST -> fast
             WeldSettings.AnimationSpeed.NORMAL -> normal
             WeldSettings.AnimationSpeed.RELAXED -> relaxed
         }
-        val tabInFromRight = anim(R.anim.weld_tab_in_from_right, R.anim.weld_tab_in_from_right_fast, R.anim.weld_tab_in_from_right_relaxed)
-        val tabOutToLeft = anim(R.anim.weld_tab_out_to_left, R.anim.weld_tab_out_to_left_fast, R.anim.weld_tab_out_to_left_relaxed)
-        val tabInFromLeft = anim(R.anim.weld_tab_in_from_left, R.anim.weld_tab_in_from_left_fast, R.anim.weld_tab_in_from_left_relaxed)
-        val tabOutToRight = anim(R.anim.weld_tab_out_to_right, R.anim.weld_tab_out_to_right_fast, R.anim.weld_tab_out_to_right_relaxed)
-        val inDeeper = anim(R.anim.weld_page_in_deeper, R.anim.weld_page_in_deeper_fast, R.anim.weld_page_in_deeper_relaxed)
-        val outShallower = anim(R.anim.weld_page_out_shallower, R.anim.weld_page_out_shallower_fast, R.anim.weld_page_out_shallower_relaxed)
-        val fadeIn = anim(R.anim.weld_page_fade_in, R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_in_relaxed)
-        val fadeOut = anim(R.anim.weld_page_fade_out, R.anim.weld_page_fade_out_fast, R.anim.weld_page_fade_out_relaxed)
+        val tabInFromRight = anim(R.anim.weld_tab_in_from_right, R.anim.weld_tab_in_from_right_fast, R.anim.weld_tab_in_from_right_relaxed, R.anim.weld_tab_in_from_right_veryfast)
+        val tabOutToLeft = anim(R.anim.weld_tab_out_to_left, R.anim.weld_tab_out_to_left_fast, R.anim.weld_tab_out_to_left_relaxed, R.anim.weld_tab_out_to_left_veryfast)
+        val tabInFromLeft = anim(R.anim.weld_tab_in_from_left, R.anim.weld_tab_in_from_left_fast, R.anim.weld_tab_in_from_left_relaxed, R.anim.weld_tab_in_from_left_veryfast)
+        val tabOutToRight = anim(R.anim.weld_tab_out_to_right, R.anim.weld_tab_out_to_right_fast, R.anim.weld_tab_out_to_right_relaxed, R.anim.weld_tab_out_to_right_veryfast)
+        val inDeeper = anim(R.anim.weld_page_in_deeper, R.anim.weld_page_in_deeper_fast, R.anim.weld_page_in_deeper_relaxed, R.anim.weld_page_in_deeper_veryfast)
+        val outShallower = anim(R.anim.weld_page_out_shallower, R.anim.weld_page_out_shallower_fast, R.anim.weld_page_out_shallower_relaxed, R.anim.weld_page_out_shallower_veryfast)
+        val fadeIn = anim(R.anim.weld_page_fade_in, R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_in_relaxed, R.anim.weld_page_fade_in_veryfast)
+        val fadeOut = anim(R.anim.weld_page_fade_out, R.anim.weld_page_fade_out_fast, R.anim.weld_page_fade_out_relaxed, R.anim.weld_page_fade_out_veryfast)
         when {
             slide > 0 -> transaction.setCustomAnimations(tabInFromRight, tabOutToLeft)
             slide < 0 -> transaction.setCustomAnimations(tabInFromLeft, tabOutToRight)
@@ -1116,13 +1117,27 @@ class WeldBottomNav private constructor(
         fun subPageAnimations(context: Context): Pair<Int, Int>? {
             if (!WeldSettings.isAnimationsEnabled(context)) return null
             return when (WeldSettings.animationSpeed(context)) {
+                WeldSettings.AnimationSpeed.VERY_FAST -> R.anim.weld_page_in_deeper_veryfast to R.anim.weld_page_out_shallower_veryfast
                 WeldSettings.AnimationSpeed.FAST -> R.anim.weld_page_in_deeper_fast to R.anim.weld_page_out_shallower_fast
                 WeldSettings.AnimationSpeed.NORMAL -> R.anim.weld_page_in_deeper to R.anim.weld_page_out_shallower
                 WeldSettings.AnimationSpeed.RELAXED -> R.anim.weld_page_in_deeper_relaxed to R.anim.weld_page_out_shallower_relaxed
             }
         }
 
+        /** A device's page replacing another beside the Devices list: enter and exit animations
+         * at the chosen speed, or null with animations off. */
+        fun paneAnimations(context: Context): Pair<Int, Int>? {
+            if (!WeldSettings.isAnimationsEnabled(context)) return null
+            return when (WeldSettings.animationSpeed(context)) {
+                WeldSettings.AnimationSpeed.VERY_FAST -> R.anim.weld_pane_in_veryfast to R.anim.weld_pane_out_veryfast
+                WeldSettings.AnimationSpeed.FAST -> R.anim.weld_pane_in_fast to R.anim.weld_pane_out_fast
+                WeldSettings.AnimationSpeed.NORMAL -> R.anim.weld_pane_in to R.anim.weld_pane_out
+                WeldSettings.AnimationSpeed.RELAXED -> R.anim.weld_pane_in_relaxed to R.anim.weld_pane_out_relaxed
+            }
+        }
+
         private fun tabSlideMs(context: Context) = when (WeldSettings.animationSpeed(context)) {
+            WeldSettings.AnimationSpeed.VERY_FAST -> 65
             WeldSettings.AnimationSpeed.FAST -> 100
             WeldSettings.AnimationSpeed.NORMAL -> 150
             WeldSettings.AnimationSpeed.RELAXED -> 210

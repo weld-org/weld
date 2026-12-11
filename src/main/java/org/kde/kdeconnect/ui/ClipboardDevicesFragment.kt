@@ -183,8 +183,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             return
         }
         val transaction = childFragmentManager.beginTransaction()
-        if (WeldSettings.isAnimationsEnabled(requireContext())) {
-            transaction.setCustomAnimations(R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_out_fast)
+        // From one device to another: the new page rises into place as the old one fades, held
+        // until the new one has been drawn once (WeldDeviceFragment) - built in its first frames,
+        // a quick animation was otherwise over before the page showed.
+        WeldBottomNav.paneAnimations(requireContext())?.let { (enter, exit) ->
+            transaction.setReorderingAllowed(true)
+            transaction.setCustomAnimations(enter, exit)
         }
         if (deviceId == null) current?.let(transaction::remove)
         else transaction.replace(R.id.weld_device_pane, WeldDeviceFragment.forDevice(deviceId))

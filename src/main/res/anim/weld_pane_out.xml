@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Weld: the device page beside the list making way for another: a quick fade. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="110"
+    android:interpolator="@android:interpolator/accelerate_quad"
+    android:fromAlpha="1"
+    android:toAlpha="0" />
