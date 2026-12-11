@@ -116,6 +116,17 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         titleBeforeFeature = savedInstanceState?.getCharSequence(STATE_TITLE_BEFORE_FEATURE)
         // A feature's settings, shown over the page: on the page's own background (the container
         // is see-through, so the page shows again as they leave) and clear of the bottom bar.
+        // A page opened from within a feature's settings (Shizuku's, from Clipboard's): the two
+        // settings pages crossfade, and halfway through both are see-through - the device's own
+        // page showed through for a moment. From then until the settings close, their container
+        // is solid. Not from the start: opening the settings fades them in over the page.
+        childFragmentManager.addOnBackStackChangedListener {
+            if (childFragmentManager.backStackEntryCount > 0) {
+                view?.findViewById<View>(R.id.weld_feature_settings)?.let {
+                    it.setBackgroundColor(com.google.android.material.color.MaterialColors.getColor(it, android.R.attr.colorBackground))
+                }
+            }
+        }
         childFragmentManager.registerFragmentLifecycleCallbacks(
             object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
                 override fun onFragmentViewCreated(fm: androidx.fragment.app.FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
@@ -159,6 +170,8 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     private fun closeFeatureSettings() {
         openFeature = null
+        // See-through again, so closing fades back to the page (see the back stack listener).
+        view?.findViewById<View>(R.id.weld_feature_settings)?.background = null
         // Closing from a page within the settings (Shizuku's) closes both.
         if (childFragmentManager.backStackEntryCount > 0 && !childFragmentManager.isStateSaved) {
             childFragmentManager.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
@@ -314,6 +327,14 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             }
         }
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        // A failed request's reason stays a moment under the state - as long as the button's red
+        // mark - then the line is the address again, as on the Devices page.
+        androidx.compose.runtime.LaunchedEffect(pairingError) {
+            if (pairingError != null) {
+                kotlinx.coroutines.delay(WeldPairing.FAILED_MARK_MS)
+                pairingError = null
+            }
+        }
         val pairWithFeedback = {
             pairingError = null
             WeldPairing.request(context, device, haptics, showMessage)
@@ -358,7 +379,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                     (activity as? MainActivity)?.onDeviceSelected(null)
                 },
                 onCancel = {
-                    device.cancelPairing()
+                    WeldPairing.cancel(context, device, haptics, showMessage)
                     refresh()
                 },
                 // Search the network and check its (last known) address; say what was found.

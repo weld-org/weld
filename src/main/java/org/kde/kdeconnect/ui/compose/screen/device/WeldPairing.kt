@@ -29,7 +29,7 @@ object WeldPairing {
     private val failedAt = androidx.compose.runtime.mutableStateMapOf<String, Long>()
 
     /** How long a failed request's mark stays on the device's pair button. */
-    private const val FAILED_MARK_MS = 3500L
+    const val FAILED_MARK_MS = 3500L
 
     /** Whether [deviceId]'s last pairing request failed in the last few seconds - true right
      * after, turning false by itself once the mark has been up long enough. */
@@ -48,6 +48,28 @@ object WeldPairing {
         return shown
     }
 
+    /** Devices whose request was cancelled through [cancel], which says so itself: the request's
+     * own callback then stays quiet, rather than saying it again on whichever page sent it. */
+    private val cancelledHere = mutableSetOf<String>()
+
+    /**
+     * Withdraws this phone's pending request to [device] (tapping its pair button again while it
+     * waits, or Cancel on its page): the other device's prompt goes away (upstream's
+     * [Device.cancelPairing]), and [onMessage] says it was cancelled.
+     */
+    fun cancel(
+        context: Context,
+        device: Device,
+        haptics: androidx.compose.ui.hapticfeedback.HapticFeedback? = null,
+        onMessage: (String) -> Unit,
+    ) {
+        if (device.pairStatus != PairingHandler.PairState.Requested) return
+        cancelledHere += device.deviceId
+        haptics?.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+        device.cancelPairing()
+        onMessage(context.getString(R.string.weld_device_toast_pairing_canceled, device.name))
+    }
+
     /** Sends a pairing request (or accepts the other device's, if it asked first). */
     /** [haptics], when given: how the request ends is felt too - a confirmation once paired, a
      * rejection when it failed or was turned down. */
@@ -64,6 +86,7 @@ object WeldPairing {
         }
         // A new try clears the last one's mark.
         failedAt.remove(device.deviceId)
+        cancelledHere.remove(device.deviceId)
         val accepting = device.pairStatus == PairingHandler.PairState.RequestedByPeer
         val main = Handler(Looper.getMainLooper())
         device.addPairingCallback(object : PairingHandler.PairingCallback {
@@ -79,6 +102,8 @@ object WeldPairing {
             override fun pairingFailed(error: String) {
                 device.removePairingCallback(this)
                 main.post {
+                    // Cancelled through cancel(), which has said so already.
+                    if (cancelledHere.remove(device.deviceId) && isOwnCancel(context, error)) return@post
                     // Cancelling it here is no failure to feel.
                     if (!isOwnCancel(context, error)) {
                         failedAt[device.deviceId] = SystemClock.uptimeMillis()

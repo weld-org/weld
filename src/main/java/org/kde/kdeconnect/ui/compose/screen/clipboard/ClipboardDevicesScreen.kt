@@ -1109,6 +1109,12 @@ private fun DeviceRow(
     // The whole row opens the device's own page (a long-press: pin/unpin); the buttons on it
     // handle their own taps first.
     val pinLabel = stringResource(if (pinned) R.string.weld_devices_unpin else R.string.weld_devices_pin)
+    // The long-press menu also copies the device's address (or where it was last seen), whether
+    // or not the row shows it.
+    val menuAddress = remember(device.deviceId, refreshTick) {
+        device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId)
+    }
+    val hasMenu = onTogglePin != null || menuAddress != null
     Box {
     // The device open beside the list: tinted, with an accent edge - blending in as it's chosen
     // and out as another is, at the animation speed in Settings. Pressed, the card dips a touch.
@@ -1139,12 +1145,14 @@ private fun DeviceRow(
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onOpenDevice(device)
                 },
-                onLongClickLabel = if (onTogglePin != null) pinLabel else null,
-                onLongClick = onTogglePin?.let {
+                onLongClickLabel = if (onTogglePin != null) pinLabel else if (hasMenu) stringResource(R.string.weld_device_copy_address) else null,
+                onLongClick = if (hasMenu) {
                     {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         rowMenuOpen = true
                     }
+                } else {
+                    null
                 },
             )
             .heightIn(min = if (comfortable) 76.dp else 52.dp)
@@ -1184,8 +1192,16 @@ private fun DeviceRow(
                         }
                         pairTick++
                     }
-                    // The key to compare, and the accept/cancel buttons, are on the device's page.
-                    DeviceState.PAIRING, DeviceState.PAIR_REQUEST -> onOpenDevice(device)
+                    // Tapped again while waiting: the request is withdrawn.
+                    DeviceState.PAIRING -> {
+                        WeldPairing.cancel(context, device, haptics) { message ->
+                            pairTick++
+                            onMessage(message)
+                        }
+                        pairTick++
+                    }
+                    // The key to compare, and the accept/reject buttons, are on the device's page.
+                    DeviceState.PAIR_REQUEST -> onOpenDevice(device)
                     // Search the network and check its (last known) address; say what was found.
                     DeviceState.UNREACHABLE -> if (!checking) {
                         checking = true
@@ -1417,16 +1433,37 @@ private fun DeviceRow(
         if (comfortable) OpenChevron()
     }
     }
-    if (onTogglePin != null) {
+    if (hasMenu) {
         DropdownMenu(expanded = rowMenuOpen, onDismissRequest = { rowMenuOpen = false }, offset = DpOffset(16.dp, 0.dp)) {
-            DropdownMenuItem(
-                text = { Text(pinLabel) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_weld_pin_24dp), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                onClick = {
-                    rowMenuOpen = false
-                    onTogglePin()
-                },
-            )
+            if (onTogglePin != null) {
+                DropdownMenuItem(
+                    text = { Text(pinLabel) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_weld_pin_24dp), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    onClick = {
+                        rowMenuOpen = false
+                        onTogglePin()
+                    },
+                )
+            }
+            if (menuAddress != null) {
+                val copiedText = stringResource(R.string.weld_device_address_copied)
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.weld_device_copy_address))
+                            Text(menuAddress, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_weld_copy_24dp), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    onClick = {
+                        rowMenuOpen = false
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText(menuAddress, menuAddress))
+                        // Android 13+ confirms copies itself.
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) onMessage(copiedText)
+                    },
+                )
+            }
         }
     }
     }
@@ -1460,7 +1497,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             DeviceState.ACTIVE -> R.string.weld_device_action_pause
             DeviceState.PAUSED -> R.string.weld_device_action_resume
             DeviceState.UNPAIRED -> R.string.weld_device_action_pair
-            DeviceState.PAIRING -> R.string.weld_pairing_waiting
+            DeviceState.PAIRING -> R.string.weld_device_action_cancel_pairing
             DeviceState.PAIR_REQUEST -> R.string.weld_device_state_pair_request
             DeviceState.UNREACHABLE -> R.string.weld_device_action_search
         },

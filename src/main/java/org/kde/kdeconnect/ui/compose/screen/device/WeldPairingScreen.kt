@@ -131,6 +131,8 @@ fun WeldPairingScreen(
                         iconSize = 24.dp,
                         onClick = when (stage) {
                             WeldPairingStage.NOT_PAIRED -> onPair
+                            // Tapped again while waiting: withdraws the request.
+                            WeldPairingStage.REQUESTED -> onCancel
                             WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> onSearchAgain.takeUnless { isRefreshing }
                             else -> null
                         },
@@ -152,9 +154,12 @@ fun WeldPairingScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (message != null) {
+                        // Why the last request failed, for a moment (the page clears it), then
+                        // back to the address - crossfading both ways.
+                        AnimatedContent(message, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "pairingMessage") { shown ->
+                        if (shown != null) {
                             Text(
-                                message,
+                                shown,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                                 maxLines = 2,
@@ -170,6 +175,7 @@ fun WeldPairingScreen(
                                 onCopied = onAddressCopied,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
+                        }
                         }
                     }
                     if (stage == WeldPairingStage.PAIRED_UNREACHABLE) {
