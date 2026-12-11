@@ -17,4 +17,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <item name="weld_feature_settings" type="id" />
     <!-- View tag: a toolbar's band state (WeldToolbarBand). -->
     <item name="weld_toolbar_band" type="id" />
+    <!-- WeldToolbarTitle: marks the toolbar title view it already crossfades. -->
+    <item name="weld_toolbar_title_crossfade" type="id" />
 </resources>

@@ -87,6 +87,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -617,12 +619,41 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>) {
                     }
                     .padding(LOCKED_PREVIEW_SHADOW_ROOM),
             ) {
+                // On a dark page a shadow hardly shows, so the card stands out by its edge instead:
+                // a thin light rim and a slightly lighter face, plus a faint light from above. On
+                // a light page the shadow does it, with only a hairline rim.
+                val dark = colors.surface.luminance() < 0.5f
+                val cardShape = MaterialTheme.shapes.medium
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     // Raised a touch more than the page's other cards, so the glimpse reads as a
                     // solid card under frosted glass rather than a smudge on the page.
-                    tonalElevation = 4.dp,
-                    modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 6.dp),
+                    color = if (dark) colors.surfaceContainerHigh else colors.surface,
+                    tonalElevation = if (dark) 0.dp else 4.dp,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (dark) colors.outline.copy(alpha = 0.55f) else colors.outlineVariant.copy(alpha = 0.6f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weldShadow(MaterialTheme.shapes.medium, 6.dp)
+                        .then(
+                            if (dark) {
+                                Modifier.drawWithContent {
+                                    drawContent()
+                                    drawOutline(
+                                        cardShape.createOutline(size, layoutDirection, this),
+                                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                                            0f to androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f),
+                                            1f to androidx.compose.ui.graphics.Color.Transparent,
+                                            endY = 72.dp.toPx(),
+                                        ),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     // The card's contents are blurred, not the card: a blur's layer is square, and
                     // on the card it squared off the rounded corners. Blur where the platform has it

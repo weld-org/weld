@@ -6,6 +6,9 @@
 
 package org.kde.kdeconnect.ui.compose.screen.device
 
+import androidx.compose.foundation.verticalScroll
+import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -56,7 +59,12 @@ fun WeldEncryptionInfoDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.encryption_info_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Sideways it doesn't fit: scrolls, its edges fading where there's more.
+            val scroll = androidx.compose.foundation.rememberScrollState()
+            Column(
+                Modifier.scrollEdgeFade(scroll).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 Fingerprint(stringResource(R.string.weld_encryption_this_device), ownHash)
                 Fingerprint(deviceName, remoteHash)
                 Text(

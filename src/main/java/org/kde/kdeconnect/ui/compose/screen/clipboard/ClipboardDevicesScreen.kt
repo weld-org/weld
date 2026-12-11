@@ -134,6 +134,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.unit.Dp
 import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import kotlinx.coroutines.delay
@@ -570,7 +571,7 @@ private fun ClipboardDeviceList(
 
     // Pull-to-refresh: re-run discovery, give replies a moment to arrive, then reload the list.
     var isRefreshing by remember { mutableStateOf(false) }
-    // Bumped once a pull-to-refresh is done: the rows settle back in, one after the other, so the
+    // Bumped once a pull-to-refresh is done: the cards flip over, one after the other, so the
     // list visibly reloaded even when nothing in it changed.
     var reloadPulse by remember { mutableStateOf(0) }
     val onRefresh: () -> Unit = {
@@ -644,19 +645,20 @@ private fun ClipboardDeviceList(
                 if (appear.value < 1f) delay(120)
                 if (appear.value < 1f) appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
             }
-            // After a pull-to-refresh: each row in turn, down the list, eases a little lower and
-            // dimmer, then settles back into place (see reloadPulse). Eased both ways - snapping
-            // down to start made it look like the rows came out of nowhere. At the chosen
-            // animation speed; not at all with animations off.
-            val settle = remember(device.deviceId) { Animatable(1f) }
+            // After a pull-to-refresh: each card in turn, down the list, flips over once around
+            // its middle - turning edge-on, then the fresh side coming round (see reloadPulse).
+            // Speeding into the turn and easing out of it, so it reads as one flip, not two moves.
+            // At the chosen animation speed; not at all with animations off.
+            // 0 → 0.5: from flat to edge-on; 0.5 → 1: from edge-on (the other way) back to flat.
+            val flip = remember(device.deviceId) { Animatable(1f) }
             LaunchedEffect(reloadPulse) {
                 if (reloadPulse == 0 || !WeldSettings.isAnimationsEnabled(context)) return@LaunchedEffect
                 val k = WeldSettings.animationScale(context)
-                delay((40L * index * k).toLong())
-                settle.animateTo(0f, tween((110 * k).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
-                settle.animateTo(1f, tween((300 * k).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                delay((45L * index * k).toLong())
+                flip.snapTo(0f)
+                flip.animateTo(0.5f, tween((150 * k).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                flip.animateTo(1f, tween((320 * k).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
             }
-            val settleRise = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
             Column(
                 Modifier.animateItem(
                     fadeInSpec = null,
@@ -679,9 +681,13 @@ private fun ClipboardDeviceList(
                 Box(
                     Modifier.fadeLayerWithRoom(12.dp) {
                         val p = appear.value
-                        val q = settle.value
-                        alpha = p.coerceIn(0f, 1f) * (0.5f + 0.5f * q)
-                        translationY = (1f - q) * settleRise
+                        val f = flip.value
+                        // Away from the eye on the way in, towards it on the way out; a little
+                        // dimmer while edge-on.
+                        val turn = if (f < 0.5f) f * 180f else (f - 1f) * 180f
+                        rotationX = turn
+                        cameraDistance = 16f * density
+                        alpha = p.coerceIn(0f, 1f) * (1f - 0.35f * kotlin.math.abs(turn) / 90f)
                         scaleX = 0.85f + 0.15f * p
                         scaleY = 0.85f + 0.15f * p
                     },
@@ -819,7 +825,9 @@ private class SyncTileTuck : androidx.compose.ui.input.nestedscroll.NestedScroll
 
 /** Lays the card out [SyncTileTuck.hidden] shorter, the card itself rising a little, shrinking a
  * touch and fading as it goes - in a layer with room around the card, so its shadow fades with it
- * instead of being cut along the card's edge. */
+ * instead of being cut along the card's edge. Its top fades too, from the page's top edge down,
+ * deeper the further it's tucked: rising, the card melts into the top of the page instead of
+ * sliding under a hard line there (the edge of the page's area, which clips it). */
 private fun Modifier.tuckable(tuck: SyncTileTuck): Modifier = this
     .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
@@ -827,7 +835,29 @@ private fun Modifier.tuckable(tuck: SyncTileTuck): Modifier = this
         val hidden = tuck.hidden.coerceAtMost(tuck.height)
         layout(placeable.width, (placeable.height - hidden).roundToInt().coerceAtLeast(0)) { placeable.place(0, 0) }
     }
-    .fadeLayerWithRoom(16.dp) {
+    // The fade stays put on the page while the card moves through it - so it's a layer of its own,
+    // outside the one that moves, with the same room around.
+    .layout { measurable, constraints ->
+        val r = TUCK_ROOM.roundToPx()
+        val placeable = measurable.measure(constraints.offset(2 * r, 2 * r))
+        layout(placeable.width - 2 * r, placeable.height - 2 * r) { placeable.place(-r, -r) }
+    }
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val p = if (tuck.height > 0f) tuck.hidden.coerceAtMost(tuck.height) / tuck.height else 0f
+        if (p > 0f) {
+            // From the page's top edge (the layer's room above it is off the page anyway).
+            val top = TUCK_ROOM.toPx()
+            val len = TUCK_TOP_FADE.toPx() * (p * 2.5f).coerceAtMost(1f)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = top, endY = top + len),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+    .padding(TUCK_ROOM)
+    .fadeLayerWithRoom(TUCK_ROOM) {
         val hidden = tuck.hidden.coerceAtMost(tuck.height)
         val p = if (tuck.height > 0f) hidden / tuck.height else 0f
         translationY = -hidden * 0.5f
@@ -836,6 +866,12 @@ private fun Modifier.tuckable(tuck: SyncTileTuck): Modifier = this
         scaleY = 1f - 0.04f * p
         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
     }
+
+/** Room around the Auto sync card for its shadow, in the layers that fade it as it tucks away. */
+private val TUCK_ROOM = 16.dp
+
+/** How deep the Auto sync card's top fades once it's tucking away. */
+private val TUCK_TOP_FADE = 28.dp
 
 /** The pull-to-refresh wheel, growing and fading in where it stops instead of sliding down from
  * under the title: it follows the pull, then spins while refreshing, then fades back out. */
@@ -1120,6 +1156,7 @@ private fun DeviceRow(
             size = buttonSize,
             iconSize = iconSize,
             busy = checking,
+            failed = WeldPairing.recentlyFailed(device.deviceId),
             onClick = {
                 when (state) {
                     DeviceState.ACTIVE, DeviceState.PAUSED -> {
@@ -1398,14 +1435,17 @@ private fun DeviceRow(
  * pause or resume all features when connected, pair when available (a link icon instead of the
  * power one, so it reads as "pair"), open the device to finish a pairing in progress, search again
  * when not reachable. While a request waits for the other device, a ring spins around it.
- * Without [onClick] it's only an indicator. [busy] spins the ring too (eg. while searching). */
+ * Without [onClick] it's only an indicator. [busy] spins the ring too (eg. while searching).
+ * [failed]: a pairing request just failed - for a moment the ring turns red around a "!", then
+ * it's the pair button again. Connected, it glows softly, slowly breathing - see [ActiveGlow]. */
 @Composable
-internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     // In light mode a soft tint with the symbol in the deep colour - a tonal button, light on the
     // page; on a dark page the full colour, which a light page made too heavy.
     val light = colors.surface.luminance() > 0.5f
-    val (container, content) = when (state) {
+    val showFailed = failed && state == DeviceState.UNPAIRED
+    val (container, content) = if (showFailed) Color.Transparent to colors.error else when (state) {
         DeviceState.ACTIVE -> if (light) Color(0xFFC9EBCB) to Color(0xFF1E7B34) else Color(0xFF43A047) to Color.White
         DeviceState.PAUSED -> if (light) Color(0xFFFFE3A3) to Color(0xFF6E4E00) else Color(0xFFFFB300) to Color(0xFF3E2C00)
         DeviceState.UNPAIRED, DeviceState.PAIRING -> Color.Transparent to colors.primary
@@ -1413,7 +1453,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         DeviceState.UNREACHABLE -> colors.surfaceVariant to colors.outline
     }
     val description = stringResource(
-        when (state) {
+        if (showFailed) R.string.weld_pairing_failed_mark else when (state) {
             DeviceState.ACTIVE -> R.string.weld_device_action_pause
             DeviceState.PAUSED -> R.string.weld_device_action_resume
             DeviceState.UNPAIRED -> R.string.weld_device_action_pair
@@ -1422,15 +1462,23 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             DeviceState.UNREACHABLE -> R.string.weld_device_action_search
         },
     )
-    val icon = when (state) {
-        DeviceState.UNPAIRED, DeviceState.PAIRING, DeviceState.PAIR_REQUEST -> R.drawable.ic_weld_pair_24dp
+    val icon = when {
+        showFailed -> R.drawable.ic_weld_priority_24dp
+        state == DeviceState.UNPAIRED || state == DeviceState.PAIRING || state == DeviceState.PAIR_REQUEST -> R.drawable.ic_weld_pair_24dp
         else -> R.drawable.ic_weld_power_24dp
     }
-    val border = when (state) {
-        DeviceState.UNPAIRED -> BorderStroke(1.5.dp, colors.primary)
-        DeviceState.PAIRING -> BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.25f))
-        else -> null
-    }
+    // The outline blends too: the waiting ring's faint one hands over to the red one on failing.
+    val borderColor by animateColorAsState(
+        when {
+            showFailed -> colors.error
+            state == DeviceState.UNPAIRED -> colors.primary
+            state == DeviceState.PAIRING -> colors.primary.copy(alpha = 0.25f)
+            else -> colors.primary.copy(alpha = 0f)
+        },
+        tween(STATE_CHANGE_MS),
+        label = "powerBorder",
+    )
+    val border = if (borderColor.alpha > 0.01f) BorderStroke(1.5.dp, borderColor) else null
     // A change of state shows as one: the colours blend over, the icon crossfades - and on
     // becoming connected (or a request arriving) the icon pops and a ring spreads out once in the
     // new colour. Not on first showing: only a change.
@@ -1452,6 +1500,24 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             ring.snapTo(0f)
         }
     }
+    // Failing: the "!" pops in, a red ring spreads out once and the button gives a small shake -
+    // a "no", a few pixels wide and over in under half a second.
+    val shake = remember { Animatable(1f) }
+    LaunchedEffect(showFailed) {
+        if (!showFailed) return@LaunchedEffect
+        launch {
+            pop.snapTo(0.55f)
+            pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow))
+        }
+        launch {
+            shake.snapTo(0f)
+            shake.animateTo(1f, tween(420, easing = androidx.compose.animation.core.LinearEasing))
+        }
+        ring.snapTo(0.001f)
+        ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        ring.snapTo(0f)
+    }
+    val ringColor = if (showFailed) colors.error else containerColor
     // Depth: a filled button sits a little above its row - a soft shadow and a faint light from
     // above - and sinks into it while pressed. An outlined one (pair) stays flat: a shadow under a
     // see-through button would show through it.
@@ -1513,12 +1579,15 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         }
     }
     Box(
-        modifier = Modifier.size(size).drawBehind {
+        modifier = Modifier.size(size).graphicsLayer {
+            val t = shake.value
+            if (t < 1f) translationX = kotlin.math.sin(t * 6f * kotlin.math.PI.toFloat()) * (1f - t) * 3.dp.toPx()
+        }.activeGlow(state == DeviceState.ACTIVE, light).drawBehind {
             val r = ring.value
             if (r > 0f) {
                 // Kept within the row around the button (rows clip to their card).
                 drawCircle(
-                    containerColor,
+                    ringColor,
                     radius = this.size.minDimension / 2f * (1f + 0.45f * r),
                     alpha = 0.85f * (1f - r),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = (3f * (1f - r) + 1f) * density),
@@ -1541,9 +1610,60 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         } else {
             Surface(shape = CircleShape, color = containerColor, contentColor = contentColor, border = border, modifier = Modifier.size(size).weldShadow(CircleShape) { elevation }, content = face)
         }
-        if (state == DeviceState.PAIRING || busy) {
-            CircularProgressIndicator(Modifier.size(size), strokeWidth = 1.5.dp, color = colors.primary)
+        // The spinning ring fades out rather than vanishing - eg. into the red one when a
+        // request fails.
+        val spinning = state == DeviceState.PAIRING || busy
+        val spinAlpha by androidx.compose.animation.core.animateFloatAsState(if (spinning) 1f else 0f, tween(if (spinning) 120 else 260), label = "powerSpin")
+        if (spinAlpha > 0f) {
+            CircularProgressIndicator(Modifier.size(size).graphicsLayer { alpha = spinAlpha }, strokeWidth = 1.5.dp, color = colors.primary)
         }
+    }
+}
+
+/**
+ * A connected device's button glows: a soft halo of its green around it, slowly breathing - one
+ * breath every five seconds or so, never more than a gentle swell in brightness, so it reads as
+ * "on" without anything flashing or flickering. Only drawing changes as it breathes, no layout.
+ * With Weld's animations or the system's turned off, the halo stays still at half strength.
+ */
+@Composable
+private fun Modifier.activeGlow(active: Boolean, light: Boolean): Modifier {
+    val strength by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0f, tween(STATE_CHANGE_MS * 2), label = "glowStrength")
+    if (!active && strength == 0f) return this
+    val context = LocalContext.current
+    val moving = remember {
+        WeldSettings.isAnimationsEnabled(context) &&
+            (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O || android.animation.ValueAnimator.areAnimatorsEnabled())
+    }
+    val breath: androidx.compose.runtime.State<Float> = if (moving) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "glow").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "glowBreath",
+        )
+    } else {
+        remember { mutableStateOf(0.5f) }
+    }
+    // Light pages: the tonal button is pale, so the halo takes the deeper green, more faintly.
+    val glow = if (light) Color(0xFF43A047) else Color(0xFF66BB6A)
+    val peak = if (light) 0.22f else 0.30f
+    return this.drawBehind {
+        val radius = this.size.minDimension / 2f
+        val alpha = peak * strength * (0.55f + 0.45f * breath.value)
+        drawCircle(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                0f to glow.copy(alpha = alpha),
+                0.62f to glow.copy(alpha = alpha),
+                1f to glow.copy(alpha = 0f),
+                center = center,
+                radius = radius * 1.6f,
+            ),
+            radius = radius * 1.6f,
+        )
     }
 }
 

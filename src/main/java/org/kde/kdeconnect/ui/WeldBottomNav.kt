@@ -310,7 +310,12 @@ class WeldBottomNav private constructor(
         val pageBack = (page as? BackHandler)?.weldBackShowsArrow == true
         // A device beside the list (list-detail) is still the Devices tab's top level.
         val devicePage = entry >= ids.firstDeviceId && page !is ClipboardDevicesFragment
-        activity.supportActionBar?.setDisplayHomeAsUpEnabled(devicePage || entry == ids.about || pageBack)
+        val arrow = devicePage || entry == ids.about || pageBack
+        activity.supportActionBar?.let { bar ->
+            val had = bar.displayOptions and androidx.appcompat.app.ActionBar.DISPLAY_HOME_AS_UP != 0
+            if (had != arrow) WeldToolbarTitle.beforeTitleMoves()
+            bar.setDisplayHomeAsUpEnabled(arrow)
+        }
     }
 
     /**

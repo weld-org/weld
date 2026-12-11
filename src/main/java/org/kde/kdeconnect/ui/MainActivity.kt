@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val mNavViewDeviceType = mDrawerHeader.findViewById<ImageView>(R.id.device_type)
 
         setSupportActionBar(binding.toolbarLayout.toolbar)
+        WeldToolbarTitle.attach(binding.toolbarLayout.toolbar) // Weld
         mDrawerLayout?.let {
             supportActionBar?.setDisplayHomeAsUpEnabled(true)
             val mDrawerToggle = DrawerToggle(it).apply { syncState() }

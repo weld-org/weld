@@ -89,8 +89,11 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
             icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
             title = { Text(stringResource(R.string.weld_discovery_help_title), Modifier.clickable(interactionSource = null, indication = null, onClick = close)) },
             text = {
+                // Sideways it scrolls: the text fades out towards an edge with more beyond it,
+                // rather than being cut along a line.
+                val scroll = rememberScrollState()
                 Column(
-                    Modifier.clickable(interactionSource = null, indication = null, onClick = close).verticalScroll(rememberScrollState()),
+                    Modifier.clickable(interactionSource = null, indication = null, onClick = close).scrollEdgeFade(scroll).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(stringResource(R.string.weld_discovery_help_who), style = MaterialTheme.typography.bodyMedium)

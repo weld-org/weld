@@ -9,6 +9,9 @@ package org.kde.kdeconnect.ui.compose.screen.device
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.kde.kdeconnect.Device
 import org.kde.kdeconnect.PairingHandler
 import org.kde.kdeconnect_tp.R
@@ -20,6 +23,30 @@ import org.kde.kdeconnect_tp.R
  * upstream's [Device.requestPairing]; this only reports on it.
  */
 object WeldPairing {
+
+    /** When each device's last request failed (not one cancelled here), in uptime ms: its pair
+     * button shows a red "!" for a moment after (see [recentlyFailed]). */
+    private val failedAt = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+
+    /** How long a failed request's mark stays on the device's pair button. */
+    private const val FAILED_MARK_MS = 3500L
+
+    /** Whether [deviceId]'s last pairing request failed in the last few seconds - true right
+     * after, turning false by itself once the mark has been up long enough. */
+    @androidx.compose.runtime.Composable
+    fun recentlyFailed(deviceId: String): Boolean {
+        val at = failedAt[deviceId]
+        var shown by androidx.compose.runtime.remember(at) {
+            androidx.compose.runtime.mutableStateOf(at != null && SystemClock.uptimeMillis() - at < FAILED_MARK_MS)
+        }
+        androidx.compose.runtime.LaunchedEffect(at) {
+            if (at == null) return@LaunchedEffect
+            val left = FAILED_MARK_MS - (SystemClock.uptimeMillis() - at)
+            if (left > 0) kotlinx.coroutines.delay(left)
+            shown = false
+        }
+        return shown
+    }
 
     /** Sends a pairing request (or accepts the other device's, if it asked first). */
     /** [haptics], when given: how the request ends is felt too - a confirmation once paired, a
@@ -35,6 +62,8 @@ object WeldPairing {
             onMessage(context.getString(R.string.weld_device_toast_pairing, device.name))
             return
         }
+        // A new try clears the last one's mark.
+        failedAt.remove(device.deviceId)
         val accepting = device.pairStatus == PairingHandler.PairState.RequestedByPeer
         val main = Handler(Looper.getMainLooper())
         device.addPairingCallback(object : PairingHandler.PairingCallback {
@@ -52,6 +81,7 @@ object WeldPairing {
                 main.post {
                     // Cancelling it here is no failure to feel.
                     if (!isOwnCancel(context, error)) {
+                        failedAt[device.deviceId] = SystemClock.uptimeMillis()
                         haptics?.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
                     }
                     onMessage(failureMessage(context, device, error))

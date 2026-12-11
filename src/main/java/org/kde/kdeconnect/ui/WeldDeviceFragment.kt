@@ -345,6 +345,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 verificationKey = device.verificationKey ?: "",
                 message = pairingError,
                 isRefreshing = isRefreshing,
+                pairingFailed = WeldPairing.recentlyFailed(device.deviceId),
                 onPair = pairWithFeedback,
                 // Accepting goes through the same request (upstream accepts a pending one).
                 onAccept = pairWithFeedback,
