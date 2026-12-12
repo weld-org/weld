@@ -83,6 +83,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.AlertDialog
@@ -1216,7 +1217,10 @@ private fun DeviceRow(
             },
         )
 
-        Column(modifier = Modifier.weight(1f)) {
+        // Its width is the row's leftover space, whatever it holds - measured once laid out, to
+        // tell whether the state and the address fit on one line (see addressBelow).
+        var textWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        Column(modifier = Modifier.weight(1f).onSizeChanged { textWidth = it.width }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 device.name,
@@ -1258,9 +1262,24 @@ private fun DeviceRow(
                     // Away: where it was last seen (paired devices are remembered).
                     if (showAddress) device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId) else null
                 }
+                // The address after the state, unless the two don't fit on one line (eg. "Waiting
+                // for the other device…"): then it steps down to a small line of its own for as
+                // long as that lasts, and back up beside the state after - instead of being cut off.
+                // The row has room for that line either way (see ownLine), so nothing else moves.
+                val lineStyle = MaterialTheme.typography.bodySmall
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val addressBelow = remember(stateText, address, ownLine, textWidth) {
+                    address != null && !ownLine && textWidth > 0 &&
+                        measurer.measure(
+                            "$stateText · $address",
+                            lineStyle,
+                            maxLines = 1,
+                            constraints = androidx.compose.ui.unit.Constraints(maxWidth = textWidth),
+                        ).hasVisualOverflow
+                }
                 // A new state crossfades in (eg. "Not reachable" turning into "Connected").
                 androidx.compose.animation.Crossfade(
-                    (if (!ownLine && address != null) "$stateText · $address" else stateText) to (state == DeviceState.PAIR_REQUEST),
+                    (if (!ownLine && !addressBelow && address != null) "$stateText · $address" else stateText) to (state == DeviceState.PAIR_REQUEST),
                     animationSpec = tween(STATE_CHANGE_MS),
                     label = "stateLine",
                 ) { (line, request) ->
@@ -1284,6 +1303,30 @@ private fun DeviceRow(
                     minLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // Stepped down for the moment (see addressBelow): the line unfolds as the address
+                // drops into it, and folds away as it goes back up.
+                if (!ownLine && showAddress) {
+                    val shownAddress = remember { mutableStateOf(address) }
+                    if (address != null) shownAddress.value = address
+                    val k = WeldSettings.animationScale(context)
+                    AnimatedVisibility(
+                        visible = addressBelow,
+                        enter = expandVertically(tween((STATE_CHANGE_MS * k).toInt())) +
+                            fadeIn(tween((STATE_CHANGE_MS * k).toInt(), delayMillis = (120 * k).toInt())) +
+                            androidx.compose.animation.slideInVertically(tween((STATE_CHANGE_MS * k).toInt())) { -it / 2 },
+                        exit = shrinkVertically(tween((STATE_CHANGE_MS * k).toInt(), delayMillis = (80 * k).toInt())) +
+                            fadeOut(tween((180 * k).toInt())) +
+                            androidx.compose.animation.slideOutVertically(tween((STATE_CHANGE_MS * k).toInt())) { -it / 2 },
+                    ) {
+                        Text(
+                            shownAddress.value ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
 
