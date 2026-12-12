@@ -156,6 +156,11 @@ import org.kde.kdeconnect.ui.PluginSettingsActivity
 import org.kde.kdeconnect.ui.compose.screen.device.WeldPairing
 import org.kde.kdeconnect_tp.R
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.geometry.isSpecified
 
 private val CLIPBOARD_PLUGIN_KEY = Plugin.getPluginKey(ClipboardPlugin::class.java)
 
@@ -1115,8 +1120,13 @@ private fun DeviceRow(
     val menuAddress = remember(device.deviceId, refreshTick) {
         device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId)
     }
-    val hasMenu = onTogglePin != null || menuAddress != null
-    Box {
+    val hasMenu = onTogglePin != null || menuAddress != null || device.isPaired
+    // Where the finger went down on the row: the long-press menu opens there.
+    var pressAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+    var rowSize by remember { mutableStateOf(IntSize.Zero) }
+    var confirmUnpair by remember { mutableStateOf(false) }
+    var showEncryption by remember { mutableStateOf(false) }
+    Box(Modifier.onSizeChanged { rowSize = it }) {
     // The device open beside the list: tinted, with an accent edge - blending in as it's chosen
     // and out as another is, at the animation speed in Settings. Pressed, the card dips a touch.
     val selectMs = (STATE_CHANGE_MS * 0.6f * WeldSettings.animationScale(context)).toInt()
@@ -1139,6 +1149,11 @@ private fun DeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    pressAt = awaitFirstDown(requireUnconsumed = false).position
+                }
+            }
             .combinedClickable(
                 interactionSource = rowInteraction,
                 indication = androidx.compose.material3.ripple(),
@@ -1477,15 +1492,30 @@ private fun DeviceRow(
     }
     }
     if (hasMenu) {
-        DropdownMenu(expanded = rowMenuOpen, onDismissRequest = { rowMenuOpen = false }, offset = DpOffset(16.dp, 0.dp)) {
+        val menuHaptics = LocalHapticFeedback.current
+        // From the press; without one (eg. opened by an accessibility action), near the row's start.
+        val at = if (pressAt.isSpecified) IntOffset(pressAt.x.roundToInt(), pressAt.y.roundToInt())
+        else IntOffset((rowSize.width * 0.2f).roundToInt(), rowSize.height / 2)
+        val pick = { action: () -> Unit ->
+            menuHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            rowMenuOpen = false
+            action()
+        }
+        org.kde.kdeconnect.ui.compose.components.WeldContextMenu(expanded = rowMenuOpen, onDismissRequest = { rowMenuOpen = false }, at = at) {
+            // Which device it's about, small, as the menu's heading.
+            Text(
+                device.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+            )
             if (onTogglePin != null) {
                 DropdownMenuItem(
                     text = { Text(pinLabel) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_weld_pin_24dp), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    onClick = {
-                        rowMenuOpen = false
-                        onTogglePin()
-                    },
+                    onClick = { pick { onTogglePin() } },
                 )
             }
             if (menuAddress != null) {
@@ -1499,15 +1529,57 @@ private fun DeviceRow(
                     },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_weld_copy_24dp), contentDescription = null, modifier = Modifier.size(20.dp)) },
                     onClick = {
-                        rowMenuOpen = false
-                        context.getSystemService(android.content.ClipboardManager::class.java)
-                            ?.setPrimaryClip(android.content.ClipData.newPlainText(menuAddress, menuAddress))
-                        // Android 13+ confirms copies itself.
-                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) onMessage(copiedText)
+                        pick {
+                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?.setPrimaryClip(android.content.ClipData.newPlainText(menuAddress, menuAddress))
+                            // Android 13+ confirms copies itself.
+                            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) onMessage(copiedText)
+                        }
                     },
                 )
             }
+            if (device.isPaired) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.encryption_info_title)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_key), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    onClick = { pick { showEncryption = true } },
+                )
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.device_menu_unpair), color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_reject_pairing_24dp), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                    },
+                    onClick = { pick { confirmUnpair = true } },
+                )
+            }
         }
+    }
+    if (showEncryption) {
+        org.kde.kdeconnect.ui.compose.screen.device.WeldEncryptionInfoDialog(
+            deviceName = device.name,
+            ownHash = org.kde.kdeconnect.helpers.security.SslHelper.getCertificateHash(org.kde.kdeconnect.helpers.security.SslHelper.certificate),
+            remoteHash = org.kde.kdeconnect.helpers.security.SslHelper.getCertificateHash(device.certificate),
+            protocolVersion = device.protocolVersion,
+            onDismiss = { showEncryption = false },
+        )
+    }
+    // Asked first, as on the device's page: pairing again needs both devices.
+    if (confirmUnpair) {
+        AlertDialog(
+            onDismissRequest = { confirmUnpair = false },
+            title = { Text(stringResource(R.string.weld_device_unpair_title, device.name)) },
+            text = { Text(stringResource(R.string.weld_device_unpair_message)) },
+            dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnpair = false
+                    device.unpair()
+                    pairTick++
+                    onMessage(context.getString(R.string.weld_device_toast_unpaired, device.name))
+                }) { Text(stringResource(R.string.device_menu_unpair), color = MaterialTheme.colorScheme.error) }
+            },
+        )
     }
     }
 }
