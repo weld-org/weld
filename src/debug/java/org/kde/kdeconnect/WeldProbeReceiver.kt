@@ -85,6 +85,27 @@ class WeldProbeReceiver : BroadcastReceiver() {
                 }
             }
         }
+        if (intent.getBooleanExtra("builtin", false)) {
+            val pending = goAsync()
+            org.kde.kdeconnect.plugins.clipboard.BuiltInClipboardMonitor.connectOrStartAsync(context) { result ->
+                when (result) {
+                    is org.kde.kdeconnect.plugins.clipboard.BuiltInClipboardMonitor.Result.Ready -> {
+                        Log.i(TAG, "builtin: ready")
+                        probeMonitor?.close()
+                        probeMonitor = result.monitor
+                        result.monitor.onDisconnected = { Log.i(TAG, "builtin: disconnected") }
+                        result.monitor.start(object : org.kde.kdeconnect.plugins.clipboard.IClipboardMonitorCallback.Stub() {
+                            override fun onClipboardChanged(clip: android.content.ClipData?) {
+                                Log.i(TAG, "builtin: clipboard changed: '${clip?.getItemAt(0)?.text}'")
+                            }
+                        }, true)
+                    }
+                    is org.kde.kdeconnect.plugins.clipboard.BuiltInClipboardMonitor.Result.Failed ->
+                        Log.i(TAG, "builtin: failed ${result.why}")
+                }
+                pending.finish()
+            }
+        }
         if (intent.getBooleanExtra("tcpConnect", false)) {
             val pending = goAsync()
             thread {
@@ -126,6 +147,7 @@ class WeldProbeReceiver : BroadcastReceiver() {
         const val SOCKET_NAME = "weld_probe"
         const val APP_SOCKET_NAME = "weld_probe_app"
         const val TCP_PORT = 38123
+        @Volatile var probeMonitor: org.kde.kdeconnect.plugins.clipboard.BuiltInClipboardMonitor? = null
     }
 }
 

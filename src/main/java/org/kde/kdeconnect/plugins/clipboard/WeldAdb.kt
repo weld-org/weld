@@ -97,7 +97,20 @@ class WeldAdb private constructor(context: Context) : AbsAdbConnectionManager() 
     @WorkerThread
     fun shell(command: String): String {
         openStream("shell:$command").use { stream ->
-            return stream.openInputStream().bufferedReader().readText()
+            val output = java.io.ByteArrayOutputStream()
+            val input = stream.openInputStream()
+            val buffer = ByteArray(4096)
+            try {
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    output.write(buffer, 0, n)
+                }
+            } catch (e: java.io.IOException) {
+                // The library reports a command that has ended as a closed stream, not as EOF.
+                if (!stream.isClosed) throw e
+            }
+            return output.toString(Charsets.UTF_8.name())
         }
     }
 
