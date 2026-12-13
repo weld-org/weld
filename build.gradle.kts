@@ -97,6 +97,17 @@ android {
             merges += listOf("META-INF/DEPENDENCIES", "META-INF/LICENSE", "META-INF/LICENSE.md", "META-INF/NOTICE")
         }
     }
+    // Weld: one APK per processor type, plus a universal one. The built-in starter's TLS library
+    // (Conscrypt) is native code, ~3 MB per type, so a single APK carrying all four is ~11 MB
+    // bigger than it needs to be for any one phone. Obtainium picks the matching APK by name.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
+    }
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
