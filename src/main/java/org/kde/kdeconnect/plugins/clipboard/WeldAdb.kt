@@ -173,14 +173,10 @@ class WeldAdb private constructor(context: Context) : AbsAdbConnectionManager() 
         /** Whether this phone can use the built-in method at all (Wireless debugging is Android 11+). */
         fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
-        /** Whether Weld has paired before. Android may have forgotten it since; connecting tells. */
-        fun hasKey(context: Context): Boolean = File(dir(context), "key.pk8").isFile
-
-        fun isWirelessDebuggingOn(context: Context): Boolean =
-            Settings.Global.getInt(context.contentResolver, ADB_WIFI_ENABLED, 0) == 1
-
         /**
-         * Switches Wireless debugging on, as the user would in Developer options. Needs
+         * Switches Wireless debugging on, as the user would in Developer options (a no-op when
+         * it already is). There's no reading it first: Android 17 tells apps that Developer
+         * options and both kinds of debugging are off, whatever they really are. Needs
          * WRITE_SECURE_SETTINGS, which Weld grants itself over the first connection after pairing.
          * Android only keeps it on while connected to Wi-Fi.
          */

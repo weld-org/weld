@@ -144,9 +144,7 @@ class BuiltInClipboardMonitor private constructor(
 
         /**
          * Connects to the watcher if it's already running (Weld restarted, or it was started
-         * before); otherwise starts it through Wireless debugging - switching that on first if
-         * needed, and back off afterwards if it was off, since the watcher doesn't need it once
-         * running.
+         * before); otherwise starts it through Wireless debugging, switching that on first.
          */
         @WorkerThread
         fun connectOrStart(context: Context): Result {
@@ -158,13 +156,13 @@ class BuiltInClipboardMonitor private constructor(
             }
 
             if (!WeldAdb.isSupported()) return Result.Failed(Failure.UNSUPPORTED)
-            if (!WeldAdb.hasKey(context)) return Result.Failed(Failure.NOT_PAIRED)
+            if (!WeldPairing.isPaired(context)) return Result.Failed(Failure.NOT_PAIRED)
 
-            val wasOn = WeldAdb.isWirelessDebuggingOn(context)
-            if (!wasOn) {
-                if (!isOnWifi(context)) return Result.Failed(Failure.NO_WIFI)
-                if (!WeldAdb.switchWirelessDebuggingOn(context)) return Result.Failed(Failure.UNREACHABLE)
-            }
+            // Wireless debugging only runs on Wi-Fi. It's switched on, never back off: whether it
+            // was on before can't be told (see switchWirelessDebuggingOn), and switching it off
+            // could cut off the user's own connections (eg. adb from their PC).
+            if (!isOnWifi(context)) return Result.Failed(Failure.NO_WIFI)
+            WeldAdb.switchWirelessDebuggingOn(context)
             val adb = WeldAdb.get(context)
             try {
                 val connected = try {
@@ -203,12 +201,6 @@ class BuiltInClipboardMonitor private constructor(
                 try {
                     adb.disconnect()
                 } catch (_: Throwable) {
-                }
-                if (!wasOn) {
-                    try {
-                        android.provider.Settings.Global.putInt(context.contentResolver, "adb_wifi_enabled", 0)
-                    } catch (_: Throwable) {
-                    }
                 }
             }
         }

@@ -62,6 +62,9 @@ class ClipboardSyncTileService : TileService() {
             tile.subtitle = getString(
                 when (status) {
                     ClipboardListener.ShizukuMonitorStatus.DISABLED -> R.string.clipboard_shizuku_status_disabled
+                    ClipboardListener.ShizukuMonitorStatus.NOT_SET_UP -> R.string.clipboard_shizuku_status_not_set_up
+                    ClipboardListener.ShizukuMonitorStatus.NEEDS_WIFI -> R.string.clipboard_shizuku_status_needs_wifi
+                    ClipboardListener.ShizukuMonitorStatus.START_FAILED -> R.string.clipboard_shizuku_status_start_failed
                     ClipboardListener.ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING -> R.string.clipboard_shizuku_status_not_running
                     ClipboardListener.ShizukuMonitorStatus.AWAITING_PERMISSION -> R.string.clipboard_shizuku_status_awaiting_permission
                     ClipboardListener.ShizukuMonitorStatus.CONNECTING -> R.string.clipboard_shizuku_status_connecting

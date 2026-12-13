@@ -14,6 +14,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -68,6 +72,11 @@ class ClipboardListener {
     private var shizukuBindingInFlight = false
     private var shizukuPermissionRequestPending = false
     private val shizukuRetryBackoff = ClipboardMonitorRetryBackoff()
+    // Weld's built-in method (no Shizuku): a start through Wireless debugging is under way, and
+    // why the last one failed, for the status line.
+    private var builtInStartInFlight = false
+    @Volatile private var builtInFailure: BuiltInClipboardMonitor.Failure? = null
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
     // Invoked on the shell-side ClipboardMonitorUserService's binder thread, so hop back onto the
     // main thread before touching Activity/Context APIs. clip is null unless the experimental
@@ -136,7 +145,10 @@ class ClipboardListener {
     }
 
     private val shizukuRestartRunnable = Runnable {
-        if (isShizukuSyncPreferenceEnabled(context) && isShizukuAvailableAndAuthorized()) {
+        if (!isShizukuSyncPreferenceEnabled(context)) return@Runnable
+        if (usesBuiltIn()) {
+            startBuiltInMonitor()
+        } else if (isShizukuAvailableAndAuthorized()) {
             startShizukuClipboardMonitor()
         }
     }
@@ -147,7 +159,7 @@ class ClipboardListener {
         Log.i(TAG, "Shizuku binder received")
         shizukuRetryBackoff.reset()
         notifyTileStateMayHaveChanged()
-        if (!isShizukuSyncPreferenceEnabled(context)) {
+        if (!isShizukuSyncPreferenceEnabled(context) || usesBuiltIn()) {
             return@OnBinderReceivedListener
         }
         if (isShizukuAvailableAndAuthorized()) {
@@ -211,6 +223,9 @@ class ClipboardListener {
                 override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = updateShellWatcherState()
                 override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = updateShellWatcherState()
             })
+            // Weld's built-in method starts here (eg. after a reboot); Shizuku's starts when its
+            // binder arrives (see shizukuBinderReceivedListener).
+            if (isShizukuSyncPreferenceEnabled(context) && usesBuiltIn()) armShizukuMonitor()
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Specifically READ_LOGS, not ClipboardPlugin.canSyncAutomatically(): that function
@@ -498,6 +513,14 @@ class ClipboardListener {
     }
 
     private fun armShizukuMonitor() {
+        if (usesBuiltIn()) {
+            // Switched over from Shizuku: don't leave its watcher running alongside.
+            if (synchronized(shizukuMonitorLock) { shizukuService } !is BuiltInClipboardMonitor?) {
+                stopShizukuClipboardMonitor()
+            }
+            startBuiltInMonitor()
+            return
+        }
         if (!isShizukuAvailable()) {
             Log.w(TAG, "Shizuku sync enabled but Shizuku is not running")
             return
@@ -530,6 +553,12 @@ class ClipboardListener {
 
     enum class ShizukuMonitorStatus {
         DISABLED,
+        // Weld's built-in method: not paired with Wireless debugging yet.
+        NOT_SET_UP,
+        // Weld's built-in method: the watcher isn't running and Wireless debugging needs Wi-Fi.
+        NEEDS_WIFI,
+        // Weld's built-in method: Wireless debugging couldn't be reached or the watcher didn't start.
+        START_FAILED,
         SHIZUKU_NOT_RUNNING,
         AWAITING_PERMISSION,
         CONNECTING,
@@ -551,10 +580,23 @@ class ClipboardListener {
     /** Live status for the settings screen's indicator. Cheap enough to poll. */
     fun shizukuMonitorStatus(): ShizukuMonitorStatus {
         if (!isShizukuSyncPreferenceEnabled(context)) return ShizukuMonitorStatus.DISABLED
-        if (!isShizukuAvailable()) return ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING
-        if (!isShizukuAvailableAndAuthorized()) return ShizukuMonitorStatus.AWAITING_PERMISSION
         val service = synchronized(shizukuMonitorLock) { shizukuService }
-            ?: return ShizukuMonitorStatus.CONNECTING
+        if (usesBuiltIn()) {
+            if (service == null) {
+                if (!WeldPairing.isPaired(context)) return ShizukuMonitorStatus.NOT_SET_UP
+                return when (builtInFailure) {
+                    BuiltInClipboardMonitor.Failure.NOT_PAIRED -> ShizukuMonitorStatus.NOT_SET_UP
+                    BuiltInClipboardMonitor.Failure.NO_WIFI -> ShizukuMonitorStatus.NEEDS_WIFI
+                    BuiltInClipboardMonitor.Failure.UNREACHABLE,
+                    BuiltInClipboardMonitor.Failure.FAILED -> ShizukuMonitorStatus.START_FAILED
+                    else -> ShizukuMonitorStatus.CONNECTING
+                }
+            }
+        } else {
+            if (!isShizukuAvailable()) return ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING
+            if (!isShizukuAvailableAndAuthorized()) return ShizukuMonitorStatus.AWAITING_PERMISSION
+        }
+        if (service == null) return ShizukuMonitorStatus.CONNECTING
         if (!isAnyDeviceClipboardEnabled(context)) return ShizukuMonitorStatus.NO_DEVICE_ENABLED
         // An older watcher without health() just counts as working.
         val health = try { service.health() } catch (_: Throwable) { null } ?: return ShizukuMonitorStatus.CONNECTED
@@ -676,6 +718,12 @@ class ClipboardListener {
             shizukuBindingInFlight = false
             shizukuService.also { shizukuService = null }
         }
+        if (service is BuiltInClipboardMonitor) {
+            // Closing is enough: the watcher stops reading when Weld goes, and stays ready, so
+            // turning sync back on needs no Wireless debugging (or Wi-Fi).
+            service.close()
+            return
+        }
         try {
             service?.stop()
         } catch (_: Throwable) {
@@ -684,6 +732,113 @@ class ClipboardListener {
             Shizuku.unbindUserService(userServiceArgs(), shizukuUserServiceConnection, true)
         } catch (t: Throwable) {
             Log.w(TAG, "Shizuku.unbindUserService failed", t)
+        }
+    }
+
+    /** Whether auto sync runs through Weld's built-in method rather than Shizuku. */
+    fun usesBuiltIn(): Boolean {
+        if (!WeldAdb.isSupported()) return false
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (prefs.contains(PREF_KEY_USE_SHIZUKU)) return !prefs.getBoolean(PREF_KEY_USE_SHIZUKU, false)
+        // No choice made: built-in once paired; Shizuku while it's already set up; else built-in.
+        return WeldPairing.isPaired(context) || !isShizukuAvailableAndAuthorized()
+    }
+
+    /** The setup guide's "Use Shizuku instead" / "Use the built-in method instead". */
+    fun setUseShizuku(useShizuku: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit { putBoolean(PREF_KEY_USE_SHIZUKU, useShizuku) }
+        stopShizukuClipboardMonitor()
+        builtInFailure = null
+        if (isShizukuSyncPreferenceEnabled(context)) armShizukuMonitor()
+        notifyTileStateMayHaveChanged()
+    }
+
+    /** Pairing just succeeded: turn auto sync on (that's what it was set up for) and start it. */
+    fun onBuiltInPaired() {
+        builtInFailure = null
+        shizukuRetryBackoff.reset()
+        if (!isShizukuSyncPreferenceEnabled(context)) persistShizukuSyncPreference(true)
+        if (usesBuiltIn()) armShizukuMonitor()
+        notifyTileStateMayHaveChanged()
+    }
+
+    private fun startBuiltInMonitor() {
+        synchronized(shizukuMonitorLock) {
+            if (shizukuService != null || builtInStartInFlight) return
+            builtInStartInFlight = true
+        }
+        mainHandler.removeCallbacks(shizukuRestartRunnable)
+        notifyTileStateMayHaveChanged()
+        BuiltInClipboardMonitor.connectOrStartAsync(context) { result ->
+            mainHandler.post { onBuiltInResult(result) }
+        }
+    }
+
+    private fun onBuiltInResult(result: BuiltInClipboardMonitor.Result) {
+        synchronized(shizukuMonitorLock) { builtInStartInFlight = false }
+        when (result) {
+            is BuiltInClipboardMonitor.Result.Ready -> {
+                val monitor = result.monitor
+                if (!isShizukuSyncPreferenceEnabled(context) || !usesBuiltIn()) {
+                    monitor.close() // Turned off (or switched to Shizuku) meanwhile.
+                    return
+                }
+                builtInFailure = null
+                monitor.onDisconnected = { mainHandler.post { onBuiltInDisconnected(monitor) } }
+                monitor.start(shizukuMonitorCallback, isShizukuDirectReadPreferenceEnabled(context))
+                synchronized(shizukuMonitorLock) { shizukuService = monitor }
+                updateShellWatcherState()
+                shizukuRetryBackoff.reset()
+                Log.i(TAG, "Built-in clipboard monitor connected")
+            }
+            is BuiltInClipboardMonitor.Result.Failed -> {
+                Log.w(TAG, "Built-in clipboard monitor couldn't start: ${result.why}")
+                builtInFailure = result.why
+                if (result.why == BuiltInClipboardMonitor.Failure.NOT_PAIRED) {
+                    WeldPairing.forget(context)
+                } else if (result.why != BuiltInClipboardMonitor.Failure.UNSUPPORTED) {
+                    // Eg. just after a reboot: try again as Wi-Fi comes up, and a few times anyway.
+                    watchWifi()
+                    if (isShizukuSyncPreferenceEnabled(context)) scheduleShizukuRestart()
+                }
+            }
+        }
+        notifyTileStateMayHaveChanged()
+    }
+
+    private fun onBuiltInDisconnected(monitor: BuiltInClipboardMonitor) {
+        synchronized(shizukuMonitorLock) {
+            if (shizukuService !== monitor) return
+            shizukuService = null
+        }
+        Log.w(TAG, "Built-in clipboard monitor disconnected")
+        notifyTileStateMayHaveChanged()
+        if (isShizukuSyncPreferenceEnabled(context) && usesBuiltIn()) scheduleShizukuRestart()
+    }
+
+    /** Retries the built-in start whenever Wi-Fi connects, which Wireless debugging needs. */
+    private fun watchWifi() {
+        if (wifiCallback != null) return
+        val cm = context.getSystemService<ConnectivityManager>() ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                mainHandler.postDelayed({
+                    val idle = synchronized(shizukuMonitorLock) { shizukuService == null }
+                    if (idle && isShizukuSyncPreferenceEnabled(context) && usesBuiltIn()) {
+                        shizukuRetryBackoff.reset()
+                        startBuiltInMonitor()
+                    }
+                }, WIFI_SETTLE_MS)
+            }
+        }
+        try {
+            cm.registerNetworkCallback(
+                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(),
+                callback,
+            )
+            wifiCallback = callback
+        } catch (t: Throwable) {
+            Log.w(TAG, "Couldn't watch for Wi-Fi", t)
         }
     }
 
@@ -706,6 +861,9 @@ class ClipboardListener {
         private const val SYNC_PREFS_LAST_HASH = "last_synced_hash"
         private const val SHIZUKU_PERMISSION_REQUEST_CODE = 300
         private const val SHIZUKU_PERMISSION_REQUEST_TIMEOUT_MS = 15_000L
+        private const val PREF_KEY_USE_SHIZUKU = "weld_auto_sync_use_shizuku"
+        // Wireless debugging comes up a moment after Wi-Fi does.
+        private const val WIFI_SETTLE_MS = 3_000L
 
         private var _instance: ClipboardListener? = null
 

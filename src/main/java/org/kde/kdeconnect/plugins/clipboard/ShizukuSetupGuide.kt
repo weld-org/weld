@@ -7,7 +7,10 @@ package org.kde.kdeconnect.plugins.clipboard
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,31 +49,47 @@ import org.kde.kdeconnect_tp.R
 
 /** What the guide shows, read fresh each second while it's on screen. */
 private data class SetupSnapshot(
+    /** Weld's built-in method (Wireless debugging) rather than Shizuku. */
+    val builtIn: Boolean,
+    val paired: Boolean,
+    val pairing: Boolean,
+    val notifications: Boolean,
     val installed: Boolean,
     val setup: ClipboardListener.ShizukuSetup,
     val status: Pair<Int, Int>,
     val syncOn: Boolean,
 ) {
-    val complete get() = installed && setup.running && setup.permitted && !setup.rootMode
+    val complete get() = if (builtIn) {
+        paired
+    } else {
+        installed && setup.running && setup.permitted && !setup.rootMode
+    }
 }
 
-private fun snapshot(context: Context): SetupSnapshot = SetupSnapshot(
-    installed = ShizukuSettingsFragment.isShizukuAppInstalled(context),
-    setup = ClipboardListener.instance(context).shizukuSetup(),
-    status = ShizukuSettingsFragment.statusTextAndColor(context),
-    syncOn = ClipboardListener.isShizukuSyncPreferenceEnabled(context),
-)
+private fun snapshot(context: Context): SetupSnapshot {
+    val listener = ClipboardListener.instance(context)
+    return SetupSnapshot(
+        builtIn = listener.usesBuiltIn(),
+        paired = WeldPairing.isPaired(context),
+        pairing = WeldPairing.isRunning,
+        notifications = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+        installed = ShizukuSettingsFragment.isShizukuAppInstalled(context),
+        setup = listener.shizukuSetup(),
+        status = ShizukuSettingsFragment.statusTextAndColor(context),
+        syncOn = ClipboardListener.isShizukuSyncPreferenceEnabled(context),
+    )
+}
 
-/** Whether everything Shizuku needs is in place (installed, running as shell, Weld allowed). */
+/** Whether everything auto sync needs is in place, for whichever method is in use. */
 fun isShizukuSetupComplete(context: Context): Boolean = snapshot(context).complete
 
 /**
- * The three steps auto sync needs - install Shizuku, start it, allow Weld - each with a live check
- * mark and one button, then auto sync's own status. Weld can't install or start Shizuku itself
- * (Android asks the user to confirm installs; starting it is Shizuku's own Wireless-debugging
- * pairing), so each step takes the user to the right place and ticks itself once they're back.
+ * The steps auto sync needs, each with a live check mark and one button, then auto sync's own
+ * status. By default Weld's built-in method - Developer options on, then pairing Weld with
+ * Wireless debugging once - with Shizuku (install it, start it, allow Weld) a tap away as the
+ * alternative. Each step takes the user to the right place and ticks itself once they're back.
  * Shown from the Devices page's Auto Clipboard Sync tile when sync can't work yet, and on the
- * Shizuku settings page.
+ * auto sync settings page.
  */
 @Composable
 fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
@@ -82,6 +101,88 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             delay(1000)
         }
     }
+    Column(modifier) {
+        if (state.builtIn) BuiltInSteps(state) else ShizukuSteps(state)
+        // Auto sync's own status - the same line the tile shows - once the steps are done (before
+        // that, the steps themselves say what's missing).
+        if (state.complete) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+            ) {
+                Box(Modifier.size(10.dp).background(Color(state.status.second), CircleShape))
+                Text(
+                    stringResource(R.string.weld_shizuku_status_line, stringResource(state.status.first)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                )
+                val retry = state.status.first == R.string.clipboard_shizuku_status_connecting ||
+                    state.status.first == R.string.clipboard_shizuku_status_start_failed ||
+                    state.status.first == R.string.clipboard_shizuku_status_needs_wifi
+                if (state.syncOn && retry) {
+                    TextButton(onClick = { ClipboardListener.instance(context).recheckShizukuConnection() }) {
+                        Text(stringResource(R.string.clipboard_preference_title_shizuku_recheck))
+                    }
+                }
+            }
+        }
+        if (WeldAdb.isSupported()) {
+            TextButton(
+                onClick = {
+                    ClipboardListener.instance(context).setUseShizuku(state.builtIn)
+                    state = snapshot(context)
+                },
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Text(stringResource(if (state.builtIn) R.string.weld_use_shizuku_instead else R.string.weld_use_builtin_instead))
+            }
+        }
+    }
+}
+
+/**
+ * Weld's own method: pairing with Wireless debugging, once. One step, not two: Developer options
+ * have to be on for it, but Android 17 tells apps they're off whatever they are, so that can't
+ * get a check mark of its own - it's a second button instead.
+ */
+@Composable
+private fun BuiltInSteps(state: SetupSnapshot) {
+    val context = LocalContext.current
+    val currentStep = if (state.paired) 2 else 1
+    Step(
+        number = 1,
+        current = currentStep,
+        title = stringResource(R.string.weld_builtin_step_pair),
+        detail = stringResource(
+            when {
+                currentStep > 1 -> R.string.weld_builtin_step_pair_done
+                !state.notifications -> R.string.weld_builtin_step_pair_notifications
+                state.pairing -> R.string.weld_builtin_step_pair_waiting
+                else -> R.string.weld_builtin_step_pair_todo
+            },
+        ),
+        action = stringResource(if (state.notifications) R.string.weld_builtin_step_pair_action else R.string.weld_builtin_step_pair_notifications_action),
+        onAction = {
+            if (!state.notifications) {
+                open(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WeldPairing.start(context)
+            }
+        },
+        secondaryAction = stringResource(R.string.weld_builtin_step_developer_action),
+        onSecondaryAction = { open(context, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) },
+    )
+}
+
+/** The Shizuku method: install it, start it, allow Weld. */
+@Composable
+private fun ShizukuSteps(state: SetupSnapshot) {
+    val context = LocalContext.current
     val setup = state.setup
     val currentStep = when {
         !state.installed -> 1
@@ -89,7 +190,7 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
         !setup.permitted -> 3
         else -> 4
     }
-    Column(modifier) {
+    run {
         Step(
             number = 1,
             current = currentStep,
@@ -132,30 +233,6 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
                 }
             },
         )
-        // Auto sync's own status - the same line the tile shows - once the steps are done (before
-        // that, the steps themselves say what's missing).
-        if (!state.complete) return@Column
-        HorizontalDivider(
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
-        ) {
-            Box(Modifier.size(10.dp).background(Color(state.status.second), CircleShape))
-            Text(
-                stringResource(R.string.weld_shizuku_status_line, stringResource(state.status.first)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).padding(start = 12.dp),
-            )
-            if (state.syncOn && state.complete && state.status.first == R.string.clipboard_shizuku_status_connecting) {
-                TextButton(onClick = { ClipboardListener.instance(context).recheckShizukuConnection() }) {
-                    Text(stringResource(R.string.clipboard_preference_title_shizuku_recheck))
-                }
-            }
-        }
     }
 }
 
@@ -167,6 +244,8 @@ private fun Step(
     detail: String,
     action: String,
     onAction: () -> Unit,
+    secondaryAction: String? = null,
+    onSecondaryAction: () -> Unit = {},
 ) {
     val done = number < current
     val active = number == current
@@ -195,11 +274,12 @@ private fun Step(
             )
             Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             if (active) {
-                FilledTonalButton(
-                    onClick = onAction,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) { Text(action) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    FilledTonalButton(onClick = onAction, shape = RoundedCornerShape(28.dp)) { Text(action) }
+                    if (secondaryAction != null) {
+                        TextButton(onClick = onSecondaryAction, modifier = Modifier.padding(start = 4.dp)) { Text(secondaryAction) }
+                    }
+                }
             }
         }
     }

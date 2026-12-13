@@ -81,6 +81,12 @@ class ShizukuSettingsFragment : PreferenceFragmentCompat() {
             return when {
                 status == ClipboardListener.ShizukuMonitorStatus.DISABLED ->
                     R.string.clipboard_shizuku_status_disabled to COLOR_GRAY
+                status == ClipboardListener.ShizukuMonitorStatus.NOT_SET_UP ->
+                    R.string.clipboard_shizuku_status_not_set_up to COLOR_RED
+                status == ClipboardListener.ShizukuMonitorStatus.NEEDS_WIFI ->
+                    R.string.clipboard_shizuku_status_needs_wifi to COLOR_AMBER
+                status == ClipboardListener.ShizukuMonitorStatus.START_FAILED ->
+                    R.string.clipboard_shizuku_status_start_failed to COLOR_RED
                 status == ClipboardListener.ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING && !isShizukuAppInstalled(ctx) ->
                     R.string.clipboard_shizuku_status_not_installed to COLOR_RED
                 status == ClipboardListener.ShizukuMonitorStatus.SHIZUKU_NOT_RUNNING ->

@@ -1,0 +1,219 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Marco
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+package org.kde.kdeconnect.plugins.clipboard
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import androidx.core.content.edit
+import androidx.core.content.getSystemService
+import io.github.muntashirakon.adb.android.AdbMdns
+import org.kde.kdeconnect_tp.R
+import kotlin.concurrent.thread
+
+/**
+ * One-time pairing of Weld with the phone's own Wireless debugging, the way Shizuku does it:
+ * Android only shows the pairing code while its "Pair device with pairing code" dialog is open,
+ * and leaving Settings closes it - so Weld asks for the code in a notification, which can be
+ * answered without leaving Settings, and finds the dialog's port itself through the network
+ * announcement Android makes while the dialog is open.
+ */
+object WeldPairing {
+    private const val TAG = "WeldPairing"
+    private const val CHANNEL = "weld_setup"
+    private const val NOTIFICATION_ID = 7301
+    private const val PREFS = "weld_builtin_watcher"
+    private const val PREF_PAIRED = "paired"
+    private const val TIMEOUT_MS = 10 * 60 * 1000L
+    const val KEY_CODE = "code"
+    const val ACTION_CODE = "org.kde.kdeconnect.plugins.clipboard.WELD_PAIRING_CODE"
+    const val ACTION_CANCEL = "org.kde.kdeconnect.plugins.clipboard.WELD_PAIRING_CANCEL"
+
+    private val main = Handler(Looper.getMainLooper())
+    private var mdns: AdbMdns? = null
+    @Volatile private var port = -1
+    @Volatile var isRunning = false
+        private set
+
+    fun isPaired(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_PAIRED, false)
+
+    /** Android forgot Weld (eg. "Revoke debugging authorizations"): pairing is needed again. */
+    fun forget(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(PREF_PAIRED, false) }
+    }
+
+    /** Starts listening for the pairing dialog, asks for the code, and opens Wireless debugging. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun start(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        if (!isRunning) {
+            isRunning = true
+            port = -1
+            createChannel(app)
+            notifySearching(app)
+            mdns = AdbMdns(app, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { _, found ->
+                port = found
+                if (!isRunning) return@AdbMdns
+                if (found > 0) notifyEnterCode(app, failed = false) else notifySearching(app)
+            }.also { it.start() }
+            main.postDelayed(timeout, TIMEOUT_MS)
+        }
+        openWirelessDebugging(app)
+    }
+
+    fun stop(context: Context) {
+        isRunning = false
+        main.removeCallbacks(timeout)
+        try {
+            mdns?.stop()
+        } catch (_: Throwable) {
+        }
+        mdns = null
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    private val timeout = Runnable {
+        Log.i(TAG, "Pairing timed out")
+        appContext?.let { stop(it) }
+    }
+    private var appContext: Context? = null
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun onCodeEntered(context: Context, code: String) {
+        val app = context.applicationContext
+        val target = port
+        if (target <= 0) {
+            notifySearching(app)
+            return
+        }
+        notify(app, base(app).setContentTitle(app.getString(R.string.weld_pair_working)).setProgress(0, 0, true))
+        thread(name = "weld-pairing") {
+            val ok = try {
+                WeldAdb.get(app).pairWith(target, code.trim())
+            } catch (t: Throwable) {
+                Log.w(TAG, "Pairing failed", t)
+                false
+            }
+            main.post {
+                if (ok) {
+                    Log.i(TAG, "Paired with Wireless debugging")
+                    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { putBoolean(PREF_PAIRED, true) }
+                    stop(app)
+                    notify(app, base(app)
+                        .setContentTitle(app.getString(R.string.weld_pair_done_title))
+                        .setContentText(app.getString(R.string.weld_pair_done_text))
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(app.getString(R.string.weld_pair_done_text)))
+                        .setAutoCancel(true)
+                        .setOngoing(false))
+                    ClipboardListener.instance(app).onBuiltInPaired()
+                } else if (isRunning) {
+                    notifyEnterCode(app, failed = true)
+                }
+            }
+        }
+    }
+
+    private fun openWirelessDebugging(context: Context) {
+        // Developer options, scrolled to and highlighting "Wireless debugging".
+        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Couldn't open Developer options", t)
+        }
+    }
+
+    private fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService<NotificationManager>() ?: return
+        // High importance: the notification has to pop up over Settings to be answered there.
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.weld_pair_channel), NotificationManager.IMPORTANCE_HIGH)
+        )
+    }
+
+    private fun base(context: Context): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+
+    private fun cancelAction(context: Context): NotificationCompat.Action {
+        val intent = Intent(context, WeldPairingReceiver::class.java).setAction(ACTION_CANCEL)
+        val pending = PendingIntent.getBroadcast(context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Action(0, context.getString(R.string.weld_pair_cancel), pending)
+    }
+
+    private fun notifySearching(context: Context) {
+        val text = context.getString(R.string.weld_pair_searching_text)
+        notify(context, base(context)
+            .setContentTitle(context.getString(R.string.weld_pair_searching_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .addAction(cancelAction(context)))
+    }
+
+    private fun notifyEnterCode(context: Context, failed: Boolean) {
+        val input = RemoteInput.Builder(KEY_CODE).setLabel(context.getString(R.string.weld_pair_code_hint)).build()
+        val intent = Intent(context, WeldPairingReceiver::class.java).setAction(ACTION_CODE)
+        // Mutable: Android writes the typed code into it.
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+        val pending = PendingIntent.getBroadcast(context, 0, intent, flags)
+        val action = NotificationCompat.Action.Builder(0, context.getString(R.string.weld_pair_enter_action), pending)
+            .addRemoteInput(input)
+            .build()
+        val text = context.getString(if (failed) R.string.weld_pair_failed_text else R.string.weld_pair_enter_text)
+        notify(context, base(context)
+            .setContentTitle(context.getString(R.string.weld_pair_enter_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .addAction(action)
+            .addAction(cancelAction(context)))
+    }
+
+    @android.annotation.SuppressLint("MissingPermission") // Checked: areNotificationsEnabled.
+    private fun notify(context: Context, builder: NotificationCompat.Builder) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) {
+            Log.w(TAG, "Notifications are off: can't ask for the pairing code")
+            return
+        }
+        manager.notify(NOTIFICATION_ID, builder.build())
+    }
+}
+
+/** Receives the code typed into the pairing notification, or its Cancel. */
+class WeldPairingReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            WeldPairing.ACTION_CANCEL -> WeldPairing.stop(context)
+            WeldPairing.ACTION_CODE -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+                val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(WeldPairing.KEY_CODE)?.toString()
+                if (!code.isNullOrBlank()) WeldPairing.onCodeEntered(context, code)
+            }
+        }
+    }
+}

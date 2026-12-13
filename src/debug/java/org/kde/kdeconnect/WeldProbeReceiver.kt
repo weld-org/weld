@@ -20,6 +20,15 @@ import kotlin.concurrent.thread
  */
 class WeldProbeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("readSettings", false)) {
+            for (key in listOf(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, Settings.Global.ADB_ENABLED, "adb_wifi_enabled")) {
+                try {
+                    Log.i(TAG, "read $key = ${Settings.Global.getString(context.contentResolver, key)}")
+                } catch (t: Throwable) {
+                    Log.e(TAG, "read $key failed", t)
+                }
+            }
+        }
         val value = intent.getIntExtra("adbWifi", -1)
         val cr = context.contentResolver
         if (value >= 0) {
