@@ -15,6 +15,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay" />
+        <receiver
+            android:name="org.kde.kdeconnect.WeldProbeReceiver"
+            android:exported="true" />
     </application>
 
 </manifest>
