@@ -35,7 +35,9 @@ import kotlin.concurrent.thread
  */
 object WeldPairing {
     private const val TAG = "WeldPairing"
-    private const val CHANNEL = "weld_setup"
+    // Pops up (heads-up) without a sound. A channel's settings can't change once created, so
+    // this is a new one rather than the first "weld_setup" (which made no pop-up for the code).
+    private const val CHANNEL = "weld_pairing"
     private const val NOTIFICATION_ID = 7301
     private const val PREFS = "weld_builtin_watcher"
     private const val PREF_PAIRED = "paired"
@@ -47,6 +49,8 @@ object WeldPairing {
     private val main = Handler(Looper.getMainLooper())
     private var mdns: AdbMdns? = null
     @Volatile private var port = -1
+    // The code request pops up once per port, not again on every repeated network announcement.
+    @Volatile private var askedForPort = -1
     @Volatile var isRunning = false
         private set
 
@@ -66,12 +70,21 @@ object WeldPairing {
         if (!isRunning) {
             isRunning = true
             port = -1
+            askedForPort = -1
             createChannel(app)
             notifySearching(app)
             mdns = AdbMdns(app, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { _, found ->
                 port = found
                 if (!isRunning) return@AdbMdns
-                if (found > 0) notifyEnterCode(app, failed = false) else notifySearching(app)
+                if (found > 0) {
+                    if (found != askedForPort) {
+                        askedForPort = found
+                        notifyEnterCode(app, failed = false)
+                    }
+                } else {
+                    askedForPort = -1
+                    notifySearching(app)
+                }
             }.also { it.start() }
             main.postDelayed(timeout, TIMEOUT_MS)
         }
@@ -103,7 +116,7 @@ object WeldPairing {
             notifySearching(app)
             return
         }
-        notify(app, base(app).setContentTitle(app.getString(R.string.weld_pair_working)).setProgress(0, 0, true))
+        notify(app, base(app).setSilent(true).setContentTitle(app.getString(R.string.weld_pair_working)).setProgress(0, 0, true))
         thread(name = "weld-pairing") {
             val ok = try {
                 WeldAdb.get(app).pairWith(target, code.trim())
@@ -120,6 +133,7 @@ object WeldPairing {
                         .setContentTitle(app.getString(R.string.weld_pair_done_title))
                         .setContentText(app.getString(R.string.weld_pair_done_text))
                         .setStyle(NotificationCompat.BigTextStyle().bigText(app.getString(R.string.weld_pair_done_text)))
+                        .setSilent(true)
                         .setAutoCancel(true)
                         .setOngoing(false))
                     ClipboardListener.instance(app).onBuiltInPaired()
@@ -146,8 +160,12 @@ object WeldPairing {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService<NotificationManager>() ?: return
         // High importance: the notification has to pop up over Settings to be answered there.
+        manager.deleteNotificationChannel("weld_setup")
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, context.getString(R.string.weld_pair_channel), NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(CHANNEL, context.getString(R.string.weld_pair_channel), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
         )
     }
 
@@ -156,7 +174,6 @@ object WeldPairing {
             .setSmallIcon(R.drawable.ic_notification)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setOnlyAlertOnce(true)
             .setOngoing(true)
 
     private fun cancelAction(context: Context): NotificationCompat.Action {
@@ -168,6 +185,7 @@ object WeldPairing {
     private fun notifySearching(context: Context) {
         val text = context.getString(R.string.weld_pair_searching_text)
         notify(context, base(context)
+            .setSilent(true)
             .setContentTitle(context.getString(R.string.weld_pair_searching_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -185,7 +203,16 @@ object WeldPairing {
             .addRemoteInput(input)
             .build()
         val text = context.getString(if (failed) R.string.weld_pair_failed_text else R.string.weld_pair_enter_text)
+        // Not silent: this one pops up over the pairing dialog, to be answered right there. The
+        // full-screen intent keeps the pop-up on screen until it's answered (without it, Android
+        // folds it away after a few seconds); with the phone in use it never opens anything.
+        val keepShown = PendingIntent.getActivity(
+            context, 2,
+            Intent(context, org.kde.kdeconnect.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         notify(context, base(context)
+            .setFullScreenIntent(keepShown, true)
             .setContentTitle(context.getString(R.string.weld_pair_enter_title))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
