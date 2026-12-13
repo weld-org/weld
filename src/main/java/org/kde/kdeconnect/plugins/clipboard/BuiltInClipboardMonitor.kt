@@ -217,9 +217,9 @@ class BuiltInClipboardMonitor private constructor(
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
                 val reply = reader.readLine() ?: throw IllegalStateException("no answer")
                 val version = reply.removePrefix("OK ").toIntOrNull() ?: throw IllegalStateException("bad answer")
-                if (version != BuildConfig.VERSION_CODE) {
-                    // Started from an older Weld: replace it with this version's watcher.
-                    Log.i(TAG, "Built-in watcher is from version $version, replacing it")
+                if (version != ClipboardMonitorMain.WATCHER_VERSION) {
+                    // Older watcher code: replace it with this version's.
+                    Log.i(TAG, "Built-in watcher is version $version, replacing it")
                     writer.write("DESTROY\n")
                     writer.flush()
                     socket.close()

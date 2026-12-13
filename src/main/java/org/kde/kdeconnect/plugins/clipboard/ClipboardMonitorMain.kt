@@ -30,17 +30,28 @@ import kotlin.concurrent.thread
  * port, so the first line must carry the secret Weld generated and passed on the command line,
  * which other apps can't read; anything else is dropped.
  *
- * It outlives Weld's own process (Weld reconnects when it comes back) and Wireless debugging
- * (nothing here needs it once started), and exits when told to, or when the APK it was started
- * from is gone (Weld updated or uninstalled).
+ * It outlives Weld's own process (Weld reconnects when it comes back), Wireless debugging (nothing
+ * here needs it once started), and Weld updates: starting a new one goes through Wireless
+ * debugging, and Android announces every such connection with its "debugging connected"
+ * notification - so a running watcher is only replaced when [WATCHER_VERSION] changes, not on
+ * every install. Its classes stay readable after an update deletes the APK they came from (the
+ * file stays open). It exits when told to, or once Weld is uninstalled.
  *
  * One line per message, either way:
  *   Weld -> here:  AUTH <secret> | START <0|1 directRead> | STOP | STATE <0|1 inFront> <0|1 sharingOff> | DESTROY
- *   here -> Weld:  OK <versionCode> | CLIP <base64 parcel, or - when not read> | HEALTH <bits>
+ *   here -> Weld:  OK <WATCHER_VERSION> | CLIP <base64 parcel, or - when not read> | HEALTH <bits>
  */
 object ClipboardMonitorMain {
     private const val TAG = "KdeClipBridge"
     private const val HEALTH_INTERVAL_MS = 2000L
+    private const val INSTALLED_CHECK_MS = 60_000L
+
+    /**
+     * Bump on any change to this file or to [ClipboardMonitorUserService]: a watcher reporting
+     * another number is replaced by Weld (see BuiltInClipboardMonitor.connect). Not the app's
+     * versionCode, which would replace it - and show Android's notification - on every update.
+     */
+    const val WATCHER_VERSION = 1
 
     // Lazy: Weld's app process uses decode() below and must not build a watcher of its own.
     private val service by lazy { ClipboardMonitorUserService() }
@@ -61,11 +72,17 @@ object ClipboardMonitorMain {
         }
 
         thread(isDaemon = true, name = "weld-watcher-health") {
+            var lastInstalledCheck = 0L
             while (true) {
                 Thread.sleep(HEALTH_INTERVAL_MS)
-                if (!apk.exists()) {
-                    Log.i(TAG, "Built-in watcher: $apk is gone (Weld updated or removed), exiting")
-                    exit()
+                // The APK it came from goes on every update, and on uninstall: only the latter ends it.
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!apk.exists() && now - lastInstalledCheck > INSTALLED_CHECK_MS) {
+                    lastInstalledCheck = now
+                    if (!isWeldInstalled()) {
+                        Log.i(TAG, "Built-in watcher: Weld was uninstalled, exiting")
+                        exit()
+                    }
                 }
                 current?.send("HEALTH ${service.health()}")
             }
@@ -92,7 +109,7 @@ object ClipboardMonitorMain {
             // Only one Weld at a time: a new connection replaces the old one.
             current?.close()
             current = client
-            client.send("OK ${BuildConfig.VERSION_CODE}")
+            client.send("OK $WATCHER_VERSION")
             Log.i(TAG, "Built-in watcher: Weld connected")
 
             while (true) {
@@ -116,6 +133,15 @@ object ClipboardMonitorMain {
                 Log.i(TAG, "Built-in watcher: Weld disconnected, idle")
             }
         }
+    }
+
+    private fun isWeldInstalled(): Boolean = try {
+        val pm = ProcessBuilder("pm", "path", BuildConfig.APPLICATION_ID).redirectErrorStream(true).start()
+        val out = pm.inputStream.bufferedReader().readText()
+        pm.waitFor()
+        out.contains("package:")
+    } catch (_: Throwable) {
+        true // Can't tell: keep running rather than stop sync by mistake.
     }
 
     private fun exit() {
