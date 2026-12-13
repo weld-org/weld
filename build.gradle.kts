@@ -365,6 +365,17 @@ dependencies {
     // restricted READ_LOGS permission over adb.
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+
+    // Weld's built-in starter: talks to the phone's own Wireless debugging (pairing, then a TLS
+    // connection) to start ClipboardMonitorUserService as the shell user without Shizuku.
+    // Conscrypt provides the TLS 1.3 the pairing needs without reaching into hidden APIs, and
+    // sun-security-android creates the self-signed certificate Weld presents to it.
+    implementation(libs.libadb.android) {
+        // Same classes as the newer bcprov-jdk18on KDE Connect already ships.
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    }
+    implementation(libs.sun.security.android)
+    implementation(libs.conscrypt.android)
 }
 
 licenseReport {

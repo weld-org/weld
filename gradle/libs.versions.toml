@@ -35,6 +35,9 @@ rxjava = "2.2.21"
 slf4j = "2.0.20"
 slf4j-handroid = "2.0.20"
 shizuku = "13.1.5"
+libadb = "3.1.1"
+sunSecurityAndroid = "1.1"
+conscryptAndroid = "2.10.0"
 sshdCore = "2.20.1"
 swiperefreshlayout = "1.2.0"
 uiToolingPreview = "1.12.1"
@@ -86,6 +89,9 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 rxjava = { module = "io.reactivex.rxjava2:rxjava", version.ref = "rxjava" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+libadb-android = { module = "com.github.MuntashirAkon:libadb-android", version.ref = "libadb" }
+sun-security-android = { module = "com.github.MuntashirAkon:sun-security-android", version.ref = "sunSecurityAndroid" }
+conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscryptAndroid" }
 univocity-parsers = { module = "com.univocity:univocity-parsers", version.ref = "univocityParsers" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }

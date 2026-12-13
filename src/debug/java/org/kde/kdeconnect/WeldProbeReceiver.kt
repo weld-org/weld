@@ -63,6 +63,28 @@ class WeldProbeReceiver : BroadcastReceiver() {
                 }
             }
         }
+        val pairPort = intent.getIntExtra("pairPort", -1)
+        val shellCommand = intent.getStringExtra("shell")
+        if (pairPort > 0 || shellCommand != null) {
+            val pending = goAsync()
+            thread {
+                try {
+                    val adb = org.kde.kdeconnect.plugins.clipboard.WeldAdb.get(context)
+                    if (pairPort > 0) {
+                        val code = intent.getStringExtra("code")!!
+                        Log.i(TAG, "adb: pair($pairPort) returned ${adb.pairWith(pairPort, code)}")
+                    }
+                    if (shellCommand != null) {
+                        Log.i(TAG, "adb: connect returned ${adb.connectToSelf(15000)}")
+                        Log.i(TAG, "adb: shell output: ${adb.shell(shellCommand).trim()}")
+                    }
+                } catch (e: Throwable) {
+                    Log.e(TAG, "adb: failed", e)
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
         if (intent.getBooleanExtra("tcpConnect", false)) {
             val pending = goAsync()
             thread {
