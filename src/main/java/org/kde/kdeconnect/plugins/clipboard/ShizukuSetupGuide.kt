@@ -25,9 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,12 +84,12 @@ private fun snapshot(context: Context): SetupSnapshot {
 fun isShizukuSetupComplete(context: Context): Boolean = snapshot(context).complete
 
 /**
- * The steps auto sync needs, each with a live check mark and one button, then auto sync's own
- * status. By default Weld's built-in method - Developer options on, then pairing Weld with
- * Wireless debugging once - with Shizuku (install it, start it, allow Weld) a tap away as the
- * alternative. Each step takes the user to the right place and ticks itself once they're back.
- * Shown from the Devices page's Auto Clipboard Sync tile when sync can't work yet, and on the
- * auto sync settings page.
+ * Auto sync's page, in three parts: its status (the same line the tile shows); which method it
+ * uses - Weld's built-in one (Wireless debugging, set up once) or the Shizuku app - as two cards,
+ * the one in use highlighted, a tap on the other switching; and the setup steps for that method,
+ * each with a live check mark and one button, ticking themselves once the user is back.
+ * Shown on the auto sync settings page, and from the Devices page's Auto Clipboard Sync tile when
+ * sync can't work yet.
  */
 @Composable
 fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
@@ -101,45 +101,142 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             delay(1000)
         }
     }
-    Column(modifier) {
-        if (state.builtIn) BuiltInSteps(state) else ShizukuSteps(state)
-        // Auto sync's own status - the same line the tile shows - once the steps are done (before
-        // that, the steps themselves say what's missing).
-        if (state.complete) {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
-            ) {
-                Box(Modifier.size(10.dp).background(Color(state.status.second), CircleShape))
+    val useShizuku: (Boolean) -> Unit = { shizuku ->
+        if (shizuku == state.builtIn) {
+            ClipboardListener.instance(context).setUseShizuku(shizuku)
+            state = snapshot(context)
+        }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatusCard(state)
+
+        SectionLabel(stringResource(R.string.weld_autosync_method_heading))
+        MethodCard(
+            selected = state.builtIn,
+            enabled = WeldAdb.isSupported(),
+            title = stringResource(R.string.weld_method_builtin_title),
+            badge = stringResource(R.string.weld_method_builtin_badge),
+            text = stringResource(if (WeldAdb.isSupported()) R.string.weld_method_builtin_text else R.string.weld_method_builtin_unsupported),
+            onSelect = { useShizuku(false) },
+        )
+        MethodCard(
+            selected = !state.builtIn,
+            enabled = true,
+            title = stringResource(R.string.weld_method_shizuku_title),
+            badge = null,
+            text = stringResource(R.string.weld_method_shizuku_text),
+            onSelect = { useShizuku(true) },
+        )
+
+        SectionLabel(stringResource(R.string.weld_autosync_setup_heading))
+        InfoBox {
+            if (state.builtIn) BuiltInSteps(state) else ShizukuSteps(state)
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+    )
+}
+
+@Composable
+private fun InfoBox(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
+    }
+}
+
+/** Whether auto sync works right now, and the one button that helps when it's stuck. */
+@Composable
+private fun StatusCard(state: SetupSnapshot) {
+    val context = LocalContext.current
+    InfoBox {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Box(Modifier.size(12.dp).background(Color(state.status.second), CircleShape))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(
-                    stringResource(R.string.weld_shizuku_status_line, stringResource(state.status.first)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    stringResource(R.string.weld_autosync_status_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val retry = state.status.first == R.string.clipboard_shizuku_status_connecting ||
-                    state.status.first == R.string.clipboard_shizuku_status_start_failed ||
-                    state.status.first == R.string.clipboard_shizuku_status_needs_wifi
-                if (state.syncOn && retry) {
-                    TextButton(onClick = { ClipboardListener.instance(context).recheckShizukuConnection() }) {
-                        Text(stringResource(R.string.clipboard_preference_title_shizuku_recheck))
-                    }
+                Text(
+                    stringResource(state.status.first),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            val retry = state.status.first == R.string.clipboard_shizuku_status_connecting ||
+                state.status.first == R.string.clipboard_shizuku_status_start_failed ||
+                state.status.first == R.string.clipboard_shizuku_status_needs_wifi
+            if (state.syncOn && state.complete && retry) {
+                TextButton(onClick = { ClipboardListener.instance(context).recheckShizukuConnection() }) {
+                    Text(stringResource(R.string.clipboard_preference_title_shizuku_recheck))
                 }
             }
         }
-        if (WeldAdb.isSupported()) {
-            TextButton(
-                onClick = {
-                    ClipboardListener.instance(context).setUseShizuku(state.builtIn)
-                    state = snapshot(context)
-                },
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text(stringResource(if (state.builtIn) R.string.weld_use_shizuku_instead else R.string.weld_use_builtin_instead))
+    }
+}
+
+/** One way of running auto sync: highlighted and marked "In use" when it's the one in use. */
+@Composable
+private fun MethodCard(
+    selected: Boolean,
+    enabled: Boolean,
+    title: String,
+    badge: String?,
+    text: String,
+    onSelect: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onSelect,
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
+        border = if (selected) BorderStroke(2.dp, colors.primary) else null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
+            RadioButton(selected = selected, onClick = onSelect, enabled = enabled)
+            Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    if (badge != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.primary,
+                            contentColor = colors.onPrimary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) {
+                            Text(badge, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                    }
+                    if (selected) {
+                        Text(
+                            stringResource(R.string.weld_method_in_use),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.primary,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        )
+                    }
+                }
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) colors.onSecondaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
+                )
             }
         }
     }

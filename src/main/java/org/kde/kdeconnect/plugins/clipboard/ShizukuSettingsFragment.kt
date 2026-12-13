@@ -10,14 +10,10 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
-import androidx.recyclerview.widget.RecyclerView
 import org.kde.kdeconnect_tp.R
 
 /**
@@ -33,27 +29,39 @@ class ShizukuSettingsFragment : PreferenceFragmentCompat() {
         val context = preferenceManager.context
         val screen = preferenceManager.createPreferenceScreen(context)
 
-        screen.addPreference(Preference(context).apply {
-            isPersistent = false
-            isSelectable = false
-            isIconSpaceReserved = false
-            setSummary(R.string.clipboard_preference_full_description_enable_shizuku)
-        })
-
-        // The setup steps (install, start, allow) with live checks, and auto sync's status.
+        // One page of its own cards: a short intro, then status, method and setup.
         screen.addPreference(WeldComposePreference(context) {
-            ShizukuSetupGuide(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                androidx.compose.material3.Text(
+                    androidx.compose.ui.res.stringResource(R.string.weld_autosync_intro),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
+                )
+                ShizukuSetupGuide()
+            }
         })
 
         preferenceScreen = screen
     }
 
-    override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView =
-        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply { addCardGroups() }
+    // The device page titles its toolbar directly (it doesn't follow the activity's title), so
+    // this page does the same, and puts back what was there when it goes.
+    private var titleBefore: CharSequence? = null
 
     override fun onResume() {
         super.onResume()
         requireActivity().setTitle(R.string.shizuku_settings_title)
+        (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.let { bar ->
+            titleBefore = bar.title
+            bar.setTitle(R.string.shizuku_settings_title)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        titleBefore?.let { (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar?.title = it }
+        titleBefore = null
     }
 
     companion object {
