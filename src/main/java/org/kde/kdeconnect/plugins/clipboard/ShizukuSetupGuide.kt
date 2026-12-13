@@ -18,12 +18,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -117,6 +121,7 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             title = stringResource(R.string.weld_method_builtin_title),
             badge = stringResource(R.string.weld_method_builtin_badge),
             text = stringResource(if (WeldAdb.isSupported()) R.string.weld_method_builtin_text else R.string.weld_method_builtin_unsupported),
+            info = stringResource(R.string.weld_method_builtin_info),
             onSelect = { useShizuku(false) },
         )
         MethodCard(
@@ -125,6 +130,7 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             title = stringResource(R.string.weld_method_shizuku_title),
             badge = null,
             text = stringResource(R.string.weld_method_shizuku_text),
+            info = stringResource(R.string.weld_method_shizuku_info),
             onSelect = { useShizuku(true) },
         )
 
@@ -161,7 +167,8 @@ private fun InfoBox(content: @Composable () -> Unit) {
 private fun StatusCard(state: SetupSnapshot) {
     val context = LocalContext.current
     InfoBox {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        // Fixed height: tall enough for the button, so the card doesn't jump when it comes and goes.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
             Box(Modifier.size(12.dp).background(Color(state.status.second), CircleShape))
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(
@@ -195,6 +202,7 @@ private fun MethodCard(
     title: String,
     badge: String?,
     text: String,
+    info: String,
     onSelect: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -207,7 +215,7 @@ private fun MethodCard(
         border = if (selected) BorderStroke(2.dp, colors.primary) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
+        Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)) {
             RadioButton(selected = selected, onClick = onSelect, enabled = enabled)
             Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -238,6 +246,7 @@ private fun MethodCard(
                     color = if (selected) colors.onSecondaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
                 )
             }
+            InfoButton(title, info)
         }
     }
 }
@@ -271,6 +280,7 @@ private fun BuiltInSteps(state: SetupSnapshot) {
                 WeldPairing.start(context)
             }
         },
+        info = stringResource(R.string.weld_builtin_step_pair_info),
         secondaryAction = stringResource(R.string.weld_builtin_step_developer_action),
         onSecondaryAction = { open(context, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) },
     )
@@ -309,6 +319,7 @@ private fun ShizukuSteps(state: SetupSnapshot) {
             ),
             action = stringResource(R.string.weld_shizuku_open),
             onAction = { openShizuku(context) },
+            info = stringResource(R.string.weld_shizuku_step_start_info),
         )
         Step(
             number = 3,
@@ -341,6 +352,7 @@ private fun Step(
     detail: String,
     action: String,
     onAction: () -> Unit,
+    info: String? = null,
     secondaryAction: String? = null,
     onSecondaryAction: () -> Unit = {},
 ) {
@@ -379,6 +391,29 @@ private fun Step(
                 }
             }
         }
+        if (info != null && !done) InfoButton(title, info)
+    }
+}
+
+/** A small (i) opening the longer explanation in a dialog, like the Clipboard settings rows' (i). */
+@Composable
+private fun InfoButton(title: String, text: String) {
+    var shown by remember { mutableStateOf(false) }
+    IconButton(onClick = { shown = true }) {
+        Icon(
+            Icons.Outlined.Info,
+            contentDescription = stringResource(R.string.weld_info_more),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+    if (shown) {
+        AlertDialog(
+            onDismissRequest = { shown = false },
+            title = { Text(title) },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { shown = false }) { Text(stringResource(android.R.string.ok)) } },
+        )
     }
 }
 
