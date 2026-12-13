@@ -30,3 +30,11 @@
 
 # Don't let R8 merge exception classes, or crash reports show the wrong type
 -keep,allowshrinking class * extends java.lang.Throwable
+
+# Weld's built-in starter: libadb-android loads Conscrypt (TLS 1.3 for Wireless debugging) by
+# class name at runtime, which R8 can't see.
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-keep class io.github.muntashirakon.adb.** { *; }
+-keep class android.sun.security.** { *; }
+-dontwarn android.sun.**
