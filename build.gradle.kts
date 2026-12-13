@@ -56,14 +56,17 @@ android {
         applicationId = "dev.weld.app"
         minSdk = 24 // dev.rikka.shizuku:api requires 24; see ClipboardMonitorUserService/ClipboardListener
         targetSdk = 37
-        // Bumped from 13706 during Shizuku clipboard-bridge development: UserServiceArgs.version()
-        // (see ClipboardListener.userServiceArgs) uses this number to tell Shizuku's server when
-        // to replace its cached dex for ClipboardMonitorUserService with a fresh one - it stayed
-        // unchanged through many rebuilds/reinstalls this session, so the shell-side process may
-        // well have been running stale code the whole time regardless of what the APK itself had.
-        // Bump this again on any future ClipboardMonitorUserService change.
-        versionCode = 13707
-        versionName = "1.37.6"
+        // Weld's own version: upstream base + a Weld release counter, e.g. 1.37.6-weld.1 / 1370601.
+        // Bump weldRelease for every published release (Android and Obtainium only update when
+        // versionCode grows) and on any ClipboardMonitorUserService change: UserServiceArgs.version()
+        // (see ClipboardListener.userServiceArgs) uses versionCode to tell Shizuku's server to
+        // replace its cached copy of that service. When rebasing onto a new upstream tag, set
+        // weldUpstreamCode/Name to upstream's values and reset weldRelease to 1.
+        val weldUpstreamCode = 13706 // upstream v1.37.6
+        val weldUpstreamName = "1.37.6"
+        val weldRelease = 1
+        versionCode = weldUpstreamCode * 100 + weldRelease
+        versionName = "$weldUpstreamName-weld.$weldRelease"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures {
