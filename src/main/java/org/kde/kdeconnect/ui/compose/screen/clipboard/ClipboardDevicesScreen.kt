@@ -212,6 +212,7 @@ fun ClipboardDevicesPageContent(
             externalRefreshKey = syncTick,
             options = options,
             sections = remember { WeldSettings.isDeviceSectionsShown(context) },
+            spacious = remember { WeldSettings.isDeviceListSpacious(context) },
             onTogglePin = { device ->
                 val pinning = device.deviceId !in options.pinned
                 options = options.togglePin(device)
@@ -288,8 +289,11 @@ fun ClipboardDevicesPageContent(
 
 /** The line opening the device list: [label] where a section heading would be, [tools] at its end. */
 @Composable
-private fun ListHeadLine(label: String?, tools: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun ListHeadLine(label: String?, tools: @Composable () -> Unit, spacious: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (spacious) 8.dp else 0.dp, bottom = if (spacious) 10.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(Modifier.weight(1f)) {
             androidx.compose.animation.Crossfade(label, animationSpec = tween(300), label = "listHead") { text ->
                 if (text != null) {
@@ -308,47 +312,63 @@ private fun ListHeadLine(label: String?, tools: @Composable () -> Unit) {
 
 /**
  * The list's own buttons: Sort and filter (in the accent colour, with a dot, while the list
- * isn't in its default order and filter) and Add by IP - plain icons, as they were in the
- * toolbar, where they left too little room.
+ * isn't in its default order and filter) and Add by IP - small round buttons on a soft tone, so
+ * they read as buttons next to the cards; pressed, they sink a little, ripple and tick.
  */
 @Composable
 private fun DeviceListTools(customized: Boolean, onOpenOptions: () -> Unit, onAddByIp: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        IconButton(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                onOpenOptions()
-            },
-            modifier = Modifier.size(40.dp),
-        ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ListToolButton(stringResource(R.string.weld_devices_sort_filter), onOpenOptions, highlighted = customized) {
             Box {
                 Icon(
                     painterResource(R.drawable.ic_weld_filter_24dp),
-                    contentDescription = stringResource(R.string.weld_devices_sort_filter),
-                    tint = if (customized) colors.primary else colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+                    contentDescription = null,
+                    tint = if (customized) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
                 if (customized) {
                     Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp).background(colors.primary, CircleShape))
                 }
             }
         }
-        IconButton(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                onAddByIp()
-            },
-            modifier = Modifier.size(width = 48.dp, height = 40.dp),
-        ) {
+        ListToolButton(stringResource(R.string.weld_add_by_ip), onAddByIp, wide = true) {
             Icon(
                 painterResource(R.drawable.ic_weld_add_ip_24dp),
-                contentDescription = stringResource(R.string.weld_add_by_ip),
+                contentDescription = null,
                 tint = colors.onSurfaceVariant,
-                modifier = Modifier.size(width = 30.dp, height = 22.dp),
+                modifier = Modifier.size(width = 28.dp, height = 20.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ListToolButton(
+    description: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+    wide: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(50)
+    androidx.compose.material3.Surface(
+        shape = shape,
+        color = if (highlighted) colors.primaryContainer else colors.surfaceContainerHigh,
+        modifier = Modifier
+            .pressScale(interaction, pressedScale = 0.9f)
+            .weldShadow(shape, 1.dp)
+            .clip(shape)
+            .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = androidx.compose.ui.semantics.Role.Button) {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onClick()
+            }
+            .semantics { contentDescription = description },
+    ) {
+        Box(Modifier.size(width = if (wide) 52.dp else 40.dp, height = 36.dp), contentAlignment = Alignment.Center) { content() }
     }
 }
 
@@ -567,6 +587,8 @@ private fun ClipboardDeviceList(
     options: DeviceListOptions = DeviceListOptions(),
     // Section headings (Pinned, Connected, ...) when more than one section is there.
     sections: Boolean = false,
+    // More room between sections and rows (Settings > Device list spacing).
+    spacious: Boolean = false,
     selectedDeviceId: String? = null,
     // Long-press on a row pins it to the top / unpins it (the page; the popup has no pins).
     onTogglePin: ((Device) -> Unit)? = null,
@@ -680,7 +702,7 @@ private fun ClipboardDeviceList(
         // The full page has room to breathe; the popup stays compact.
         // (An explicit spacing drops reverseLayout's own bottom alignment - so name it again.)
         verticalArrangement = Arrangement.spacedBy(
-            if (comfortable) 12.dp else 8.dp,
+            if (comfortable && spacious) 16.dp else if (comfortable) 12.dp else 8.dp,
             if (fromBottom) Alignment.Bottom else Alignment.Top,
         ),
     ) {
@@ -689,7 +711,9 @@ private fun ClipboardDeviceList(
         // The line opening the list sits with the top device, where its section's heading would
         // be - a list item of its own would get the list's spacing under it, too much for a heading.
         val topDevice = if (fromBottom) devices.lastOrNull() else devices.firstOrNull()
-        val headLabel: String? = when {
+        // Worked out where it's shown (the top device's row, refreshed with it), not here once:
+        // the top device's section changes as it connects.
+        fun headLabel(): String? = when {
             tools == null || topDevice == null -> null
             // A lone "Others" (sorted by name, nothing pinned) says nothing: the count then.
             sections && (options.sort == DeviceSort.STATUS || devices.map { options.sectionOf(it) }.distinct().size > 1) ->
@@ -699,7 +723,7 @@ private fun ClipboardDeviceList(
         val top: @Composable () -> Unit = {
             Column {
                 // No device for it to sit with: on its own, buttons only.
-                if (tools != null && devices.isEmpty()) ListHeadLine(null, tools)
+                if (tools != null && devices.isEmpty()) ListHeadLine(null, tools, spacious)
                 header(!anyDevice)
             }
         }
@@ -757,7 +781,7 @@ private fun ClipboardDeviceList(
                 // connects just after launch and the list splits into sections) rather than
                 // pushing the row in one jump; a changed heading crossfades.
                 // Fades in with its row when both turn up together (a new section's first device).
-                if (tools != null && device == topDevice) ListHeadLine(headLabel, tools)
+                if (tools != null && device == topDevice) ListHeadLine(headLabel(), tools, spacious)
                 AnimatedVisibility(
                     modifier = Modifier.graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) },
                     // The top section's name is the head line's, when there is one.
@@ -765,7 +789,7 @@ private fun ClipboardDeviceList(
                     enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(300, delayMillis = 80)),
                     exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(150)),
                 ) {
-                    androidx.compose.animation.Crossfade(section, animationSpec = tween(300), label = "sectionHeading") { SectionHeading(it) }
+                    androidx.compose.animation.Crossfade(section, animationSpec = tween(300), label = "sectionHeading") { SectionHeading(it, spacious) }
                 }
                 Box(
                     Modifier.fadeLayerWithRoom(12.dp) {
@@ -877,12 +901,13 @@ internal fun Modifier.pressScale(interactionSource: androidx.compose.foundation.
 
 /** A small group heading in the list ("Connected", "Available to pair", "Not connected"). */
 @Composable
-private fun SectionHeading(title: Int) {
+private fun SectionHeading(title: Int, spacious: Boolean = false) {
     Text(
         stringResource(title),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 8.dp),
+        // Spacious: a section stands further apart from the one above it.
+        modifier = Modifier.padding(start = 8.dp, top = if (spacious) 20.dp else 4.dp, bottom = if (spacious) 10.dp else 8.dp),
     )
 }
 

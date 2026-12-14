@@ -26,6 +26,7 @@ object WeldSettings {
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
+    private const val KEY_LIST_SPACING = "weld_devices_spacing"
     private const val KEY_SEARCH_IN_BAR = "weld_search_in_bar"
     const val KEY_RAIL_ON_RIGHT = "weld_rail_on_right"
     private const val KEY_OFFLINE_CLIPBOARD = "weld_offline_clipboard_changeable"
@@ -59,6 +60,13 @@ object WeldSettings {
 
     fun setRailOnRight(context: Context, value: Boolean) =
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(KEY_RAIL_ON_RIGHT, value).apply()
+
+    /** The Devices list's room between its sections and rows: spacious (default) or compact. */
+    fun isDeviceListSpacious(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_LIST_SPACING, SPACING_SPACIOUS) != SPACING_COMPACT
+
+    private const val SPACING_SPACIOUS = "spacious"
+    private const val SPACING_COMPACT = "compact"
 
     fun isDeviceSectionsShown(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SECTIONS, true)
@@ -207,6 +215,15 @@ object WeldSettings {
             setTitle(R.string.settings_device_sections_title)
             setSummary(R.string.settings_device_sections_summary)
         }
+        val spacing = androidx.preference.ListPreference(context).apply {
+            key = KEY_LIST_SPACING
+            setDefaultValue(SPACING_SPACIOUS)
+            setTitle(R.string.settings_device_spacing_title)
+            setDialogTitle(R.string.settings_device_spacing_title)
+            entries = arrayOf(context.getString(R.string.settings_device_spacing_spacious), context.getString(R.string.settings_device_spacing_compact))
+            entryValues = arrayOf(SPACING_SPACIOUS, SPACING_COMPACT)
+            summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+        }
         val showAddress = SwitchPreference(context).apply {
             key = KEY_SHOW_ADDRESS
             setDefaultValue(false)
@@ -244,7 +261,7 @@ object WeldSettings {
             setTitle(R.string.settings_sync_card_tucks_title)
             setSummary(R.string.settings_sync_card_tucks_summary)
         }
-        val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
+        val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, spacing, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         return buildList {
             // The phone-wide clipboard options (each device's Clipboard settings link to Auto sync).
             (fragment as? androidx.preference.PreferenceFragmentCompat)?.let { prefs ->

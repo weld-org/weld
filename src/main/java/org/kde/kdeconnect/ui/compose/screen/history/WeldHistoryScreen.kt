@@ -63,7 +63,10 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     remember { WeldMessageLog.ensureLoaded(context) }
     var query by rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    var kind by rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    // Which kind is shown (all, messages, events) stays as it was left - leaving the history,
+    // and the app, included.
+    val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
+    var kind by remember { androidx.compose.runtime.mutableStateOf(prefs.getString(KEY_KIND, null)) }
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
 
     val shown = WeldMessageLog.entries.filter { entry ->
@@ -94,7 +97,13 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(null to R.string.weld_history_all, Kind.MESSAGE.name to R.string.weld_history_messages, Kind.EVENT.name to R.string.weld_history_events)
                     .forEach { (value, label) ->
-                        FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(stringResource(label)) })
+                        FilterChip(
+                            selected = kind == value,
+                            onClick = {
+                                kind = value
+                                prefs.edit().putString(KEY_KIND, value).apply()
+                            },
+                            label = { Text(stringResource(label)) })
                     }
             }
         }
@@ -178,6 +187,8 @@ private fun EntryRow(entry: WeldMessageLog.Entry) {
         )
     }
 }
+
+private const val KEY_KIND = "weld_history_kind"
 
 private fun dayStart(time: Long): Long = Calendar.getInstance().apply {
     timeInMillis = time
