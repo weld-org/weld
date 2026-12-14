@@ -49,6 +49,16 @@ class LanLink(
     /** Weld: the peer's IP address, for display. */
     val remoteAddress: String? get() = socket.inetAddress?.hostAddress
 
+    /** Weld: see [LanLinkProvider.checkAliveNow]. Back to the usual keepalive after a few seconds. */
+    fun checkAliveNow() {
+        val current = socket
+        LanLinkProvider.checkAliveNow(current)
+        Thread {
+            Thread.sleep(8000)
+            if (!current.isClosed) LanLinkProvider.enableKeepAlive(current)
+        }.start()
+    }
+
     override fun disconnect() {
         Log.i(TAG, "Disconnect socket: ${socket.hashCode()}")
         try {

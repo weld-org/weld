@@ -637,6 +637,9 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
             mdnsDiscovery.stopDiscovering()
             mdnsDiscovery.startDiscovering()
         }
+        // Weld: a refresh also checks the devices already connected, so one that's gone shows so
+        // within seconds instead of after the usual minute.
+        visibleDevices.values.forEach { it.checkAliveNow() }
     }
 
     override fun onStop() {
@@ -710,6 +713,26 @@ class LanLinkProvider(private val context: Context) : BaseLinkProvider() {
                 }
             } catch (e: Exception) {
                 Log.e("KDE/LanLink", "Failed to configure keepalive", e)
+            }
+        }
+
+        /**
+         * Weld: checks a connection right away, for when the user refreshes: keepalive probes go
+         * out now, one a second, and the connection is dropped if nothing comes back for 5s. Only
+         * TCP's own probes, nothing the other device sees. [enableKeepAlive] restores the usual pace.
+         */
+        fun checkAliveNow(socket: Socket) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || socket.isClosed) return
+            try {
+                ParcelFileDescriptor.fromSocket(socket).use { pfd ->
+                    val fd = pfd.fileDescriptor
+                    Os.setsockoptInt(fd, OsConstants.IPPROTO_TCP, TCP_USER_TIMEOUT, 5 * 1000)
+                    Os.setsockoptInt(fd, OsConstants.IPPROTO_TCP, TCP_KEEPINTVL, 1)
+                    // Setting the idle time on a connected socket restarts its keepalive timer.
+                    Os.setsockoptInt(fd, OsConstants.IPPROTO_TCP, TCP_KEEPIDLE, 1)
+                }
+            } catch (e: Exception) {
+                Log.e("KDE/LanLink", "Failed to check connection", e)
             }
         }
 
