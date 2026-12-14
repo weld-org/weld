@@ -327,15 +327,11 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             // The app-wide search (devices, settings, each device's features and actions) - here
             // unless it's the bottom bar's. Sort, filter and Add by IP are the list's own chips.
             WeldSearch.addMenuItem(menu, requireActivity())
-            menu.add(Menu.NONE, R.id.weld_menu_history, Menu.NONE, R.string.weld_history).apply {
-                setIcon(R.drawable.ic_weld_bell_24dp)
-                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            }
+            addHistoryMenuItem(menu, requireActivity())
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
             when (menuItem.itemId) {
-                R.id.weld_menu_history -> setHistory(true)
                 R.id.weld_menu_clear_history -> confirmClearHistory = true
                 else -> return false
             }
@@ -371,7 +367,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         return true
     }
 
-    private fun setHistory(show: Boolean) {
+    internal fun setHistory(show: Boolean) {
         showingHistory = show
         updatePanes()
         addByIpBackCallback.isEnabled = inSubPage
@@ -405,6 +401,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     override fun onResume() {
         super.onResume()
+        if (historyWhenShown) {
+            historyWhenShown = false
+            if (!showingHistory) setHistory(true)
+        }
         updateTitle()
         // Permissions can be granted from system settings while this screen is in the background.
         refreshStatus()
@@ -484,6 +484,33 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 
     companion object {
+        /** The bell was tapped on another page: the history opens as the list shows. */
+        private var historyWhenShown = false
+
+        /**
+         * The toolbar's bell, after search, on every Weld page (the same buttons in the same
+         * places whichever tab is shown): the app's history, which lives on the Devices page -
+         * from elsewhere it goes there first.
+         */
+        fun addHistoryMenuItem(menu: Menu, activity: androidx.fragment.app.FragmentActivity) {
+            if (!WeldBottomNav.isEnabled(activity) || menu.findItem(R.id.weld_menu_history) != null) return
+            menu.add(Menu.NONE, R.id.weld_menu_history, Menu.NONE, R.string.weld_history).apply {
+                setIcon(R.drawable.ic_weld_bell_24dp)
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                setOnMenuItemClickListener {
+                    val list = activity.supportFragmentManager.fragments
+                        .firstOrNull { it is ClipboardDevicesFragment && it.isResumed } as? ClipboardDevicesFragment
+                    if (list != null) {
+                        list.setHistory(true)
+                    } else {
+                        historyWhenShown = true
+                        WeldBottomNav.of(activity)?.openDevicesList()
+                    }
+                    true
+                }
+            }
+        }
+
         // Shared with upstream's PairingFragment, so "already asked once" is remembered across both.
         private const val PERMISSION_PREFS = "permission_prefs"
         private const val ARG_SELECTED_DEVICE = "weld_selected_device"

@@ -251,10 +251,8 @@ fun ClipboardDevicesPageContent(
                         .padding(start = 16.dp, top = 20.dp, bottom = 16.dp + bottomInset),
                 ) {
                     AutoClipboardSyncTile(onChanged = { syncTick++ })
-                    // Sideways, the list's chips sit here, under the tile, in the column's room.
-                    Box(Modifier.fillMaxWidth().padding(top = 12.dp)) { listTools() }
                 }
-                deviceList(Modifier.weight(1f).fillMaxHeight(), 8.dp, false)
+                deviceList(Modifier.weight(1f).fillMaxHeight(), 8.dp, true)
             }
         } else {
             val tucks = remember { WeldSettings.isSyncCardTuckedOnScroll(context) }
@@ -266,7 +264,7 @@ fun ClipboardDevicesPageContent(
                         .then(if (tucks) Modifier.tuckable(tuck) else Modifier)
                         .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
-                deviceList(Modifier.weight(1f).fillMaxWidth(), 8.dp, true)
+                deviceList(Modifier.weight(1f).fillMaxWidth(), 0.dp, true)
             }
         }
         if (optionsOpen) {
@@ -288,37 +286,69 @@ fun ClipboardDevicesPageContent(
     }
 }
 
+/** The line opening the device list: [label] where a section heading would be, [tools] at its end. */
+@Composable
+private fun ListHeadLine(label: String?, tools: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            androidx.compose.animation.Crossfade(label, animationSpec = tween(300), label = "listHead") { text ->
+                if (text != null) {
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+        }
+        tools()
+    }
+}
+
 /**
- * The list's own tools, as small chips at its end: Sort and filter (in the accent colour, with
- * a dot, while the list isn't in its default order and filter) and Add by IP. They used to be
- * toolbar buttons, which left the toolbar crowded.
+ * The list's own buttons: Sort and filter (in the accent colour, with a dot, while the list
+ * isn't in its default order and filter) and Add by IP - plain icons, as they were in the
+ * toolbar, where they left too little room.
  */
 @Composable
 private fun DeviceListTools(customized: Boolean, onOpenOptions: () -> Unit, onAddByIp: () -> Unit) {
     val haptics = LocalHapticFeedback.current
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-    ) {
-        androidx.compose.material3.FilterChip(
-            selected = customized,
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        IconButton(
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 onOpenOptions()
             },
-            label = { Text(stringResource(R.string.weld_devices_sort_filter)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_filter_24dp), contentDescription = null, modifier = Modifier.size(18.dp)) },
-            shape = RoundedCornerShape(50),
-        )
-        androidx.compose.material3.AssistChip(
+            modifier = Modifier.size(40.dp),
+        ) {
+            Box {
+                Icon(
+                    painterResource(R.drawable.ic_weld_filter_24dp),
+                    contentDescription = stringResource(R.string.weld_devices_sort_filter),
+                    tint = if (customized) colors.primary else colors.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                if (customized) {
+                    Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp).background(colors.primary, CircleShape))
+                }
+            }
+        }
+        IconButton(
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 onAddByIp()
             },
-            label = { Text(stringResource(R.string.weld_add_by_ip)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_add_ip_24dp), contentDescription = null, modifier = Modifier.size(18.dp)) },
-            shape = RoundedCornerShape(50),
-        )
+            modifier = Modifier.size(width = 48.dp, height = 40.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_weld_add_ip_24dp),
+                contentDescription = stringResource(R.string.weld_add_by_ip),
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(width = 30.dp, height = 22.dp),
+            )
+        }
     }
 }
 
@@ -541,7 +571,9 @@ private fun ClipboardDeviceList(
     // Long-press on a row pins it to the top / unpins it (the page; the popup has no pins).
     onTogglePin: ((Device) -> Unit)? = null,
     header: @Composable (isEmpty: Boolean) -> Unit = {},
-    // Above everything else in the list (eg. the page's Sort and filter / Add by IP chips).
+    // The list's own buttons (the page's Sort and filter / Add by IP), at the end of a line that
+    // opens the list: the top section's name (taking the place of its heading), or with
+    // headings off, how many devices there are.
     tools: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -652,8 +684,26 @@ private fun ClipboardDeviceList(
             if (fromBottom) Alignment.Bottom else Alignment.Top,
         ),
     ) {
-        if (!fromBottom && tools != null) item(key = "tools") { tools() }
-        if (!fromBottom) item(key = "header") { header(!anyDevice) }
+        // One item with the warnings and hints under it: two would each get the list's spacing,
+        // even with nothing in the second.
+        // The line opening the list sits with the top device, where its section's heading would
+        // be - a list item of its own would get the list's spacing under it, too much for a heading.
+        val topDevice = if (fromBottom) devices.lastOrNull() else devices.firstOrNull()
+        val headLabel: String? = when {
+            tools == null || topDevice == null -> null
+            // A lone "Others" (sorted by name, nothing pinned) says nothing: the count then.
+            sections && (options.sort == DeviceSort.STATUS || devices.map { options.sectionOf(it) }.distinct().size > 1) ->
+                context.getString(options.sectionOf(topDevice))
+            else -> context.resources.getQuantityString(R.plurals.weld_devices_count, devices.size, devices.size)
+        }
+        val top: @Composable () -> Unit = {
+            Column {
+                // No device for it to sit with: on its own, buttons only.
+                if (tools != null && devices.isEmpty()) ListHeadLine(null, tools)
+                header(!anyDevice)
+            }
+        }
+        if (!fromBottom) item(key = "header") { top() }
         if (devices.isEmpty() && anyDevice) item(key = "nomatch") {
             Text(
                 stringResource(R.string.weld_devices_no_match),
@@ -707,9 +757,11 @@ private fun ClipboardDeviceList(
                 // connects just after launch and the list splits into sections) rather than
                 // pushing the row in one jump; a changed heading crossfades.
                 // Fades in with its row when both turn up together (a new section's first device).
+                if (tools != null && device == topDevice) ListHeadLine(headLabel, tools)
                 AnimatedVisibility(
                     modifier = Modifier.graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) },
-                    visible = showSections && topOfSection,
+                    // The top section's name is the head line's, when there is one.
+                    visible = showSections && topOfSection && !(tools != null && index == (if (fromBottom) devices.lastIndex else 0)),
                     enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(300, delayMillis = 80)),
                     exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(150)),
                 ) {
@@ -757,8 +809,7 @@ private fun ClipboardDeviceList(
                 org.kde.kdeconnect.ui.compose.components.DiscoveryHint()
             }
         }
-        if (fromBottom) item(key = "header") { header(!anyDevice) }
-        if (fromBottom && tools != null) item(key = "tools") { tools() }
+        if (fromBottom) item(key = "header") { top() }
     }
     }
 

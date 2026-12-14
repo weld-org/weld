@@ -123,8 +123,10 @@ object WeldSettings {
             owner ?: return@observe
             fragment.requireActivity().addMenuProvider(
                 object : androidx.core.view.MenuProvider {
-                    override fun onCreateMenu(menu: android.view.Menu, menuInflater: android.view.MenuInflater) =
+                    override fun onCreateMenu(menu: android.view.Menu, menuInflater: android.view.MenuInflater) {
                         WeldSearch.addMenuItem(menu, fragment.requireActivity())
+                        ClipboardDevicesFragment.addHistoryMenuItem(menu, fragment.requireActivity())
+                    }
                     override fun onMenuItemSelected(menuItem: android.view.MenuItem) = false
                 },
                 owner,

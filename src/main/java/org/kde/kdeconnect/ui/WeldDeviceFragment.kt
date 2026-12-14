@@ -579,6 +579,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             // request is the page's own Cancel button).
             menu.clear()
             WeldSearch.addMenuItem(menu, requireActivity())
+            ClipboardDevicesFragment.addHistoryMenuItem(menu, requireActivity())
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean = true

@@ -989,4 +989,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_today">Today</string>
     <string name="weld_history_yesterday">Yesterday</string>
     <string name="weld_snackbar_dismiss">Dismiss</string>
+    <plurals name="weld_devices_count">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
 </resources>
