@@ -204,7 +204,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_device_section_actions">Actions</string>
     <string name="weld_device_section_permissions">Permissions</string>
     <string name="weld_device_section_features">Features</string>
-    <string name="weld_device_offline_features_note">Not connected: changes here are saved and take effect when %1$s connects</string>
     <plurals name="weld_device_locked_features">
         <item quantity="one">Pair to unlock %d feature</item>
         <item quantity="other">Pair to unlock %d features</item>
@@ -226,6 +225,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_pairing_info_title">About pairing</string>
     <string name="weld_pairing_failed_mark">Pairing failed. Tap to try again</string>
     <string name="weld_pairing_tap_to_search">Tap the power button to search for it again</string>
+    <string name="weld_unreachable_info_paired">Meanwhile, its features below can still be changed: they apply when it connects.</string>
     <string name="weld_unreachable_info_title">Not finding it?</string>
     <string name="weld_unreachable_info">Searching checks your network and the address it was last seen at, then says what it found.\n\nMake sure the device is on, awake and on the same network as this phone, with KDE Connect or Weld running. A firewall on it may also need ports 1714–1764 open.</string>
     <string name="weld_encryption_this_device">this device</string>

@@ -247,7 +247,9 @@ fun WeldPairingScreen(
                             }
                             if (infoOpen) InfoDialog(
                                 title = stringResource(R.string.weld_unreachable_info_title),
-                                text = stringResource(R.string.weld_unreachable_info),
+                                // A paired one's features stay settable below; that's said here too.
+                                text = stringResource(R.string.weld_unreachable_info) +
+                                    if (current == WeldPairingStage.PAIRED_UNREACHABLE) "\n\n" + stringResource(R.string.weld_unreachable_info_paired) else "",
                                 onDismiss = { infoOpen = false },
                             )
                         }

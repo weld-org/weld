@@ -125,6 +125,8 @@ fun WeldDeviceScreen(
     needPermissions: List<Plugin>,
     needOptionalPermissions: List<Plugin>,
     onPowerClick: () -> Unit,
+    // Bumped when the device has just come back: its power button pops and a green ring spreads.
+    powerNudge: Int = 0,
     onEncryptionInfo: () -> Unit,
     onUnpair: () -> Unit,
     onNeedPermission: (Plugin) -> Unit,
@@ -161,6 +163,7 @@ fun WeldDeviceScreen(
                         size = 48.dp,
                         iconSize = 24.dp,
                         onClick = onPowerClick,
+                        nudge = powerNudge,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(statusLine, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -556,17 +559,6 @@ fun LazyListScope.weldOfflineFeatures(
     onFeatureToggled: (pluginKey: String, enabled: Boolean) -> Unit,
     onOpenFeatureSettings: (pluginKey: String) -> Unit,
 ) {
-    item(key = "offlineNote") {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            Text(
-                stringResource(R.string.weld_device_offline_features_note, device.name),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-    }
     item(key = "features") {
         val features = remember(device.deviceId, refreshTick) { PluginFactory.sortPluginList(device.supportedPlugins) }
         Section(stringResource(R.string.weld_device_section_features), "features", features.size, Icons.Filled.Build, openByDefault = true) {

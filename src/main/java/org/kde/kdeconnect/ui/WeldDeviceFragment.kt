@@ -314,6 +314,13 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         // after launch, while the connection comes up, it went from "Not reachable" to the
         // device's page in one hard cut.
         val ready = device.pairStatus == PairingHandler.PairState.Paired && device.isReachable
+        // Each time the page turns from "away" (or pairing) into the device's own: its power
+        // button greets it with a pop and a green ring. Not when the page opens on it already there.
+        var arrivals by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        var wasAway by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!ready) }
+        androidx.compose.runtime.LaunchedEffect(ready) {
+            if (!ready) wasAway = true else if (wasAway) { wasAway = false; arrivals++ }
+        }
         // Same pairing messages as the Devices page's rows; outside the crossfade, so "Paired"
         // stays up while the page turns into the device's own.
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -351,13 +358,21 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         androidx.compose.animation.AnimatedContent(
             targetState = ready,
             transitionSpec = {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+                // Coming back: the device's page rises gently into place as it fades in.
+                if (targetState) {
+                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 60)) +
+                        androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(320), initialScale = 0.97f) +
+                        androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320)) { it / 40 }) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+                } else {
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+                }
             },
             label = "devicePage",
         ) { showDevicePage ->
         when {
-            showDevicePage -> PairedPage(device, showMessage)
+            showDevicePage -> PairedPage(device, showMessage, arrivals)
             else -> WeldPairingScreen(
                 stage = weldPairingStage(device.pairStatus, device.isReachable),
                 address = device.lanAddresses.firstOrNull()
@@ -438,7 +453,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 
     @androidx.compose.runtime.Composable
-    private fun PairedPage(device: Device, showMessage: (String) -> Unit) {
+    private fun PairedPage(device: Device, showMessage: (String) -> Unit, arrivals: Int) {
         val activity = requireActivity()
         val actions = device.loadedPlugins.values.flatMap { plugin ->
             plugin.getUiButtons().map { b -> WeldDeviceAction(b.name, b.iconRes) { b.onClick(activity) } } +
@@ -466,6 +481,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 reArmClipboardIfOn(device)
                 refresh()
             },
+            powerNudge = arrivals,
             onEncryptionInfo = { showEncryptionInfo(device) },
             onUnpair = { confirmUnpair(device) },
             onNeedPermission = { plugin -> plugin.permissionExplanationDialog.show(childFragmentManager, null) },
