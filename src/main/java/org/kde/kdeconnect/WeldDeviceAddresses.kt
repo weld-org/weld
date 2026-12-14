@@ -11,6 +11,9 @@ import android.util.Log
 import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.withContext
 import java.net.ConnectException
 import java.net.InetAddress
@@ -84,6 +87,58 @@ object WeldReachability {
     private const val TIMEOUT_MS = 1200
     // The search takes a moment to bring a connection up; the result waits at least this long.
     private const val MIN_DURATION_MS = 2000L
+
+    /** Devices being searched for right now: their power button spins, on every page showing it. */
+    private val searching = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    /** When each device's last search found nothing, in uptime ms: its button shows an amber "?"
+     * for a moment after (see [recentlyNotFound]) - on the Devices list and its own page alike. */
+    private val notFoundAt = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+    /** Not tied to the page that started it: leaving it mid-search mustn't leave the button spinning. */
+    private val scope = kotlinx.coroutines.MainScope()
+
+    /** How long a failed search's "?" stays on the device's button. */
+    const val NOT_FOUND_SHOWN_MS = 2600L
+
+    fun isSearching(deviceId: String): Boolean = searching[deviceId] == true
+
+    /** Whether [deviceId]'s last search found nothing in the last few seconds - true right after,
+     * turning false by itself once the mark has been up long enough. */
+    @androidx.compose.runtime.Composable
+    fun recentlyNotFound(deviceId: String): Boolean {
+        val at = notFoundAt[deviceId]
+        var shown by androidx.compose.runtime.remember(at) {
+            androidx.compose.runtime.mutableStateOf(at != null && android.os.SystemClock.uptimeMillis() - at < NOT_FOUND_SHOWN_MS)
+        }
+        androidx.compose.runtime.LaunchedEffect(at) {
+            if (at == null) return@LaunchedEffect
+            val left = NOT_FOUND_SHOWN_MS - (android.os.SystemClock.uptimeMillis() - at)
+            if (left > 0) delay(left)
+            shown = false
+        }
+        return shown
+    }
+
+    /**
+     * Searches for [device] unless a search is already running, from whichever page: the state
+     * is shared, so the Devices list and the device's page show the same spinner and "?". [onDone]
+     * gets the message saying what was found.
+     */
+    fun search(context: Context, device: Device, onDone: (String) -> Unit) {
+        if (isSearching(device.deviceId)) return
+        searching[device.deviceId] = true
+        notFoundAt.remove(device.deviceId)
+        scope.launch {
+            val result = try {
+                check(context, device)
+            } finally {
+                searching.remove(device.deviceId)
+            }
+            if (result.first != Result.CONNECTED && result.first != Result.ANSWERS) {
+                notFoundAt[device.deviceId] = android.os.SystemClock.uptimeMillis()
+            }
+            onDone(message(context, device, result))
+        }
+    }
 
     /** Call from the main thread; does its network work in the background. */
     suspend fun check(context: Context, device: Device): Pair<Result, String?> {

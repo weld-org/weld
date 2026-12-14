@@ -1049,7 +1049,6 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 /** How long a row takes to show a new state (colours, text, icon). */
 private const val STATE_CHANGE_MS = 450
 // How long an unreachable device's button shows the "?" after searching again found nothing.
-private const val NOT_FOUND_SHOWN_MS = 2600L
 
 internal enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, PAIRING, PAIR_REQUEST, UNREACHABLE }
 
@@ -1093,11 +1092,6 @@ private fun DeviceRow(
     // Bumped when a pairing request from this row is sent or ends, so the row shows it at once
     // rather than at the next poll.
     var pairTick by remember { mutableIntStateOf(0) }
-    // While the reachability check for an unreachable device runs (its button spins).
-    var checking by remember { mutableStateOf(false) }
-    // Searching again didn't find it: its button shows a "?" for a moment.
-    var notFound by remember { mutableStateOf(false) }
-    val rowScope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION") pairTick
     val state = when {
         device.isPaired && device.isReachable -> if (paused) DeviceState.PAUSED else DeviceState.ACTIVE
@@ -1184,9 +1178,10 @@ private fun DeviceRow(
             state = state,
             size = buttonSize,
             iconSize = iconSize,
-            busy = checking,
+            // Shared with the device's own page (WeldReachability), so both show the same search.
+            busy = WeldReachability.isSearching(device.deviceId),
             failed = WeldPairing.recentlyFailed(device.deviceId),
-            notFound = notFound,
+            notFound = WeldReachability.recentlyNotFound(device.deviceId),
             onClick = {
                 when (state) {
                     DeviceState.ACTIVE, DeviceState.PAUSED -> {
@@ -1224,21 +1219,9 @@ private fun DeviceRow(
                     // The key to compare, and the accept/reject buttons, are on the device's page.
                     DeviceState.PAIR_REQUEST -> onOpenDevice(device)
                     // Search the network and check its (last known) address; say what was found.
-                    DeviceState.UNREACHABLE -> if (!checking) {
-                        checking = true
-                        notFound = false
-                        rowScope.launch {
-                            val result = WeldReachability.check(context, device)
-                            checking = false
-                            pairTick++
-                            onMessage(WeldReachability.message(context, device, result))
-                            val found = result.first == WeldReachability.Result.CONNECTED || result.first == WeldReachability.Result.ANSWERS
-                            if (!found) {
-                                notFound = true
-                                kotlinx.coroutines.delay(NOT_FOUND_SHOWN_MS)
-                                notFound = false
-                            }
-                        }
+                    DeviceState.UNREACHABLE -> WeldReachability.search(context, device) { message ->
+                        pairTick++
+                        onMessage(message)
                     }
                 }
             },

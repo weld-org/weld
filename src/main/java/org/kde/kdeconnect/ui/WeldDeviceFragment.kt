@@ -75,7 +75,6 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     private var tick by mutableIntStateOf(0)
     private var pairNudge by mutableIntStateOf(0)
     private var pairingError by mutableStateOf<String?>(null)
-    private var isRefreshing by mutableStateOf(false)
     private var showingEncryptionInfo by mutableStateOf(false)
 
     private val pluginsChangedListener = Device.PluginsChangedListener { refreshOnUi() }
@@ -366,7 +365,9 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 onAddressCopied = { showMessage(getString(R.string.weld_device_address_copied)) },
                 verificationKey = device.verificationKey ?: "",
                 message = pairingError,
-                isRefreshing = isRefreshing,
+                // Shared with the device's row on the Devices page, so both show the same search.
+                isRefreshing = org.kde.kdeconnect.WeldReachability.isSearching(device.deviceId),
+                searchFoundNothing = org.kde.kdeconnect.WeldReachability.recentlyNotFound(device.deviceId),
                 pairingFailed = WeldPairing.recentlyFailed(device.deviceId),
                 pairNudge = pairNudge,
                 onPair = pairWithFeedback,
@@ -384,14 +385,9 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 },
                 // Search the network and check its (last known) address; say what was found.
                 onSearchAgain = {
-                    if (!isRefreshing) {
-                        isRefreshing = true
-                        scope.launch {
-                            val result = org.kde.kdeconnect.WeldReachability.check(context, device)
-                            isRefreshing = false
-                            refresh()
-                            showMessage(org.kde.kdeconnect.WeldReachability.message(context, device, result))
-                        }
+                    org.kde.kdeconnect.WeldReachability.search(context, device) { message ->
+                        refresh()
+                        showMessage(message)
                     }
                 },
                 onUnpair = { confirmUnpair(device) },
