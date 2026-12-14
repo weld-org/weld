@@ -377,6 +377,9 @@ class ClipboardListener {
     /** Weld: the URI of the last image/file shared either way, so a re-read isn't sent again. */
     private var lastFileKey: String? = null
 
+    /** Weld: the content fingerprint of the last file a PC sent, see [setFile]. */
+    private var lastFileFingerprint: String? = null
+
     /**
      * Weld: images and files (experimental, off by default). True if [clip] was taken care of
      * here - sent as a file, or skipped as Weld's own - so the text path must not send it too
@@ -395,6 +398,7 @@ class ClipboardListener {
                     is WeldClipboardFiles.ReadResult.Ready -> {
                         if (key == lastFileKey) return@post
                         lastFileKey = key
+                        lastFileFingerprint = null // the clipboard holds this phone's file now
                         updateTimestamp = System.currentTimeMillis()
                         currentContent = null
                         currentContentType = contentType
@@ -429,9 +433,17 @@ class ClipboardListener {
     }
 
     /** Weld: puts a file a PC sent on the clipboard (experimental, see [WeldClipboardFiles]). */
-    fun setFile(uri: android.net.Uri, filename: String) {
+    fun setFile(uri: android.net.Uri, filename: String, fingerprint: String) {
         mainHandler.post {
             if (!this::cm.isInitialized) return@post
+            // The same file again while it's still on the clipboard: a PC re-sends a copy when its
+            // clipboard changes hands (eg. Klipper keeping it once the app that copied lets go).
+            // Writing it again would only pop up Android's "copied" preview once more.
+            if (lastFileKey != null && fingerprint == lastFileFingerprint) {
+                Log.d(TAG, "setFile: same file as on the clipboard already, skipped")
+                return@post
+            }
+            lastFileFingerprint = fingerprint
             updateTimestamp = System.currentTimeMillis()
             currentContent = null
             currentContentType = ClipboardContentType.Text
@@ -443,6 +455,12 @@ class ClipboardListener {
     }
 
     fun setText(text: String?) {
+        // Weld: a PC sends an empty text when its clipboard changes hands (before re-sending what's
+        // on it); written here, it would only wipe the clipboard and pop up the preview.
+        if (text.isNullOrEmpty()) {
+            Log.d(TAG, "setText: empty text from a PC, skipped")
+            return
+        }
         if (this::cm.isInitialized) {
             if (text == currentContent) {
                 return

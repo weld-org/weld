@@ -107,7 +107,7 @@ object WeldClipboardFiles {
     }
 
     /** Saves a file a PC sent, off the main thread, then calls [done] with its content URI. */
-    fun receiveAsync(context: Context, np: NetworkPacket, done: (Uri, String) -> Unit) {
+    fun receiveAsync(context: Context, np: NetworkPacket, done: (Uri, String, String) -> Unit) {
         val payload = np.payload ?: return
         io.execute {
             try {
@@ -122,7 +122,7 @@ object WeldClipboardFiles {
                 val uri = FileProvider.getUriForFile(context, ownAuthority, file)
                 Log.d(TAG, "Clipboard file from a PC: received ${file.length()} bytes")
                 grantToKeyboard(context, uri)
-                done(uri, fileName)
+                done(uri, fileName, fingerprint(file))
             } catch (t: Throwable) {
                 Log.w(TAG, "Clipboard file from a PC: receive failed", t)
             } finally {
@@ -155,6 +155,20 @@ object WeldClipboardFiles {
             return false
         }
         return true
+    }
+
+    /** The file's content as a SHA-256 hex string, to tell the same file sent again. */
+    private fun fingerprint(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** cache/clipboard/[which], emptied but for its [keep] newest files. */

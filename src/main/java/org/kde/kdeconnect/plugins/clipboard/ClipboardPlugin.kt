@@ -86,8 +86,8 @@ class ClipboardPlugin : Plugin() {
                     np.payload?.close()
                     return true
                 }
-                WeldClipboardFiles.receiveAsync(context, np) { uri, name ->
-                    ClipboardListener.instance(context).setFile(uri, name)
+                WeldClipboardFiles.receiveAsync(context, np) { uri, name, fingerprint ->
+                    ClipboardListener.instance(context).setFile(uri, name, fingerprint)
                 }
                 return true
             }
