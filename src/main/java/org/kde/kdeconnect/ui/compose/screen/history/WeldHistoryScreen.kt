@@ -8,7 +8,13 @@ package org.kde.kdeconnect.ui.compose.screen.history
 
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,15 +48,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.kde.kdeconnect.WeldMessageLog
 import org.kde.kdeconnect.WeldMessageLog.Kind
 import org.kde.kdeconnect.WeldMessageLog.Topic
 import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
+import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
 import org.kde.kdeconnect.ui.compose.components.weldShadow
 import org.kde.kdeconnect_tp.R
 import java.util.Calendar
@@ -70,7 +82,7 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
 
     val shown = WeldMessageLog.entries.filter { entry ->
-        (kind == null || entry.kind.name == kind) && (query.isBlank() || entry.text.contains(query.trim(), ignoreCase = true))
+        (kind == null || entry.kind.name == kind) && (query.isBlank() || entry.text.contains(query.trim(), ignoreCase = true) || entry.detail?.contains(query.trim(), ignoreCase = true) == true)
     }
     val days = shown.groupBy { dayStart(it.time) }
 
@@ -141,7 +153,7 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
                                     modifier = Modifier.padding(start = 64.dp),
                                 )
                             }
-                            EntryRow(entry)
+                            androidx.compose.runtime.key(entry.time, entry.topic) { EntryRow(entry) }
                         }
                     }
                 }
@@ -150,41 +162,115 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
     }
 }
 
+/** One entry: its icon, text and time. One with what was shared (a clipboard event's text or
+ * image) shows a line of it, and opens on a tap to all of it - selectable, and to copy again. */
 @Composable
 private fun EntryRow(entry: WeldMessageLog.Entry) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val opens = entry.detail != null || entry.media != null
+    var open by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media) {
+        val file = WeldMessageLog.mediaFile(context, entry) ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    Column(
+        (if (opens) Modifier.clickable { open = !open } else Modifier)
+            .fillMaxWidth()
+            .animateContentSize()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        val (icon, tint) = when (entry.topic) {
-            Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
-            Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
-            Topic.DISCONNECTED -> R.drawable.ic_weld_power_24dp to colors.onSurfaceVariant
-            Topic.PAIRING, Topic.PAIRED -> R.drawable.ic_weld_pair_24dp to colors.primary
-            Topic.UNPAIRED -> R.drawable.ic_weld_link_off_24dp to colors.error
-            Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.drawable.ic_baseline_content_paste_24 to colors.secondary
+        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+            val (icon, tint) = when (entry.topic) {
+                Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
+                Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
+                Topic.DISCONNECTED -> R.drawable.ic_weld_power_24dp to colors.onSurfaceVariant
+                Topic.PAIRING, Topic.PAIRED -> R.drawable.ic_weld_pair_24dp to colors.primary
+                Topic.UNPAIRED -> R.drawable.ic_weld_link_off_24dp to colors.error
+                Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.drawable.ic_baseline_content_paste_24 to colors.secondary
+            }
+            Box(
+                Modifier.size(32.dp).background(tint.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(
+                    entry.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
+                )
+                if (!open && entry.detail != null) {
+                    Text(
+                        entry.detail.replace(Regex("""\s+"""), " ").trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+            if (!open) {
+                picture?.let {
+                    Image(
+                        it, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.padding(end = 12.dp).size(36.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                }
+            }
+            Text(
+                DateFormat.getTimeFormat(context).format(entry.time),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.widthIn(min = 40.dp),
+                textAlign = TextAlign.End,
+            )
         }
-        Box(
-            Modifier.size(32.dp).background(tint.copy(alpha = 0.14f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        if (open) {
+            Column(Modifier.padding(start = 48.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                picture?.let {
+                    Image(
+                        it, contentDescription = null, contentScale = ContentScale.Fit,
+                        modifier = Modifier.heightIn(max = 280.dp).clip(RoundedCornerShape(8.dp)),
+                    )
+                }
+                entry.detail?.let { detail ->
+                    val scroll = rememberScrollState()
+                    Surface(shape = RoundedCornerShape(8.dp), color = colors.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+                        SelectionContainer {
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurface,
+                                modifier = Modifier
+                                    .heightIn(max = 280.dp)
+                                    .scrollEdgeFade(scroll)
+                                    .verticalScroll(scroll)
+                                    .padding(12.dp),
+                            )
+                        }
+                    }
+                    TextButton(onClick = { copyAgain(context, detail) }) {
+                        Icon(painterResource(R.drawable.ic_weld_copy_24dp), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.weld_history_copy), Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
         }
-        Text(
-            entry.text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
-            modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
-        )
-        Text(
-            DateFormat.getTimeFormat(context).format(entry.time),
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.widthIn(min = 40.dp),
-            textAlign = TextAlign.End,
-        )
+    }
+}
+
+/** Puts [text] on the clipboard again (and so, with sync on, on the devices too). */
+private fun copyAgain(context: android.content.Context, text: String) {
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, text))
+    // Android 13 and later say it themselves.
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+        android.widget.Toast.makeText(context, R.string.weld_history_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

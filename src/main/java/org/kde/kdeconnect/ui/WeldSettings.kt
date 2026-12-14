@@ -267,6 +267,17 @@ object WeldSettings {
             (fragment as? androidx.preference.PreferenceFragmentCompat)?.let { prefs ->
                 addAll(org.kde.kdeconnect.plugins.clipboard.ClipboardGlobalSettings.preferences(prefs).map { Group.CLIPBOARD to it })
             }
+            // What was shared, readable again in the history; turned off, what's kept goes too.
+            add(Group.CLIPBOARD to SwitchPreference(context).apply {
+                key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_CONTENT
+                setDefaultValue(true)
+                setTitle(R.string.settings_history_content_title)
+                setSummary(R.string.settings_history_content_summary)
+                setOnPreferenceChangeListener { _, newValue ->
+                    if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetContent(context)
+                    true
+                }
+            })
             addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {

@@ -22,7 +22,9 @@ import java.util.concurrent.Executors
  * (connections, pairing, clipboard shared), so a message missed or gone too soon can be read
  * again. Newest first; kept on disk, at most [MAX_ENTRIES] and [MAX_AGE_MS] old.
  *
- * Never what was copied: a clipboard event says that something was shared, with whom.
+ * A clipboard event also keeps what was shared ([Entry.detail]: the text; [Entry.media]: a small
+ * picture of an image), unless [isContentKept] is off or the copy was marked sensitive, so it can
+ * be read (and copied) again from the history. Pictures live in [MEDIA_DIR], gone with their entry.
  */
 object WeldMessageLog {
     enum class Kind { MESSAGE, EVENT }
@@ -30,11 +32,31 @@ object WeldMessageLog {
     /** What an event is about, for its icon. Messages have [Topic.NONE]. */
     enum class Topic { NONE, CONNECTED, DISCONNECTED, PAIRING, PAIRED, UNPAIRED, CLIPBOARD_SENT, CLIPBOARD_RECEIVED }
 
-    data class Entry(val time: Long, val kind: Kind, val topic: Topic, val text: String)
+    /** [detail]: the text that was shared, if kept; [media]: the name of its picture in [MEDIA_DIR]. */
+    data class Entry(
+        val time: Long,
+        val kind: Kind,
+        val topic: Topic,
+        val text: String,
+        val detail: String? = null,
+        val media: String? = null,
+    )
 
     private const val FILE = "weld_message_log.json"
     private const val MAX_ENTRIES = 300
     private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MEDIA_DIR = "weld_history_media"
+    private const val MAX_DETAIL_CHARS = 20_000
+    private const val MEDIA_MAX_PX = 512
+    const val KEY_KEEP_CONTENT = "weld_history_keep_content"
+
+    /** Whether clipboard events keep what was shared (the text, a picture of an image). */
+    fun isContentKept(context: Context): Boolean =
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_KEEP_CONTENT, true)
+
+    /** The picture of [entry]'s image, if it has one. */
+    fun mediaFile(context: Context, entry: Entry): File? =
+        entry.media?.let { File(File(context.applicationContext.filesDir, MEDIA_DIR), it) }
 
     /** Clipboard events from one device closer together than this are one entry, its count
      * going up ("3 times") - a burst of copies isn't a page of identical lines. */
@@ -58,7 +80,10 @@ object WeldMessageLog {
                 (0 until array.length()).mapNotNull { i ->
                     val o = array.getJSONObject(i)
                     runCatching {
-                        Entry(o.getLong("t"), Kind.valueOf(o.getString("k")), Topic.valueOf(o.optString("p", "NONE")), o.getString("x"))
+                        Entry(
+                            o.getLong("t"), Kind.valueOf(o.getString("k")), Topic.valueOf(o.optString("p", "NONE")), o.getString("x"),
+                            o.optString("d").ifEmpty { null }, o.optString("m").ifEmpty { null },
+                        )
                     }.getOrNull()
                 }
             }
@@ -68,14 +93,30 @@ object WeldMessageLog {
         }
         val cutoff = System.currentTimeMillis() - MAX_AGE_MS
         entries.addAll(0, read.filter { it.time >= cutoff }.take(MAX_ENTRIES))
+        // Pictures whose entries are gone (aged out while the app wasn't running, or a crash
+        // between the two) go too.
+        val kept = entries.mapNotNull { it.media }.toSet()
+        val dir = File(context.applicationContext.filesDir, MEDIA_DIR)
+        io.execute { dir.listFiles()?.filter { it.name !in kept }?.forEach { it.delete() } }
     }
 
     fun message(context: Context, text: String) = add(context, Kind.MESSAGE, Topic.NONE, text)
 
     fun event(context: Context, topic: Topic, text: String) = add(context, Kind.EVENT, topic, text)
 
-    /** Clipboard shared with [device], [sent] or received; merged with the last one like it. */
-    fun clipboard(context: Context, device: Device, sent: Boolean, file: String? = null) {
+    /**
+     * Clipboard shared with [device], [sent] or received: [file] the name of a file shared, or
+     * [content] the text; [image] opens the file when it may be an image, for its picture. Text
+     * shared again within a minute, the same, is one entry counting up rather than a new one.
+     */
+    fun clipboard(
+        context: Context,
+        device: Device,
+        sent: Boolean,
+        file: String? = null,
+        content: String? = null,
+        image: (() -> java.io.InputStream?)? = null,
+    ) {
         val app = context.applicationContext
         val topic = if (sent) Topic.CLIPBOARD_SENT else Topic.CLIPBOARD_RECEIVED
         val text = when {
@@ -84,19 +125,65 @@ object WeldMessageLog {
             sent -> app.getString(R.string.weld_log_clipboard_sent, device.name)
             else -> app.getString(R.string.weld_log_clipboard_received, device.name)
         }
-        if (file != null) { event(app, topic, text); return }
+        val keep = isContentKept(app)
+        val detail = content?.takeIf { keep && it.isNotEmpty() }?.let {
+            if (it.length > MAX_DETAIL_CHARS) it.take(MAX_DETAIL_CHARS) + "…" else it
+        }
+        if (file != null) {
+            if (!keep || image == null) { event(app, topic, text); return }
+            io.execute {
+                val media = picture(app, image)
+                main.post { insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, topic, text, media = media)) }
+            }
+            return
+        }
         main.post {
             ensureLoaded(app)
             val now = System.currentTimeMillis()
             val last = entries.firstOrNull()
-            if (last != null && last.topic == topic && now - last.time < MERGE_WINDOW_MS && (last.text == text || last.text.startsWith("$text ("))) {
+            if (last != null && last.topic == topic && now - last.time < MERGE_WINDOW_MS && last.detail == detail &&
+                (last.text == text || last.text.startsWith("$text ("))
+            ) {
                 val count = Regex("""\((\d+)×\)$""").find(last.text)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-                entries[0] = Entry(now, Kind.EVENT, topic, "$text (${count + 1}×)")
+                entries[0] = last.copy(time = now, text = "$text (${count + 1}×)")
                 save(app)
             } else {
-                insert(app, Entry(now, Kind.EVENT, topic, text))
+                insert(app, Entry(now, Kind.EVENT, topic, text, detail))
             }
         }
+    }
+
+    /** A small picture of the image [open] reads, saved in [MEDIA_DIR]: its name, or null when
+     * it isn't an image. Off the main thread. */
+    private fun picture(context: Context, open: () -> java.io.InputStream?): String? = try {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            null
+        } else {
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MEDIA_MAX_PX) sample *= 2
+            val decoded = open()?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+            decoded?.let { bitmap ->
+                val scale = minOf(1f, MEDIA_MAX_PX.toFloat() / maxOf(bitmap.width, bitmap.height))
+                val small = if (scale < 1f) {
+                    android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+                } else bitmap
+                // See-through images keep it (PNG); the rest are smaller as JPEG.
+                val png = small.hasAlpha()
+                val dir = File(context.filesDir, MEDIA_DIR).apply { mkdirs() }
+                val out = File(dir, "${System.currentTimeMillis()}-${(0..9999).random()}.${if (png) "png" else "jpg"}")
+                out.outputStream().use {
+                    small.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+                }
+                out.name
+            }
+        }
+    } catch (t: Throwable) {
+        Log.w("KdeClipBridge", "History: couldn't keep a picture of the image", t)
+        null
     }
 
     /** [device] connected or disconnected. A connection after one already recorded, without a
@@ -123,13 +210,31 @@ object WeldMessageLog {
         ensureLoaded(context)
         entries.add(0, entry)
         val cutoff = entry.time - MAX_AGE_MS
-        while (entries.size > MAX_ENTRIES || (entries.isNotEmpty() && entries.last().time < cutoff)) entries.removeAt(entries.lastIndex)
+        val gone = mutableListOf<Entry>()
+        while (entries.size > MAX_ENTRIES || (entries.isNotEmpty() && entries.last().time < cutoff)) gone += entries.removeAt(entries.lastIndex)
+        deleteMedia(context, gone)
         save(context)
     }
 
     fun clear(context: Context) {
+        val app = context.applicationContext
+        deleteMedia(app, entries.toList())
         entries.clear()
-        save(context.applicationContext)
+        save(app)
+    }
+
+    /** Forgets what was shared (texts, pictures), keeping the events themselves. */
+    fun forgetContent(context: Context) {
+        val app = context.applicationContext
+        ensureLoaded(app)
+        deleteMedia(app, entries.toList())
+        entries.indices.forEach { i -> entries[i].let { if (it.detail != null || it.media != null) entries[i] = it.copy(detail = null, media = null) } }
+        save(app)
+    }
+
+    private fun deleteMedia(context: Context, gone: List<Entry>) {
+        val files = gone.mapNotNull { mediaFile(context, it) }
+        if (files.isNotEmpty()) io.execute { files.forEach { it.delete() } }
     }
 
     private fun save(context: Context) {
@@ -138,7 +243,10 @@ object WeldMessageLog {
             try {
                 val array = JSONArray()
                 snapshot.forEach {
-                    array.put(JSONObject().put("t", it.time).put("k", it.kind.name).put("p", it.topic.name).put("x", it.text))
+                    val o = JSONObject().put("t", it.time).put("k", it.kind.name).put("p", it.topic.name).put("x", it.text)
+                    it.detail?.let { d -> o.put("d", d) }
+                    it.media?.let { m -> o.put("m", m) }
+                    array.put(o)
                 }
                 val file = File(context.filesDir, FILE)
                 val tmp = File(context.filesDir, "$FILE.tmp")

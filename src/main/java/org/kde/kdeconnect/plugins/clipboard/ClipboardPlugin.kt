@@ -87,13 +87,13 @@ class ClipboardPlugin : Plugin() {
                     return true
                 }
                 WeldClipboardFiles.receiveAsync(context, np) { uri, name, fingerprint ->
-                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, file = name)
+                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, file = name, image = { context.contentResolver.openInputStream(uri) })
                     ClipboardListener.instance(context).setFile(uri, name, fingerprint)
                 }
                 return true
             }
             (PACKET_TYPE_CLIPBOARD) -> {
-                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false)
+                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, content = content)
                 ClipboardListener.instance(context).setText(content)
                 return true
             }
@@ -116,7 +116,7 @@ class ClipboardPlugin : Plugin() {
                     return true
                 }
                 if ("content" in np) { // change clipboard if content is in NetworkPacket
-                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false)
+                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, content = content)
                     ClipboardListener.instance(context).setText(content)
                 }
                 return true
@@ -138,7 +138,9 @@ class ClipboardPlugin : Plugin() {
             // Weld: with auto sync off for this device, only what the user sends on purpose.
             if (!autoSyncHere() && !ClipboardListener.instance(context).isManualChange) return
             propagateClipboard(content)
-            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true)
+            // A copy marked sensitive (a password) is shared, but not kept in the history.
+            val sensitive = contentType == ClipboardListener.ClipboardContentType.Password
+            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true, content = content.takeUnless { sensitive })
         }
 
         override fun clipboardFileChanged(file: java.io.File, filename: String, contentType: ClipboardListener.ClipboardContentType) {
@@ -152,7 +154,11 @@ class ClipboardPlugin : Plugin() {
             np["filename"] = filename
             np.payload = NetworkPacket.Payload(java.io.FileInputStream(file), file.length())
             device.sendPacket(np)
-            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true, file = filename)
+            val sensitive = contentType == ClipboardListener.ClipboardContentType.Password
+            org.kde.kdeconnect.WeldMessageLog.clipboard(
+                context, device, sent = true, file = filename,
+                image = if (sensitive) null else ({ java.io.FileInputStream(file) }),
+            )
         }
     }
 
@@ -234,7 +240,7 @@ class ClipboardPlugin : Plugin() {
                 val content = item.coerceToText(this.context).toString()
                 // Don't check if the content is sensitive, just send it
                 this.propagateClipboard(content)
-                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true) // Weld
+                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true, content = content) // Weld
                 Toast.makeText(this.context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
             }
         }

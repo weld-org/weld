@@ -245,7 +245,11 @@ class Device : PacketReceiver {
             override fun unpaired(device: Device) {
                 assert(device == this@Device)
                 Log.i("Device", "unpaired, removing from trusted devices list")
-                WeldMessageLog.event(context, WeldMessageLog.Topic.UNPAIRED, context.getString(R.string.weld_log_unpaired, name)) // Weld
+                // Weld: only a device that was paired. Upstream also comes here when a device never
+                // paired asks to pair the wrong way (eg. without a timestamp): nothing was unpaired.
+                if (TrustedDevices.isTrustedDevice(context, deviceInfo.id)) {
+                    WeldMessageLog.event(context, WeldMessageLog.Topic.UNPAIRED, context.getString(R.string.weld_log_unpaired, name))
+                }
                 TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
 
                 notifyPluginsOfDeviceUnpaired(context, deviceInfo.id)
