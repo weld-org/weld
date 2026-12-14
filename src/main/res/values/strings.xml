@@ -973,8 +973,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_log_paired">Paired with %s</string>
     <string name="weld_log_pair_failed">Pairing with %1$s failed: %2$s</string>
     <string name="weld_log_unpaired">Unpaired from %s</string>
-    <string name="weld_log_clipboard_sent">Clipboard sent to %s</string>
-    <string name="weld_log_clipboard_received">Clipboard received from %s</string>
+    <string name="weld_log_clipboard_sent">Sent to %s</string>
+    <string name="weld_log_clipboard_received">Received from %s</string>
     <string name="weld_log_file_sent">%1$s sent to %2$s</string>
     <string name="weld_log_file_received">%1$s received from %2$s</string>
     <string name="weld_history">History</string>
@@ -989,6 +989,15 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_removed">Entry removed</string>
     <string name="weld_history_undo">Undo</string>
     <string name="weld_history_delete">Delete</string>
+    <string name="settings_type_icon_title">Device type icon</string>
+    <string name="settings_type_icon_after">After the name</string>
+    <string name="settings_type_icon_before">Before the name</string>
+    <string name="settings_type_icon_off">Off</string>
+    <string name="weld_settings_group_history">History</string>
+    <string name="settings_history_days_title">Keep history for</string>
+    <string name="settings_history_days_1">A day</string>
+    <string name="settings_history_days_7">A week</string>
+    <string name="settings_history_days_30">A month</string>
     <string name="weld_history_copy">Copy</string>
     <string name="weld_history_copied">Copied</string>
     <string name="weld_history_search">Search history</string>

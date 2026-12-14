@@ -1213,7 +1213,7 @@ private fun DeviceRow(
     // The long-press menu also copies the device's address (or where it was last seen), whether
     // or not the row shows it.
     val menuAddress = remember(device.deviceId, refreshTick) {
-        device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId)
+        WeldDeviceAddresses.shown(context, device)
     }
     val hasMenu = onTogglePin != null || menuAddress != null || device.isPaired
     // Where the finger went down on the row: the long-press menu opens there.
@@ -1329,14 +1329,19 @@ private fun DeviceRow(
         var textWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         Column(modifier = Modifier.weight(1f).onSizeChanged { textWidth = it.width }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-            // What kind of device it is (phone, laptop, ...): a small glyph before its name,
-            // taking no line or button of its own.
-            Icon(
-                painterResource(device.deviceType.toDrawableId()),
-                contentDescription = device.deviceType.toString(),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 6.dp).size(if (comfortable) 16.dp else 14.dp),
-            )
+            // What kind of device it is (phone, laptop, ...): a small glyph by its name, taking no
+            // line or button of its own - after it by default, so the row's text all starts at one
+            // edge; before it, or none, in Settings.
+            val typeIcon = remember { WeldSettings.deviceTypeIcon(context) }
+            val typeGlyph = @Composable { m: Modifier ->
+                Icon(
+                    painterResource(device.deviceType.toDrawableId()),
+                    contentDescription = device.deviceType.toString(),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    modifier = m.size(if (comfortable) 16.dp else 14.dp),
+                )
+            }
+            if (typeIcon == WeldSettings.TypeIcon.BEFORE_NAME) typeGlyph(Modifier.padding(end = 6.dp))
             Text(
                 device.name,
                 // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at
@@ -1356,6 +1361,7 @@ private fun DeviceRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            if (typeIcon == WeldSettings.TypeIcon.AFTER_NAME) typeGlyph(Modifier.padding(start = 8.dp))
             if (pinned) PinMark(Modifier.padding(start = 6.dp))
             }
             // The state in words too, not only as the button's color.
@@ -1375,7 +1381,7 @@ private fun DeviceRow(
                 val ownLine = remember { showAddress && WeldSettings.isAddressOnOwnLine(context) }
                 val address = remember(device.deviceId, refreshTick) {
                     // Away: where it was last seen (paired devices are remembered).
-                    if (showAddress) device.lanAddresses.firstOrNull() ?: WeldDeviceAddresses.lastKnown(context, device.deviceId) else null
+                    if (showAddress) WeldDeviceAddresses.shown(context, device) else null
                 }
                 // The address after the state, unless the two don't fit on one line (eg. "Waiting
                 // for the other device…"): then it steps down to a small line of its own for as

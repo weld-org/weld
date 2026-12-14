@@ -45,6 +45,15 @@ object WeldDeviceAddresses {
     fun lastKnown(context: Context, deviceId: String): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(deviceId, null)
 
+    /** The address to show for [device]: an IPv4 one when it has one, else where it was last seen
+     * ([lastKnown], when [orLastKnown]); see [shown]. */
+    fun shown(context: Context, device: Device, orLastKnown: Boolean = true): String? =
+        shown(device.lanAddresses.sortedBy { ':' in it }.firstOrNull() ?: if (orLastKnown) lastKnown(context, device.deviceId) else null)
+
+    /** [address] to show: an IPv6 one without the network it's on (fe80::1%wlan0 reads fe80::1) -
+     * needed to connect to it, meaningless to read. */
+    fun shown(address: String?): String? = address?.substringBefore('%')
+
     /**
      * Where the identity packet also goes, besides the broadcast: each paired device that isn't
      * connected, at its last known address - the same as upstream's "Add devices by IP", just

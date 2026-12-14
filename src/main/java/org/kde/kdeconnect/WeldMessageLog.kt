@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 /**
  * Weld: the app's history - every message it showed (snackbars), and what happened meanwhile
  * (connections, pairing, clipboard shared), so a message missed or gone too soon can be read
- * again. Newest first; kept on disk, at most [MAX_ENTRIES] and [MAX_AGE_MS] old.
+ * again. Newest first; kept on disk, at most [MAX_ENTRIES], and as long as Settings say ([KEY_KEEP_DAYS]).
  *
  * A clipboard event also keeps what was shared ([Entry.detail]: the text; [Entry.media]: a small
  * picture of an image), unless [isContentKept] is off or the copy was marked sensitive, so it can
@@ -43,8 +43,13 @@ object WeldMessageLog {
     )
 
     private const val FILE = "weld_message_log.json"
-    private const val MAX_ENTRIES = 300
-    private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MAX_ENTRIES = 1000
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+    const val KEY_KEEP_DAYS = "weld_history_days"
+
+    /** How long entries are kept (Settings: a day, a week - the default - or a month). */
+    private fun maxAgeMs(context: Context): Long = DAY_MS *
+        (androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_KEEP_DAYS, null)?.toIntOrNull() ?: 7)
     private const val MEDIA_DIR = "weld_history_media"
     private const val MAX_DETAIL_CHARS = 20_000
     private const val MEDIA_MAX_PX = 512
@@ -91,7 +96,7 @@ object WeldMessageLog {
             Log.w("KdeClipBridge", "Message history unreadable, starting afresh", e)
             emptyList()
         }
-        val cutoff = System.currentTimeMillis() - MAX_AGE_MS
+        val cutoff = System.currentTimeMillis() - maxAgeMs(context)
         entries.addAll(0, read.filter { it.time >= cutoff }.take(MAX_ENTRIES))
         // Pictures whose entries are gone (aged out while the app wasn't running, or a crash
         // between the two) go too.
@@ -222,7 +227,7 @@ object WeldMessageLog {
     private fun insert(context: Context, entry: Entry) {
         ensureLoaded(context)
         entries.add(0, entry)
-        val cutoff = entry.time - MAX_AGE_MS
+        val cutoff = entry.time - maxAgeMs(context)
         val gone = mutableListOf<Entry>()
         while (entries.size > MAX_ENTRIES || (entries.isNotEmpty() && entries.last().time < cutoff)) gone += entries.removeAt(entries.lastIndex)
         deleteMedia(context, gone)
@@ -236,6 +241,22 @@ object WeldMessageLog {
         save(app)
     }
 
+    /** Takes out what's older than [days] (the history now keeping that long). */
+    fun prune(context: Context, days: Int) {
+        val app = context.applicationContext
+        ensureLoaded(app)
+        val cutoff = System.currentTimeMillis() - days * DAY_MS
+        val gone = entries.filter { it.time < cutoff }
+        if (gone.isEmpty()) return
+        entries.removeAll(gone)
+        deleteMedia(app, gone)
+        save(app)
+    }
+
+    /** The entry [restore]d last: the history shows it coming back. */
+    var restored: Entry? = null
+        private set
+
     /** Takes [entry] out (its picture stays until the history is next loaded, for [restore]). */
     fun remove(context: Context, entry: Entry) {
         val app = context.applicationContext
@@ -246,6 +267,7 @@ object WeldMessageLog {
     fun restore(context: Context, entry: Entry) {
         val app = context.applicationContext
         if (entry in entries) return
+        restored = entry
         val at = entries.indexOfFirst { it.time < entry.time }.let { if (it < 0) entries.size else it }
         entries.add(at, entry)
         save(app)

@@ -46,7 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -87,6 +86,9 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
     val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
     var kind by remember { androidx.compose.runtime.mutableStateOf(prefs.getString(KEY_KIND, null)) }
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
+    // What was there on opening shows at once; what comes after (new, or put back with Undo)
+    // unfolds into its place.
+    val atOpening = remember { WeldMessageLog.entries.toSet() }
 
     val shown = WeldMessageLog.entries.filter { entry ->
         when (kind) {
@@ -153,24 +155,21 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
                     dayLabel(context, day),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                    modifier = Modifier.animateItem().padding(start = 4.dp, top = 8.dp),
                 )
             }
             item(key = "card$day") {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     tonalElevation = 3.dp,
-                    modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
+                    modifier = Modifier.animateItem().fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
                 ) {
                     Column {
                         entries.forEachIndexed { index, entry ->
-                            if (index > 0) {
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.padding(start = 64.dp),
-                                )
+                            androidx.compose.runtime.key(entry.time, entry.topic) {
+                                val appears = entry !in atOpening || entry == WeldMessageLog.restored
+                                SwipeAway(entry, divided = index > 0, appears = appears) { EntryRow(entry) }
                             }
-                            androidx.compose.runtime.key(entry.time, entry.topic) { SwipeAway(entry) { EntryRow(entry) } }
                         }
                     }
                 }
@@ -199,7 +198,9 @@ private fun EntryRow(entry: WeldMessageLog.Entry) {
             .animateContentSize()
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Every row as tall as one with a line of what was shared under its title, and each line
+        // cut short (…) rather than wrapping: a list of even rows.
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             val (icon, tint) = when (entry.topic) {
                 Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
                 Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
@@ -219,6 +220,9 @@ private fun EntryRow(entry: WeldMessageLog.Entry) {
                     entry.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
+                    // Open, all of it.
+                    maxLines = if (open) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (!open && entry.detail != null) {
                     Text(
@@ -268,23 +272,31 @@ private fun EntryRow(entry: WeldMessageLog.Entry) {
                 }
                 entry.detail?.let { detail ->
                     val scroll = rememberScrollState()
+                    // The text, and in its corner the button to copy it again.
                     Surface(shape = RoundedCornerShape(8.dp), color = colors.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
-                        SelectionContainer {
-                            Text(
-                                detail,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurface,
-                                modifier = Modifier
-                                    .heightIn(max = 280.dp)
-                                    .scrollEdgeFade(scroll)
-                                    .verticalScroll(scroll)
-                                    .padding(12.dp),
-                            )
+                        Box {
+                            SelectionContainer {
+                                Text(
+                                    detail,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 280.dp)
+                                        .scrollEdgeFade(scroll)
+                                        .verticalScroll(scroll)
+                                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 48.dp),
+                                )
+                            }
+                            IconButton(onClick = { copyAgain(context, detail) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                                Icon(
+                                    painterResource(R.drawable.ic_weld_copy_24dp),
+                                    contentDescription = stringResource(R.string.weld_history_copy),
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
-                    }
-                    TextButton(onClick = { copyAgain(context, detail) }) {
-                        Icon(painterResource(R.drawable.ic_weld_copy_24dp), contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.weld_history_copy), Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -308,38 +320,60 @@ private const val KEY_KIND = "weld_history_kind"
 private const val CLIPBOARD = "CLIPBOARD"
 
 /**
- * An entry swiped sideways, either way, is deleted - with Undo on the message saying so (a message
- * the history itself doesn't keep).
+ * An entry swiped sideways, either way, is deleted: it folds away, the entries under it sliding
+ * up into its room, with Undo on the message saying so (a message the history itself doesn't
+ * keep). [appears]: it unfolds into its place (new, or back from Undo) rather than being there.
  */
 @Composable
-private fun SwipeAway(entry: WeldMessageLog.Entry, content: @Composable () -> Unit) {
+private fun SwipeAway(entry: WeldMessageLog.Entry, divided: Boolean, appears: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
     val removed = stringResource(R.string.weld_history_removed)
     val undo = stringResource(R.string.weld_history_undo)
     val state = rememberSwipeToDismissBoxState()
-    SwipeToDismissBox(
-        state = state,
-        backgroundContent = {
-            val toStart = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
-            Box(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
-                contentAlignment = if (toStart) Alignment.CenterEnd else Alignment.CenterStart,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_delete),
-                    contentDescription = stringResource(R.string.weld_history_delete),
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                )
-            }
-        },
-        onDismiss = {
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(!appears).apply { targetState = true } }
+    // Folded away: only then out of the history (and the message up), so nothing jumps.
+    if (shown.isIdle && !shown.currentState && !shown.targetState) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
             WeldMessageLog.remove(context, entry)
             snackbar.show(removed, undo, onAction = { WeldMessageLog.restore(context, entry) }, log = false)
-        },
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visibleState = shown,
+        enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) +
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 80)),
+        exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(280)) +
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
     ) {
-        // Opaque, so the red behind shows only where the entry has moved away from.
-        Surface(color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)) { content() }
+        Column {
+            if (divided) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(start = 64.dp),
+                )
+            }
+            SwipeToDismissBox(
+                state = state,
+                backgroundContent = {
+                    val toStart = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+                    Box(
+                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
+                        contentAlignment = if (toStart) Alignment.CenterEnd else Alignment.CenterStart,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_delete),
+                            contentDescription = stringResource(R.string.weld_history_delete),
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                },
+                onDismiss = { shown.targetState = false },
+            ) {
+                // Opaque, so the red behind shows only where the entry has moved away from.
+                Surface(color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)) { content() }
+            }
+        }
     }
 }
 

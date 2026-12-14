@@ -27,6 +27,7 @@ object WeldSettings {
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
     private const val KEY_LIST_SPACING = "weld_devices_spacing"
+    private const val KEY_TYPE_ICON = "weld_devices_type_icon"
     private const val KEY_SEARCH_IN_BAR = "weld_search_in_bar"
     const val KEY_RAIL_ON_RIGHT = "weld_rail_on_right"
     private const val KEY_OFFLINE_CLIPBOARD = "weld_offline_clipboard_changeable"
@@ -62,6 +63,13 @@ object WeldSettings {
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(KEY_RAIL_ON_RIGHT, value).apply()
 
     /** The Devices list's room between its sections and rows: spacious (default) or compact. */
+    /** Devices page: where a device's kind (phone, laptop, ...) shows as a small glyph. */
+    enum class TypeIcon { AFTER_NAME, BEFORE_NAME, OFF }
+
+    fun deviceTypeIcon(context: Context): TypeIcon =
+        PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_TYPE_ICON, null)
+            ?.let { runCatching { TypeIcon.valueOf(it) }.getOrNull() } ?: TypeIcon.AFTER_NAME
+
     fun isDeviceListSpacious(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_LIST_SPACING, SPACING_SPACIOUS) != SPACING_COMPACT
 
@@ -151,6 +159,7 @@ object WeldSettings {
         CONNECTION(R.string.weld_settings_group_connection),
         APPEARANCE(R.string.weld_settings_group_appearance),
         DEVICES_PAGE(R.string.weld_settings_group_devices_page),
+        HISTORY(R.string.weld_settings_group_history),
         HELP(R.string.weld_settings_group_help),
         // Whatever upstream adds that isn't sorted in below yet.
         MORE(R.string.weld_settings_group_more),
@@ -224,6 +233,19 @@ object WeldSettings {
             entryValues = arrayOf(SPACING_SPACIOUS, SPACING_COMPACT)
             summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
         }
+        val typeIcon = androidx.preference.ListPreference(context).apply {
+            key = KEY_TYPE_ICON
+            setDefaultValue(TypeIcon.AFTER_NAME.name)
+            setTitle(R.string.settings_type_icon_title)
+            setDialogTitle(R.string.settings_type_icon_title)
+            entries = arrayOf(
+                context.getString(R.string.settings_type_icon_after),
+                context.getString(R.string.settings_type_icon_before),
+                context.getString(R.string.settings_type_icon_off),
+            )
+            entryValues = TypeIcon.entries.map { it.name }.toTypedArray()
+            summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+        }
         val showAddress = SwitchPreference(context).apply {
             key = KEY_SHOW_ADDRESS
             setDefaultValue(false)
@@ -261,14 +283,32 @@ object WeldSettings {
             setTitle(R.string.settings_sync_card_tucks_title)
             setSummary(R.string.settings_sync_card_tucks_summary)
         }
-        val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, spacing, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
+        val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, spacing, typeIcon, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         return buildList {
             // The phone-wide clipboard options (each device's Clipboard settings link to Auto sync).
             (fragment as? androidx.preference.PreferenceFragmentCompat)?.let { prefs ->
                 addAll(org.kde.kdeconnect.plugins.clipboard.ClipboardGlobalSettings.preferences(prefs).map { Group.CLIPBOARD to it })
             }
+            // How long the history goes back: a shorter time takes what's older out at once.
+            add(Group.HISTORY to androidx.preference.ListPreference(context).apply {
+                key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_DAYS
+                setDefaultValue("7")
+                setTitle(R.string.settings_history_days_title)
+                setDialogTitle(R.string.settings_history_days_title)
+                entries = arrayOf(
+                    context.getString(R.string.settings_history_days_1),
+                    context.getString(R.string.settings_history_days_7),
+                    context.getString(R.string.settings_history_days_30),
+                )
+                entryValues = arrayOf("1", "7", "30")
+                summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                setOnPreferenceChangeListener { _, newValue ->
+                    org.kde.kdeconnect.WeldMessageLog.prune(context, (newValue as String).toInt())
+                    true
+                }
+            })
             // What was shared, readable again in the history; turned off, what's kept goes too.
-            add(Group.CLIPBOARD to SwitchPreference(context).apply {
+            add(Group.HISTORY to SwitchPreference(context).apply {
                 key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_CONTENT
                 setDefaultValue(true)
                 setTitle(R.string.settings_history_content_title)

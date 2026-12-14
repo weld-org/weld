@@ -402,8 +402,8 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             showDevicePage -> PairedPage(device, showMessage, arrivals)
             else -> WeldPairingScreen(
                 stage = weldPairingStage(device.pairStatus, device.isReachable),
-                address = device.lanAddresses.firstOrNull()
-                    ?: org.kde.kdeconnect.WeldDeviceAddresses.lastKnown(context, device.deviceId).takeIf { device.isPaired },
+                address = org.kde.kdeconnect.WeldDeviceAddresses.shown(context, device, orLastKnown = false)
+                    ?: org.kde.kdeconnect.WeldDeviceAddresses.shown(org.kde.kdeconnect.WeldDeviceAddresses.lastKnown(context, device.deviceId)).takeIf { device.isPaired },
                 onAddressCopied = { showMessage(getString(R.string.weld_device_address_copied)) },
                 verificationKey = device.verificationKey ?: "",
                 message = pairingError,
@@ -480,7 +480,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             plugin.getUiButtons().map { b -> WeldDeviceAction(b.name, b.iconRes) { b.onClick(activity) } } +
                 plugin.getUiMenuEntries().map { e -> WeldDeviceAction(e.name, menuEntryIcon(plugin)) { e.onClick(activity) } }
         }
-        val address = device.lanAddresses.firstOrNull()
+        val address = org.kde.kdeconnect.WeldDeviceAddresses.shown(requireContext(), device, orLastKnown = false)
         val state = getString(if (device.isAllPluginsPaused()) R.string.weld_device_state_paused else R.string.weld_device_state_active)
         // An action or feature a search result opened this page for.
         val highlight = androidx.compose.runtime.remember { WeldSearch.takeDeviceHighlight(device.deviceId) }
