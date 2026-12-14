@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -138,6 +140,9 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
         InfoBox {
             if (state.builtIn) BuiltInSteps(state) else ShizukuSteps(state)
         }
+
+        SectionLabel(stringResource(R.string.weld_autosync_advanced_heading))
+        InfoBox { DirectReadRow() }
     }
 }
 
@@ -392,6 +397,36 @@ private fun Step(
             }
         }
         if (info != null && !done) InfoButton(title, info)
+    }
+}
+
+/** Reading copies straight from the watcher instead of the invisible-window fallback. */
+@Composable
+private fun DirectReadRow() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(ClipboardListener.isShizukuDirectReadPreferenceEnabled(context)) }
+    val toggle: (Boolean) -> Unit = { value ->
+        on = value
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putBoolean(context.getString(R.string.clipboard_preference_key_shizuku_direct_read), value).apply()
+        // The watcher is told at its start whether to read: reconnect it so this applies now.
+        ClipboardListener.instance(context).restartShizukuMonitor()
+    }
+    val title = stringResource(R.string.clipboard_preference_title_shizuku_direct_read)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { toggle(!on) }.padding(vertical = 4.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.clipboard_preference_summary_shizuku_direct_read),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        InfoButton(title, stringResource(R.string.clipboard_preference_full_description_shizuku_direct_read))
+        Switch(checked = on, onCheckedChange = toggle)
     }
 }
 

@@ -506,6 +506,14 @@ class ClipboardListener {
         notifyTileStateMayHaveChanged()
     }
 
+    /** Reconnects the watcher, so a changed direct-read setting (passed at its start) applies now. */
+    fun restartShizukuMonitor() {
+        if (!isShizukuSyncPreferenceEnabled(context)) return
+        stopShizukuClipboardMonitor()
+        armShizukuMonitor()
+        notifyTileStateMayHaveChanged()
+    }
+
     private fun persistShizukuSyncPreference(enabled: Boolean) {
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putBoolean(context.getString(R.string.clipboard_preference_key_enable_shizuku), enabled)

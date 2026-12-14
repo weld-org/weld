@@ -137,6 +137,7 @@ object WeldSettings {
     /** The Settings page's groups, in page order: each is a card of its own under its title. */
     private enum class Group(val title: Int) {
         PHONE(R.string.weld_settings_group_phone),
+        CLIPBOARD(R.string.weld_settings_group_clipboard),
         CONNECTION(R.string.weld_settings_group_connection),
         APPEARANCE(R.string.weld_settings_group_appearance),
         DEVICES_PAGE(R.string.weld_settings_group_devices_page),
@@ -243,6 +244,10 @@ object WeldSettings {
         }
         val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         return buildList {
+            // The phone-wide clipboard options (each device's Clipboard settings link to Auto sync).
+            (fragment as? androidx.preference.PreferenceFragmentCompat)?.let { prefs ->
+                addAll(org.kde.kdeconnect.plugins.clipboard.ClipboardGlobalSettings.preferences(prefs).map { Group.CLIPBOARD to it })
+            }
             addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {

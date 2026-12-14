@@ -55,119 +55,15 @@ class ClipboardPlugin : Plugin() {
     }
 
     /**
-     * Wires up the global (not per-device) switches on this screen - Shizuku sync and the
-     * experimental options - which need manual persistence, since this screen's own preference
-     * store is per-device (see `persistent="false"` on them in clipboardplugin_preferences.xml).
-     * Everything Shizuku-specific beyond the switch itself lives on [ShizukuSettingsFragment],
-     * opened by tapping the switch row's body; this screen only keeps a status dot on that row.
+     * The per-device Clipboard settings: what's this device's own (skipping sensitive copies),
+     * plus a shortcut to Auto sync, which is for every device and lives in the app's Settings
+     * (see [ClipboardGlobalSettings]) - the row is wired the same way there and here.
      */
     class ClipboardSettingsFragment : PluginSettingsFragment() {
-        private val statusHandler = Handler(Looper.getMainLooper())
-        private val statusRefreshRunnable: Runnable = Runnable {
-            updateShizukuDot()
-            statusHandler.postDelayed(statusRefreshRunnable, ShizukuSettingsFragment.STATUS_POLL_INTERVAL_MS)
-        }
-
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             super.onCreatePreferences(savedInstanceState, rootKey)
-            findPreference<SubpageSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))?.apply {
-                isChecked = ClipboardListener.isShizukuSyncPreferenceEnabled(requireContext())
-                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-                    val enabled = newValue as Boolean
-                    ClipboardListener.instance(requireContext()).setShizukuSyncEnabled(enabled)
-                    if (enabled) {
-                        promptForOverlayPermissionIfNeeded()
-                    }
-                    updateShizukuDot()
-                    true
-                }
-                onOpenSubpage = {
-                    // Into whichever container holds this page: the settings screen's, or the
-                    // device page's when it shows these settings itself.
-                    if (!parentFragmentManager.isStateSaved) parentFragmentManager.beginTransaction()
-                        .setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right)
-                        .replace(id, ShizukuSettingsFragment())
-                        .addToBackStack(null)
-                        .commit()
-                }
-            }
-            findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_shizuku_direct_read))?.apply {
-                isChecked = ClipboardListener.isShizukuDirectReadPreferenceEnabled(requireContext())
-                fullDescription = getString(R.string.clipboard_preference_full_description_shizuku_direct_read)
-                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-                    PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
-                        putBoolean(getString(R.string.clipboard_preference_key_shizuku_direct_read), newValue as Boolean)
-                    }
-                    true
-                }
-            }
-            findPreference<InfoSwitchPreference>(getString(R.string.clipboard_preference_key_files))?.apply {
-                isChecked = WeldClipboardFiles.isEnabled(requireContext())
-                fullDescription = getString(R.string.clipboard_preference_full_description_files)
-                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-                    PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
-                        putBoolean(getString(R.string.clipboard_preference_key_files), newValue as Boolean)
-                    }
-                    true
-                }
-            }
-            findPreference<SwitchPreference>(getString(R.string.clipboard_preference_key_devices_popup))?.apply {
-                isChecked = ClipboardListener.isDevicesPopupPreferenceEnabled(requireContext())
-                onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-                    PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
-                        putBoolean(getString(R.string.clipboard_preference_key_devices_popup), newValue as Boolean)
-                    }
-                    true
-                }
-            }
-        }
-
-        override fun onResume() {
-            super.onResume()
-            // The "draw over other apps" grant screen is a separate system Activity, so refresh
-            // when coming back to this one in case the user just granted it there. The poll loop
-            // then keeps the status dot live while the screen stays open.
-            updateShizukuSummary()
-            updateShizukuDot()
-            statusHandler.postDelayed(statusRefreshRunnable, ShizukuSettingsFragment.STATUS_POLL_INTERVAL_MS)
-        }
-
-        override fun onPause() {
-            super.onPause()
-            statusHandler.removeCallbacks(statusRefreshRunnable)
-        }
-
-        private fun updateShizukuSummary() {
-            findPreference<SwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))?.summary =
-                if (Settings.canDrawOverlays(requireContext())) {
-                    getString(R.string.clipboard_preference_summary_enable_shizuku)
-                } else {
-                    getString(R.string.clipboard_preference_summary_enable_shizuku_needs_overlay)
-                }
-        }
-
-        private fun updateShizukuDot() {
-            val ctx = context ?: return
-            val row = findPreference<SubpageSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku)) ?: return
-            row.icon?.mutate()?.setTint(ShizukuSettingsFragment.statusTextAndColor(ctx).second)
-        }
-
-        /**
-         * The Shizuku-triggered clipboard read works by briefly launching a transparent activity
-         * to regain focus (the same trick the READ_LOGS fallback uses). On this Android version
-         * that launch is blocked by Background Activity Launch restrictions unless the app holds
-         * SYSTEM_ALERT_WINDOW - there's no runtime-permission dialog for it, only a dedicated
-         * system settings screen, so send the user there directly instead of just explaining it.
-         */
-        private fun promptForOverlayPermissionIfNeeded() {
-            val ctx = requireContext()
-            if (Settings.canDrawOverlays(ctx)) {
-                updateShizukuSummary()
-                return
-            }
-            Toast.makeText(ctx, R.string.clipboard_shizuku_needs_overlay_toast, Toast.LENGTH_LONG).show()
-            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
-            startActivity(intent)
+            findPreference<SubpageSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))
+                ?.let { ClipboardGlobalSettings.wireAutoSync(this, it) }
         }
 
         companion object {

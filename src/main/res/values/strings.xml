@@ -44,8 +44,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_preference_title_shizuku_direct_read">Reduce clipboard flicker</string>
     <string name="clipboard_preference_category_experimental">Experimental</string>
     <string name="shizuku_settings_title">Auto sync</string>
-    <string name="clipboard_preference_summary_shizuku_direct_read">Reads the clipboard directly from the shell process</string>
-    <string name="clipboard_preference_full_description_shizuku_direct_read">Reads the clipboard directly from the Shizuku (shell) process instead of briefly taking focus with an invisible window, which is what makes the keyboard close and reopen on copies. If a direct read ever fails, it falls back to the invisible window by itself. Takes effect the next time Shizuku sync (re)connects, eg. after toggling the switch above off and on.</string>
+    <string name="clipboard_preference_summary_shizuku_direct_read">Reads copies directly, so the keyboard doesn\'t flicker</string>
+    <string name="clipboard_preference_full_description_shizuku_direct_read">Weld\'s clipboard watcher reads each copy itself, instead of Weld briefly taking focus with an invisible window, which is what makes the keyboard close and reopen on copies.
+
+If a direct read ever fails, Weld falls back to the invisible window by itself. Works with both methods.</string>
     <string name="clipboard_shizuku_status_title">Auto sync status</string>
     <string name="clipboard_shizuku_status_disabled">Off</string>
     <string name="clipboard_shizuku_status_not_installed">Shizuku isn\'t installed (tap to get it)</string>
@@ -111,6 +113,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="weld_builtin_step_pair_action">Pair</string>
     <string name="weld_builtin_step_pair_notifications_action">Allow notifications</string>
     <string name="weld_autosync_intro">Copies on this phone reach your PC by themselves, and copies on the PC reach the phone. No root needed. Applies to every paired PC.</string>
+    <string name="weld_autosync_all_devices">Auto sync (all devices)</string>
+    <string name="weld_autosync_advanced_heading">Advanced</string>
+    <string name="weld_settings_group_clipboard">Clipboard</string>
     <string name="weld_autosync_status_label">Auto sync</string>
     <string name="weld_autosync_method_heading">Method</string>
     <string name="weld_autosync_setup_heading">Setup</string>
