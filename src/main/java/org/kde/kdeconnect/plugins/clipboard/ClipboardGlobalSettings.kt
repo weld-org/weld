@@ -56,8 +56,29 @@ object ClipboardGlobalSettings {
             isChecked = ClipboardListener.isDevicesPopupPreferenceEnabled(context)
             onPreferenceChangeListener = saveGlobally(context, key)
         }
-        return listOf(autoSync, files, popup)
+        val onConnect = InfoSwitchPreference(context, null).apply {
+            key = KEY_SHARE_ON_CONNECT
+            isPersistent = false
+            isSingleLineTitle = true
+            setTitle(R.string.weld_share_on_connect_title)
+            setSummary(R.string.weld_share_on_connect_summary)
+            fullDescription = context.getString(R.string.weld_share_on_connect_info)
+            isChecked = isShareOnConnectEnabled(context)
+            onPreferenceChangeListener = saveGlobally(context, key)
+        }
+        return listOf(autoSync, files, onConnect, popup)
     }
+
+    private const val KEY_SHARE_ON_CONNECT = "weld_clipboard_share_on_connect"
+
+    /**
+     * Whether a device connecting sends its clipboard and takes the other's when newer - KDE
+     * Connect's behavior. Off by default: a PC starting up offers whatever was last copied on it
+     * (its clipboard manager restores it at login, as a fresh copy), which then replaced the
+     * phone's clipboard out of the blue.
+     */
+    fun isShareOnConnectEnabled(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SHARE_ON_CONNECT, false)
 
     /**
      * Auto sync's on/off row, wherever it's shown: the switch turns sync on or off for every

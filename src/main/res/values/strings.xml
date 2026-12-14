@@ -120,6 +120,9 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_device_files_info">Whether copied images and files go to this device, and come from it. Works while \"Sync images and files\" is on in Settings, which applies to every device; this switch lets you leave one device out.</string>
     <string name="weld_autosync_advanced_heading">Advanced</string>
     <string name="weld_settings_group_clipboard">Clipboard</string>
+    <string name="weld_share_on_connect_title">Share the clipboard when connecting</string>
+    <string name="weld_share_on_connect_summary">Off: only copies made while connected are shared</string>
+    <string name="weld_share_on_connect_info">When a device connects, it can send what\'s on its clipboard, and the other side takes it if it\'s newer than its own. That\'s how copies made while apart catch up.\n\nBut a PC starting up also offers whatever was last copied on it (its clipboard manager brings it back at login), which then replaces this phone\'s clipboard out of the blue - so this is off unless you want it. Applies to every device.</string>
     <string name="weld_autosync_status_label">Auto sync</string>
     <string name="weld_autosync_method_heading">Method</string>
     <string name="weld_autosync_setup_heading">Setup</string>

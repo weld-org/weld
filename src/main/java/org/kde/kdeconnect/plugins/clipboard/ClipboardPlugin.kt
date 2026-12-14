@@ -96,6 +96,12 @@ class ClipboardPlugin : Plugin() {
                 return true
             }
             (PACKET_TYPE_CLIPBOARD_CONNECT) -> {
+                // Weld: off by default - only copies made while connected are shared, not what
+                // happened to be on a device's clipboard when it (re)connected.
+                if (!ClipboardGlobalSettings.isShareOnConnectEnabled(context)) {
+                    Log.d("KdeClipBridge", "Clipboard on connect: not taken (sharing on connect is off)")
+                    return true
+                }
                 val packetTime = np.getLong("timestamp")
                 // If the packetTime is 0, it means the timestamp is unknown (so do nothing).
                 if (packetTime == 0L || packetTime < ClipboardListener.instance(context).updateTimestamp) {
@@ -160,6 +166,7 @@ class ClipboardPlugin : Plugin() {
 
     private fun sendConnectPacket() {
         if (!autoSyncHere()) return // Weld: it's an automatic send too
+        if (!ClipboardGlobalSettings.isShareOnConnectEnabled(context)) return // Weld: see onPacketReceived
         val content = ClipboardListener.instance(context).currentContent ?: return // Send clipboard only if it had been initialized
         if (ClipboardListener.instance(context).currentContentType == ClipboardListener.ClipboardContentType.Password &&
             preferences.getBoolean(
