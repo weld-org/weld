@@ -687,12 +687,19 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: ()
             }
             val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val unlockInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            // Sideways the card's middle is below the fold: the pill would be reached only by
+            // scrolling the pair button it points at out of sight. There it sits under the card's
+            // heading instead, both on screen together.
+            val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
             Surface(
                 shape = CircleShape,
                 color = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer,
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .then(
+                        if (landscape) Modifier.align(Alignment.TopCenter).padding(top = LOCKED_PILL_TOP_LANDSCAPE) else Modifier.align(Alignment.Center),
+                    )
                     .pressScale(unlockInteraction, pressedScale = 0.95f)
                     .weldShadow(CircleShape, 4.dp)
                     .clip(CircleShape)
@@ -712,6 +719,9 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: ()
 
 /** Room around the locked preview card for its shadow, inside the layer that fades it out. */
 private val LOCKED_PREVIEW_SHADOW_ROOM = 16.dp
+
+/** The unlock pill's place in landscape: just under the card's heading row. */
+private val LOCKED_PILL_TOP_LANDSCAPE = 84.dp
 
 /** Enough rows to read as a list, few enough to keep it a glimpse. */
 private const val LOCKED_PREVIEW_ROWS = 5

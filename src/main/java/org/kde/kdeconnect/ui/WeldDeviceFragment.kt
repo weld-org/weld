@@ -69,7 +69,41 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     /** Shown beside the Devices list (list-detail, see ClipboardDevicesFragment) rather than as a
      * page of its own: the toolbar, its buttons and back stay the Devices page's. */
     private val embedded: Boolean get() = parentFragment is ClipboardDevicesFragment
-    private val device: Device? get() = KdeConnect.getInstance().getDevice(deviceId)
+    /**
+     * The device as last seen. A device that isn't paired is dropped from the list a second after
+     * it goes away (KdeConnect.scheduleForDeletion): its page keeps it, "Not reachable" with its
+     * search button, rather than going blank - a search's message, too, had nowhere to show. If
+     * it turns up again it's a new Device: the page's listeners move over to it.
+     */
+    private var lastSeen: Device? = null
+    /** Whether the page's listeners are on [lastSeen] (from its view's creation to destruction). */
+    private var listening = false
+    private val device: Device?
+        get() {
+            val live = KdeConnect.getInstance().getDevice(deviceId)
+            if (live != null && live !== lastSeen) {
+                if (listening) {
+                    lastSeen?.let(::stopListening)
+                    startListening(live)
+                }
+                lastSeen = live
+            }
+            return live ?: lastSeen
+        }
+
+    private fun startListening(device: Device) {
+        device.removePairingCallback(pairingCallback)
+        device.addPairingCallback(pairingCallback)
+        device.removePluginsChangedListener(pluginsChangedListener)
+        device.addPluginsChangedListener(pluginsChangedListener)
+    }
+
+    private fun stopListening(device: Device) {
+        device.removePluginsChangedListener(pluginsChangedListener)
+        device.removePairingCallback(pairingCallback)
+    }
+
+    private val listKey: String get() = "WeldDeviceFragment:" + System.identityHashCode(this)
 
     // Bumped whenever the device's plugins or pairing change, re-reading everything shown.
     private var tick by mutableIntStateOf(0)
@@ -253,10 +287,10 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             (activity as? MainActivity)?.onDeviceSelected(null)
             return
         }
-        device.removePairingCallback(pairingCallback)
-        device.addPairingCallback(pairingCallback)
-        device.removePluginsChangedListener(pluginsChangedListener)
-        device.addPluginsChangedListener(pluginsChangedListener)
+        startListening(device)
+        listening = true
+        // A device coming back after it was dropped (see [lastSeen]) only shows in the list.
+        KdeConnect.getInstance().addDeviceListChangedCallback(listKey) { refreshOnUi() }
         if (!embedded) requireActivity().addMenuProvider(menuProvider, viewLifecycleOwner, androidx.lifecycle.Lifecycle.State.RESUMED)
     }
 
@@ -299,10 +333,9 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         if (embedded && openFeature != null && activity?.isChangingConfigurations != true) {
             (activity as? AppCompatActivity)?.supportActionBar?.setTitle(R.string.clipboard_devices_title)
         }
-        device?.apply {
-            removePluginsChangedListener(pluginsChangedListener)
-            removePairingCallback(pairingCallback)
-        }
+        KdeConnect.getInstance().removeDeviceListChangedCallback(listKey)
+        listening = false
+        lastSeen?.let(::stopListening)
         super.onDestroyView()
     }
 
