@@ -57,6 +57,9 @@ import org.kde.kdeconnect.PairingHandler
 import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceState
 import org.kde.kdeconnect.ui.compose.screen.clipboard.PowerButton
+import org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceTypeGlyph
+import org.kde.kdeconnect.ui.compose.screen.clipboard.WithTypeBadge
+import org.kde.kdeconnect.ui.compose.screen.clipboard.deviceTypePlacement
 import org.kde.kdeconnect_tp.R
 
 /** What a device page shows when it can't show the device's features. */
@@ -81,6 +84,8 @@ fun WeldPairingScreen(
     stage: WeldPairingStage,
     address: String?,
     onAddressCopied: () -> Unit,
+    /** The device's kind (phone, laptop, ...), shown where Settings put it on the Devices list. */
+    deviceType: org.kde.kdeconnect.DeviceType? = null,
     verificationKey: String,
     message: String?,
     isRefreshing: Boolean,
@@ -139,6 +144,9 @@ fun WeldPairingScreen(
                     // The page's one button for pairing or searching again - the same one, and the
                     // same look, as the device's row on the Devices page; the text under the card
                     // says what it does. Pending requests have their own buttons below instead.
+                    val typeAt = deviceTypePlacement()
+                    val badgeType = deviceType ?: org.kde.kdeconnect.DeviceType.PHONE
+                    WithTypeBadge(badgeType, large = true, shown = deviceType != null) {
                     PowerButton(
                         state = when (stage) {
                             WeldPairingStage.NOT_PAIRED -> DeviceState.UNPAIRED
@@ -160,8 +168,9 @@ fun WeldPairingScreen(
                         notFound = searchFoundNothing,
                         nudge = shownNudge,
                     )
+                    }
                     Column(Modifier.weight(1f)) {
-                        Text(
+                        StatusTitle(
                             stringResource(
                                 when (stage) {
                                     WeldPairingStage.NOT_PAIRED -> R.string.device_not_paired
@@ -170,9 +179,8 @@ fun WeldPairingScreen(
                                     WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> R.string.weld_device_state_unreachable
                                 },
                             ),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            deviceType,
+                            typeAt,
                         )
                         // Why the last request failed, for a moment (the page clears it), then
                         // back to the address - crossfading both ways.
@@ -197,6 +205,9 @@ fun WeldPairingScreen(
                             )
                         }
                         }
+                    }
+                    if (deviceType != null && typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.LINED_UP) {
+                        DeviceTypeGlyph(deviceType, 20.dp, Modifier.padding(end = 4.dp))
                     }
                     if (stage == WeldPairingStage.PAIRED_UNREACHABLE) {
                         FilledIconButton(

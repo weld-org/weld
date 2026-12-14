@@ -141,6 +141,9 @@ import org.kde.kdeconnect_tp.R
 private val BAR_INSET = 32.dp
 private val SEARCH_BAR_INSET = 26.dp
 private val SEARCH_BUTTON_SIZE = 52.dp
+/** The bar's inset with the search button raised all the way: narrower than without it, the two
+ * tabs close together and easier to reach with one thumb. */
+private val LIFTED_BAR_INSET = 64.dp
 /** Room added above the bar with the search button raised all the way (half the button). */
 private val SEARCH_LIFT_ROOM = 22.dp
 
@@ -915,12 +918,12 @@ class WeldBottomNav private constructor(
         val showSearch = searchInBar && extraEntries.isEmpty()
         val animated = remember { WeldSettings.isAnimationsEnabled(activity) }
         // Dragged up (see [searchLift]) it's partly out of the bar: the bar narrows along with it,
-        // back to its width without the button, the tabs closer together.
+        // to narrower than without the button, the tabs closer together (LIFTED_BAR_INSET).
         val lift = if (searchDraggable) searchLift else 0f
         // A touch wider with the search button, growing and shrinking along with it - only a
         // touch, so the tabs hardly move.
         val sideInset by animateDpAsState(
-            if (showSearch) androidx.compose.ui.unit.lerp(SEARCH_BAR_INSET, BAR_INSET, lift) else BAR_INSET,
+            if (showSearch) androidx.compose.ui.unit.lerp(SEARCH_BAR_INSET, LIFTED_BAR_INSET, lift) else BAR_INSET,
             if (animated) spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow) else androidx.compose.animation.core.snap(),
             label = "barInset",
         )

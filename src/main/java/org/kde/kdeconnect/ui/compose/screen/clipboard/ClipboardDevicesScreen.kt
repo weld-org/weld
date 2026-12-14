@@ -1272,7 +1272,7 @@ private fun DeviceRow(
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
         // Badge (Settings): the kind of device on the power button's corner.
-        Box {
+        WithTypeBadge(device.deviceType, comfortable) {
         PowerButton(
             state = state,
             size = buttonSize,
@@ -1325,23 +1325,6 @@ private fun DeviceRow(
                 }
             },
         )
-        if (remember { WeldSettings.deviceTypeIcon(context) } == WeldSettings.TypeIcon.BADGE) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
-                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp).size(if (comfortable) 20.dp else 18.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painterResource(device.deviceType.toDrawableId()),
-                        contentDescription = device.deviceType.toString(),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(if (comfortable) 12.dp else 11.dp),
-                    )
-                }
-            }
-        }
         }
 
         // Its width is the row's leftover space, whatever it holds - measured once laid out, to
@@ -2145,3 +2128,47 @@ fun isTwoPane(constraints: androidx.compose.ui.unit.Constraints): Boolean {
 }
 /** The Devices page's side column, with the sync tile. */
 private val SIDE_PANE_WIDTH = 300.dp
+
+/** Where Settings put a device's kind (phone, laptop, ...): the Devices list and its pages alike. */
+@Composable
+internal fun deviceTypePlacement(): WeldSettings.TypeIcon {
+    val context = LocalContext.current
+    return remember { WeldSettings.deviceTypeIcon(context) }
+}
+
+/** A device's kind, as a small muted glyph. */
+@Composable
+internal fun DeviceTypeGlyph(type: org.kde.kdeconnect.DeviceType, size: Dp, modifier: Modifier = Modifier) {
+    Icon(
+        painterResource(type.toDrawableId()),
+        contentDescription = type.toString(),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+        modifier = modifier.size(size),
+    )
+}
+
+/** [content] (a power button) with, when Settings place it there, a badge of the device's kind
+ * on its bottom-right corner. */
+@Composable
+internal fun WithTypeBadge(type: org.kde.kdeconnect.DeviceType, large: Boolean, shown: Boolean = true, content: @Composable () -> Unit) {
+    Box {
+        content()
+        if (shown && deviceTypePlacement() == WeldSettings.TypeIcon.BADGE) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp).size(if (large) 20.dp else 18.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painterResource(type.toDrawableId()),
+                        contentDescription = type.toString(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (large) 12.dp else 11.dp),
+                    )
+                }
+            }
+        }
+    }
+}

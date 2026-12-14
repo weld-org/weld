@@ -104,6 +104,9 @@ import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory
 import org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceState
 import org.kde.kdeconnect.ui.compose.screen.clipboard.PowerButton
+import org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceTypeGlyph
+import org.kde.kdeconnect.ui.compose.screen.clipboard.WithTypeBadge
+import org.kde.kdeconnect.ui.compose.screen.clipboard.deviceTypePlacement
 import org.kde.kdeconnect_tp.R
 
 /** A tappable entry on the page: one of a plugin's buttons or menu entries. */
@@ -162,17 +165,22 @@ fun WeldDeviceScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    PowerButton(
-                        state = if (paused) DeviceState.PAUSED else DeviceState.ACTIVE,
-                        size = 48.dp,
-                        iconSize = 24.dp,
-                        onClick = onPowerClick,
-                        nudge = powerNudge,
-                    )
+                    // Its kind (phone, laptop, ...) where Settings put it on the Devices list too.
+                    val typeAt = deviceTypePlacement()
+                    WithTypeBadge(device.deviceType, large = true) {
+                        PowerButton(
+                            state = if (paused) DeviceState.PAUSED else DeviceState.ACTIVE,
+                            size = 48.dp,
+                            iconSize = 24.dp,
+                            onClick = onPowerClick,
+                            nudge = powerNudge,
+                        )
+                    }
                     Column(Modifier.weight(1f)) {
-                        Text(statusLine, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        StatusTitle(statusLine, device.deviceType, typeAt)
                         DeviceDetailLine(address, lastSeen = false, extra = detailExtra, onCopied = onAddressCopied, modifier = Modifier.padding(top = 2.dp))
                     }
+                    if (typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.LINED_UP) DeviceTypeGlyph(device.deviceType, 20.dp, Modifier.padding(end = 4.dp))
                     FilledTonalIconButton(onClick = onEncryptionInfo) {
                         Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.encryption_info_title), modifier = Modifier.size(20.dp))
                     }
@@ -753,3 +761,14 @@ private fun androidx.compose.ui.unit.Density.unlockPillTop(card: Pair<Float, Flo
 
 /** Enough rows to read as a list, few enough to keep it a glimpse. */
 private const val LOCKED_PREVIEW_ROWS = 5
+
+/** A device page's status line, with the device's kind before or after it when Settings put it
+ * by the name (the name itself is the page's title). */
+@Composable
+internal fun StatusTitle(text: String, type: org.kde.kdeconnect.DeviceType?, typeAt: org.kde.kdeconnect.ui.WeldSettings.TypeIcon) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (type != null && typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.BEFORE_NAME) DeviceTypeGlyph(type, 18.dp, Modifier.padding(end = 8.dp))
+        Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (type != null && typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.AFTER_NAME) DeviceTypeGlyph(type, 18.dp, Modifier.padding(start = 8.dp))
+    }
+}

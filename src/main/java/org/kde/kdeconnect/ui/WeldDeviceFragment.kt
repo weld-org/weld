@@ -405,6 +405,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 address = org.kde.kdeconnect.WeldDeviceAddresses.shown(context, device, orLastKnown = false)
                     ?: org.kde.kdeconnect.WeldDeviceAddresses.shown(org.kde.kdeconnect.WeldDeviceAddresses.lastKnown(context, device.deviceId)).takeIf { device.isPaired },
                 onAddressCopied = { showMessage(getString(R.string.weld_device_address_copied)) },
+                deviceType = device.deviceType,
                 verificationKey = device.verificationKey ?: "",
                 message = pairingError,
                 // Shared with the device's row on the Devices page, so both show the same search.
