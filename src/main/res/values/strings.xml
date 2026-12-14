@@ -991,6 +991,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_delete">Delete</string>
     <string name="settings_type_icon_title">Device type icon</string>
     <string name="settings_type_icon_lined_up">Lined up, by the buttons</string>
+    <string name="settings_type_icon_badge">On the power button</string>
     <string name="settings_type_icon_after">After the name</string>
     <string name="settings_type_icon_before">Before the name</string>
     <string name="settings_type_icon_off">Off</string>
@@ -1002,6 +1003,16 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_hold_label">Don\'t share what\'s copied here</string>
     <string name="weld_history_hold_on">What you copy here stays on this phone</string>
     <string name="weld_history_hold_off">What you copy here is shared again</string>
+    <string name="weld_history_select_all">All</string>
+    <string name="weld_history_select_none">None</string>
+    <plurals name="weld_history_selected">
+        <item quantity="one">%d chosen</item>
+        <item quantity="other">%d chosen</item>
+    </plurals>
+    <plurals name="weld_history_removed_count">
+        <item quantity="one">%d entry removed</item>
+        <item quantity="other">%d entries removed</item>
+    </plurals>
     <string name="weld_history_copy">Copy</string>
     <string name="weld_history_copied">Copied</string>
     <string name="weld_history_search">Search history</string>

@@ -64,7 +64,7 @@ object WeldSettings {
 
     /** The Devices list's room between its sections and rows: spacious (default) or compact. */
     /** Devices page: where a device's kind (phone, laptop, ...) shows as a small glyph. */
-    enum class TypeIcon { LINED_UP, AFTER_NAME, BEFORE_NAME, OFF }
+    enum class TypeIcon { LINED_UP, BADGE, AFTER_NAME, BEFORE_NAME, OFF }
 
     fun deviceTypeIcon(context: Context): TypeIcon =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_TYPE_ICON, null)
@@ -240,6 +240,7 @@ object WeldSettings {
             setDialogTitle(R.string.settings_type_icon_title)
             entries = arrayOf(
                 context.getString(R.string.settings_type_icon_lined_up),
+                context.getString(R.string.settings_type_icon_badge),
                 context.getString(R.string.settings_type_icon_after),
                 context.getString(R.string.settings_type_icon_before),
                 context.getString(R.string.settings_type_icon_off),

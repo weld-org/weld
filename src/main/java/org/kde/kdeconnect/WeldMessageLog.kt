@@ -253,9 +253,25 @@ object WeldMessageLog {
         save(app)
     }
 
-    /** The entry [restore]d last: the history shows it coming back. */
-    var restored: Entry? = null
+    /** The entries [restore]d last: the history shows them coming back. */
+    var restored: Set<Entry> = emptySet()
         private set
+
+    /** Takes [gone] out at once (their pictures stay until the history is next loaded, for [restoreAll]). */
+    fun removeAll(context: Context, gone: Collection<Entry>) {
+        if (entries.removeAll(gone.toSet())) save(context.applicationContext)
+    }
+
+    /** Puts [removeAll]ed entries back, each in its place by time. */
+    fun restoreAll(context: Context, back: Collection<Entry>) {
+        val app = context.applicationContext
+        restored = back.toSet()
+        back.filter { it !in entries }.forEach { entry ->
+            val at = entries.indexOfFirst { it.time < entry.time }.let { if (it < 0) entries.size else it }
+            entries.add(at, entry)
+        }
+        save(app)
+    }
 
     /** Takes [entry] out (its picture stays until the history is next loaded, for [restore]). */
     fun remove(context: Context, entry: Entry) {
@@ -267,7 +283,7 @@ object WeldMessageLog {
     fun restore(context: Context, entry: Entry) {
         val app = context.applicationContext
         if (entry in entries) return
-        restored = entry
+        restored = setOf(entry)
         val at = entries.indexOfFirst { it.time < entry.time }.let { if (it < 0) entries.size else it }
         entries.add(at, entry)
         save(app)

@@ -1271,6 +1271,8 @@ private fun DeviceRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
     ) {
+        // Badge (Settings): the kind of device on the power button's corner.
+        Box {
         PowerButton(
             state = state,
             size = buttonSize,
@@ -1323,6 +1325,24 @@ private fun DeviceRow(
                 }
             },
         )
+        if (remember { WeldSettings.deviceTypeIcon(context) } == WeldSettings.TypeIcon.BADGE) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+                modifier = Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp).size(if (comfortable) 20.dp else 18.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painterResource(device.deviceType.toDrawableId()),
+                        contentDescription = device.deviceType.toString(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (comfortable) 12.dp else 11.dp),
+                    )
+                }
+            }
+        }
+        }
 
         // Its width is the row's leftover space, whatever it holds - measured once laid out, to
         // tell whether the state and the address fit on one line (see addressBelow).
@@ -1458,7 +1478,9 @@ private fun DeviceRow(
                 painterResource(device.deviceType.toDrawableId()),
                 contentDescription = device.deviceType.toString(),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(if (comfortable) 20.dp else 18.dp),
+                // A little further from the clipboard button than the row's usual gap, so the
+                // two don't read as one group.
+                modifier = Modifier.padding(end = 6.dp).size(if (comfortable) 20.dp else 18.dp),
             )
         }
 
