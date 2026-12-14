@@ -133,6 +133,10 @@ import org.kde.kdeconnect_tp.R
  * height. The wide layout (layout-w820dp) has upstream's permanent sidebar instead of a drawer;
  * it's hidden there the same way, and shown again by [fallBackToDrawer].
  */
+/** The bar's distance from the screen's sides, without and with the search button. */
+private val BAR_INSET = 32.dp
+private val SEARCH_BAR_INSET = 26.dp
+
 /** Room around the search button for its shadow while it fades in or out. */
 private val SEARCH_SHADOW_ROOM = 20.dp
 
@@ -815,8 +819,9 @@ class WeldBottomNav private constructor(
                     expandFrom = Alignment.CenterVertically,
                     clip = false,
                 ) + scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.3f) + fadeIn(),
-                exit = scaleOut(tween(160), targetScale = 0.3f) + fadeOut(tween(160)) +
-                    shrinkVertically(tween(280, delayMillis = 100, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically, clip = false),
+                exit = scaleOut(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), targetScale = 0.3f) +
+                    fadeOut(tween(260, delayMillis = 60)) +
+                    shrinkVertically(tween(320, delayMillis = 120, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically, clip = false),
                 modifier = Modifier.shadowRoom(SEARCH_SHADOW_ROOM),
             ) {
                 Box(Modifier.padding(start = SEARCH_SHADOW_ROOM, end = SEARCH_SHADOW_ROOM, top = SEARCH_SHADOW_ROOM, bottom = 16.dp + SEARCH_SHADOW_ROOM)) { SearchButton() }
@@ -888,9 +893,9 @@ class WeldBottomNav private constructor(
     @Composable
     private fun Bar() {
         val showSearch = searchInBar && extraEntries.isEmpty()
-        // A little narrower without the search button, a little wider with it, growing and
-        // shrinking along with it.
-        val sideInset by animateDpAsState(if (showSearch) 16.dp else 32.dp, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "barInset")
+        // A touch wider with the search button, growing and shrinking along with it - only a
+        // touch, so the tabs hardly move.
+        val sideInset by animateDpAsState(if (showSearch) SEARCH_BAR_INSET else BAR_INSET, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "barInset")
         // Icon and label sit centred in their tab, search button or not: the highlight reaches
         // as far on both sides of them (partly under the search button) rather than further
         // towards the middle.
@@ -943,7 +948,10 @@ class WeldBottomNav private constructor(
             AnimatedVisibility(
                 visible = showSearch,
                 enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = scaleOut(tween(160)) + fadeOut(tween(160)),
+                // Leaving as it came: shrinking over as long, just without the bounce - a quick
+                // fade had it gone before the bar had moved at all.
+                exit = scaleOut(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) +
+                    fadeOut(tween(260, delayMillis = 60)),
                 // Room for its shadow in the fade's layer, so the shadow comes and goes with it.
                 modifier = Modifier.align(Alignment.Center).shadowRoom(SEARCH_SHADOW_ROOM),
             ) {

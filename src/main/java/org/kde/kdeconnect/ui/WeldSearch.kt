@@ -133,7 +133,7 @@ object WeldSearch {
             then()
             return
         }
-        button.animate().scaleX(0.4f).scaleY(0.4f).alpha(0f).setDuration(160)
+        button.animate().scaleX(0.4f).scaleY(0.4f).alpha(0f).setDuration(240)
             .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction(then).start()
     }
 
