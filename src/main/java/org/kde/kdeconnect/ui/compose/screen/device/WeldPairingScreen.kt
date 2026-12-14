@@ -211,7 +211,11 @@ fun WeldPairingScreen(
                                     onClick = { infoOpen = true },
                                 )
                             }
-                            if (infoOpen) PairingInfoDialog(onDismiss = { infoOpen = false })
+                            if (infoOpen) InfoDialog(
+                                title = stringResource(R.string.weld_pairing_info_title),
+                                text = stringResource(R.string.pairing_explanation),
+                                onDismiss = { infoOpen = false },
+                            )
                         }
                         WeldPairingStage.REQUESTED -> {
                             KeyCard(verificationKey, waiting = true)
@@ -231,12 +235,20 @@ fun WeldPairingScreen(
                                 }
                             }
                         }
+                        // Same as not paired: the one step on a pill, why it may not be found a tap away.
                         WeldPairingStage.UNREACHABLE, WeldPairingStage.PAIRED_UNREACHABLE -> {
-                            Explanation(stringResource(R.string.weld_pairing_tap_to_search), emphasis = true)
-                            Explanation(
-                                stringResource(
-                                    if (current == WeldPairingStage.PAIRED_UNREACHABLE) R.string.unreachable_description else R.string.unreachable_unpaired_description,
-                                ),
+                            var infoOpen by remember { mutableStateOf(false) }
+                            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                HintPill(
+                                    stringResource(R.string.weld_pairing_tap_to_search),
+                                    infoDescription = stringResource(R.string.weld_unreachable_info_title),
+                                    onClick = { infoOpen = true },
+                                )
+                            }
+                            if (infoOpen) InfoDialog(
+                                title = stringResource(R.string.weld_unreachable_info_title),
+                                text = stringResource(R.string.weld_unreachable_info),
+                                onDismiss = { infoOpen = false },
                             )
                         }
                     }
@@ -260,17 +272,17 @@ private fun Card(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** What pairing means, from the pairing step's pill. */
+/** What a step's pill is about: what pairing means, or why a device may not be found. */
 @Composable
-private fun PairingInfoDialog(onDismiss: () -> Unit) {
+private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
-        title = { Text(stringResource(R.string.weld_pairing_info_title)) },
+        title = { Text(title) },
         text = {
             val scroll = rememberScrollState()
             Text(
-                stringResource(R.string.pairing_explanation),
+                text,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.scrollEdgeFade(scroll).verticalScroll(scroll),
             )
