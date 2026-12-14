@@ -966,4 +966,27 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="pref_mpris_volume_control_summary">Control the connected device\'s media volume using this phone\'s hardware buttons</string>
 
     <string name="pref_notification_screen_off_key" translatable="false">pref_notification_screen_off</string>
+    <!-- Weld: the app's history (messages and events) -->
+    <string name="weld_log_connected">Connected to %s</string>
+    <string name="weld_log_disconnected">%s disconnected</string>
+    <string name="weld_log_pair_request">Pairing request from %s</string>
+    <string name="weld_log_paired">Paired with %s</string>
+    <string name="weld_log_pair_failed">Pairing with %1$s failed: %2$s</string>
+    <string name="weld_log_unpaired">Unpaired from %s</string>
+    <string name="weld_log_clipboard_sent">Clipboard sent to %s</string>
+    <string name="weld_log_clipboard_received">Clipboard received from %s</string>
+    <string name="weld_log_file_sent">%1$s sent to %2$s</string>
+    <string name="weld_log_file_received">%1$s received from %2$s</string>
+    <string name="weld_history">History</string>
+    <string name="weld_history_all">All</string>
+    <string name="weld_history_messages">Messages</string>
+    <string name="weld_history_events">Events</string>
+    <string name="weld_history_search">Search history</string>
+    <string name="weld_history_clear">Clear history</string>
+    <string name="weld_history_clear_confirm">Clear the whole history?</string>
+    <string name="weld_history_empty">Nothing here yet. Messages the app shows, and connections, pairing and clipboard sharing, are kept here for 7 days.</string>
+    <string name="weld_history_no_match">Nothing matches</string>
+    <string name="weld_history_today">Today</string>
+    <string name="weld_history_yesterday">Yesterday</string>
+    <string name="weld_snackbar_dismiss">Dismiss</string>
 </resources>

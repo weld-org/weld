@@ -357,14 +357,8 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         // Same pairing messages as the Devices page's rows; outside the crossfade, so "Paired"
         // stays up while the page turns into the device's own.
         val context = androidx.compose.ui.platform.LocalContext.current
-        val snackbarHostState = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        val showMessage: (String) -> Unit = { message ->
-            scope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(message)
-            }
-        }
+        val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
+        val showMessage: (String) -> Unit = { message -> snackbar.show(message) }
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         // A failed request's reason stays a moment under the state - as long as the button's red
         // mark - then the line is the address again, as on the Devices page.
@@ -453,8 +447,8 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 onDismiss = { showingEncryptionInfo = false },
             )
         }
-        androidx.compose.material3.SnackbarHost(
-            snackbarHostState,
+        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(
+            snackbar,
             androidx.compose.ui.Modifier
                 .align(androidx.compose.ui.Alignment.BottomCenter)
                 .padding(bottom = org.kde.kdeconnect.extensions.safeDrawingBottomPadding().calculateBottomPadding()),

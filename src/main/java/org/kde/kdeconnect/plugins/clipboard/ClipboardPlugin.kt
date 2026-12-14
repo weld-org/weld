@@ -87,11 +87,13 @@ class ClipboardPlugin : Plugin() {
                     return true
                 }
                 WeldClipboardFiles.receiveAsync(context, np) { uri, name, fingerprint ->
+                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, file = name)
                     ClipboardListener.instance(context).setFile(uri, name, fingerprint)
                 }
                 return true
             }
             (PACKET_TYPE_CLIPBOARD) -> {
+                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false)
                 ClipboardListener.instance(context).setText(content)
                 return true
             }
@@ -114,6 +116,7 @@ class ClipboardPlugin : Plugin() {
                     return true
                 }
                 if ("content" in np) { // change clipboard if content is in NetworkPacket
+                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false)
                     ClipboardListener.instance(context).setText(content)
                 }
                 return true
@@ -135,6 +138,7 @@ class ClipboardPlugin : Plugin() {
             // Weld: with auto sync off for this device, only what the user sends on purpose.
             if (!autoSyncHere() && !ClipboardListener.instance(context).isManualChange) return
             propagateClipboard(content)
+            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true)
         }
 
         override fun clipboardFileChanged(file: java.io.File, filename: String, contentType: ClipboardListener.ClipboardContentType) {
@@ -148,6 +152,7 @@ class ClipboardPlugin : Plugin() {
             np["filename"] = filename
             np.payload = NetworkPacket.Payload(java.io.FileInputStream(file), file.length())
             device.sendPacket(np)
+            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true, file = filename)
         }
     }
 
@@ -229,6 +234,7 @@ class ClipboardPlugin : Plugin() {
                 val content = item.coerceToText(this.context).toString()
                 // Don't check if the content is sensitive, just send it
                 this.propagateClipboard(content)
+                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true) // Weld
                 Toast.makeText(this.context, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
             }
         }

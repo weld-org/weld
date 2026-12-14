@@ -210,12 +210,14 @@ class Device : PacketReceiver {
     private fun createDefaultPairingCallback(): PairingCallback {
         return object : PairingCallback {
             override fun incomingPairRequest() {
+                WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_request, name)) // Weld
                 displayPairingNotification()
                 pairingCallbacks.forEach(PairingCallback::incomingPairRequest)
             }
 
             override fun pairingSuccessful() {
                 Log.i("Device", "pairing successful, adding to trusted devices list")
+                WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRED, context.getString(R.string.weld_log_paired, name)) // Weld
 
                 hidePairingNotification()
 
@@ -235,6 +237,7 @@ class Device : PacketReceiver {
             }
 
             override fun pairingFailed(error: String) {
+                WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_failed, name, error)) // Weld
                 hidePairingNotification()
                 pairingCallbacks.forEach { it.pairingFailed(error) }
             }
@@ -242,6 +245,7 @@ class Device : PacketReceiver {
             override fun unpaired(device: Device) {
                 assert(device == this@Device)
                 Log.i("Device", "unpaired, removing from trusted devices list")
+                WeldMessageLog.event(context, WeldMessageLog.Topic.UNPAIRED, context.getString(R.string.weld_log_unpaired, name)) // Weld
                 TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
 
                 notifyPluginsOfDeviceUnpaired(context, deviceInfo.id)
@@ -375,6 +379,10 @@ class Device : PacketReceiver {
         if (hasChanges || links.size == 1) {
             reloadPluginsFromSettings()
         }
+        // Weld: in the app's history - for paired devices only, not every phone on the network.
+        if (links.size == 1 && isPaired) {
+            WeldMessageLog.event(context, WeldMessageLog.Topic.CONNECTED, context.getString(R.string.weld_log_connected, name))
+        }
 
         _isReachableFlow.value = isReachable
     }
@@ -390,6 +398,7 @@ class Device : PacketReceiver {
             "removeLink: ${link.linkProvider.name} -> $name active links: ${links.size}"
         )
         if (links.isEmpty()) {
+            if (isPaired) WeldMessageLog.event(context, WeldMessageLog.Topic.DISCONNECTED, context.getString(R.string.weld_log_disconnected, name)) // Weld
             reloadPluginsFromSettings()
             val unsent = synchronized(sendChannel) {
                 sendCoroutine?.cancel(CancellationException("Device disconnected"))

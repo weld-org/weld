@@ -34,10 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,7 +71,7 @@ import org.kde.kdeconnect_tp.R
 @Composable
 fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
     val undoLabel = stringResource(R.string.undo)
     val deletedLabel = stringResource(R.string.custom_device_deleted)
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
@@ -84,9 +80,7 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
         viewModel.uiEvents.collect { event ->
             when (event) {
                 is UiEvent.ShowUndoSnackbar -> {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    val result = snackbarHostState.showSnackbar(deletedLabel, undoLabel, duration = SnackbarDuration.Long)
-                    if (result == SnackbarResult.ActionPerformed) viewModel.restoreDevice(event.deletedHost)
+                    snackbar.show(deletedLabel, undoLabel) { viewModel.restoreDevice(event.deletedHost) }
                 }
             }
         }
@@ -142,7 +136,7 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
                 }
             }
         }
-        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
+        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
     }
 
     if (uiState.dialogState != DialogState.Hidden) {

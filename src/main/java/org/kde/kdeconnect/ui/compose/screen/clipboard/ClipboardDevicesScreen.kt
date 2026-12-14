@@ -71,8 +71,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
@@ -181,8 +179,7 @@ fun ClipboardDevicesPageContent(
     header: @Composable (isEmpty: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
+    val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
     // Bottom inset includes the floating bottom bar (WeldBottomNav), so content can scroll under
     // it and still end clear of it.
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
@@ -214,12 +211,9 @@ fun ClipboardDevicesPageContent(
                 val pinning = device.deviceId !in options.pinned
                 options = options.togglePin(device)
                 DeviceListOptions.save(context, options)
-                coroutineScope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar(
-                        context.getString(if (pinning) R.string.weld_devices_toast_pinned else R.string.weld_devices_toast_unpinned, device.name),
-                    )
-                }
+                snackbar.show(
+                    context.getString(if (pinning) R.string.weld_devices_toast_pinned else R.string.weld_devices_toast_unpinned, device.name),
+                )
             },
             onOpenDevice = onOpenDevice,
             selectedDeviceId = selectedDeviceId,
@@ -234,11 +228,7 @@ fun ClipboardDevicesPageContent(
                     context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
                 }
             },
-            onMessage = { message -> coroutineScope.launch {
-                // The latest action replaces any message still showing, rather than queueing behind it.
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(message)
-            } },
+            onMessage = { message -> snackbar.show(message) },
         )
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -283,8 +273,8 @@ fun ClipboardDevicesPageContent(
             )
         }
         // On the side away from the device rows, so they stay visible and tappable.
-        SnackbarHost(
-            snackbarHostState,
+        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(
+            snackbar,
             if (fromBottom) Modifier.align(Alignment.TopCenter) else Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset),
         )
     }
@@ -913,15 +903,8 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
     // Confirms what a toggle tap in the list below actually did ("Clipboard sharing turned off
     // for <device>") - there's no other feedback for that otherwise, since the toggle's own
     // visual state change is easy to miss in a list that can already be re-polling/animating.
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
-    val showMessage: (String) -> Unit = { message ->
-        coroutineScope.launch {
-                // The latest action replaces any message still showing, rather than queueing behind it.
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(message)
-            }
-    }
+    val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
+    val showMessage: (String) -> Unit = { message -> snackbar.show(message) }
 
     // Lets the card be dragged by its title bar - plain Compose offset, not a WindowManager move:
     // the overlay's own window already spans the full screen (it has to, for the scrim/dimming),
@@ -1033,8 +1016,8 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
+        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(
+            snackbar,
             modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(bottom = 16.dp),
         )
     }
