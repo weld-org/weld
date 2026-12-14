@@ -13,6 +13,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.Snackbar
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -52,13 +58,16 @@ class WeldSnackbarState internal constructor(
 ) {
     /** A finger is on it: its time doesn't run out meanwhile. */
     internal var held = false
+    /** The message showing asked to be at the top (eg. the Devices list stacked from the bottom). */
+    internal var atTop by androidx.compose.runtime.mutableStateOf(false)
     private var job: Job? = null
 
-    fun show(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    fun show(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null, top: Boolean = false) {
         WeldMessageLog.message(context, message)
         job?.cancel()
         host.currentSnackbarData?.dismiss()
         held = false
+        atTop = top
         job = scope.launch {
             val timer = launch {
                 var left = if (actionLabel != null) SHOWN_WITH_ACTION_MS else SHOWN_MS
@@ -81,11 +90,63 @@ class WeldSnackbarState internal constructor(
     }
 }
 
+/**
+ * The app's messages: one for all its pages, shown by [installWeldSnackbarLayer] over them all,
+ * so a message stays up when the page changes (eg. "Pairing request sent" while going from the
+ * Devices list to the device's page) rather than going with the page that showed it.
+ */
+object WeldSnackbar {
+    val shared: WeldSnackbarState by lazy {
+        WeldSnackbarState(SnackbarHostState(), kotlinx.coroutines.MainScope(), org.kde.kdeconnect.KdeConnect.getInstance().applicationContext)
+    }
+}
+
+/** The app's messages ([WeldSnackbar.shared]). */
 @Composable
-fun rememberWeldSnackbar(): WeldSnackbarState {
+fun rememberWeldSnackbar(): WeldSnackbarState = WeldSnackbar.shared
+
+/** Messages of a window of their own (the floating popup), shown by its own [WeldSnackbarHost]. */
+@Composable
+fun rememberLocalWeldSnackbar(): WeldSnackbarState {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current.applicationContext
     return remember { WeldSnackbarState(SnackbarHostState(), scope, context) }
+}
+
+/**
+ * Lays the app's messages over all of [activity]'s pages: a see-through layer (taps go through
+ * it, except on a message), above the bottom bar ([bottomClearance], in px, the bar's height with
+ * the navigation bar) or, when asked, just under the toolbar.
+ */
+fun installWeldSnackbarLayer(activity: androidx.appcompat.app.AppCompatActivity, bottomClearance: () -> Int) {
+    val root = activity.findViewById<android.widget.FrameLayout>(android.R.id.content) ?: return
+    val layer = androidx.compose.ui.platform.ComposeView(activity).apply {
+        setContent {
+            org.kde.kdeconnect.ui.compose.KdeTheme(activity) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val state = WeldSnackbar.shared
+                val nav = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density)
+                val bottom = with(density) { maxOf(nav, bottomClearance()).toDp() }
+                val toolbar = with(density) { (activity.supportActionBar?.height ?: 0).toDp() }
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                        .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.displayCutout),
+                ) {
+                    WeldSnackbarHost(
+                        state,
+                        if (state.atTop) {
+                            androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = toolbar)
+                        } else {
+                            androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = bottom)
+                        },
+                    )
+                }
+            }
+        }
+    }
+    root.addView(layer, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
 }
 
 /** Where [state]'s messages show. */

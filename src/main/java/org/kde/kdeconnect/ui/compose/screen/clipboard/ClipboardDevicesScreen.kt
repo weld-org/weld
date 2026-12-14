@@ -219,6 +219,8 @@ fun ClipboardDevicesPageContent(
                 DeviceListOptions.save(context, options)
                 snackbar.show(
                     context.getString(if (pinning) R.string.weld_devices_toast_pinned else R.string.weld_devices_toast_unpinned, device.name),
+                    // On the side away from the device rows, so they stay visible and tappable.
+                    top = fromBottom,
                 )
             },
             onOpenDevice = onOpenDevice,
@@ -235,7 +237,7 @@ fun ClipboardDevicesPageContent(
                     context.startActivity(PluginSettingsActivity.createIntent(context, device.deviceId, pluginKey))
                 }
             },
-            onMessage = { message -> snackbar.show(message) },
+            onMessage = { message -> snackbar.show(message, top = fromBottom) },
         )
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -279,11 +281,6 @@ fun ClipboardDevicesPageContent(
                 onDismiss = onCloseOptions,
             )
         }
-        // On the side away from the device rows, so they stay visible and tappable.
-        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(
-            snackbar,
-            if (fromBottom) Modifier.align(Alignment.TopCenter) else Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset),
-        )
     }
 }
 
@@ -1025,7 +1022,7 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
     // Confirms what a toggle tap in the list below actually did ("Clipboard sharing turned off
     // for <device>") - there's no other feedback for that otherwise, since the toggle's own
     // visual state change is easy to miss in a list that can already be re-polling/animating.
-    val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
+    val snackbar = org.kde.kdeconnect.ui.compose.components.rememberLocalWeldSnackbar()
     val showMessage: (String) -> Unit = { message -> snackbar.show(message) }
 
     // Lets the card be dragged by its title bar - plain Compose offset, not a WindowManager move:

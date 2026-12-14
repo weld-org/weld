@@ -162,6 +162,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             },
         )
 
+        // Weld: the app's messages, over every page (they stay when the page changes).
+        org.kde.kdeconnect.ui.compose.components.installWeldSnackbarLayer(this) { bottomNav?.bottomClearance?.intValue ?: 0 }
+
         // Note: The preference changed listener should be registered before getting the name, because getting
         // it can trigger a background fetch from the internet that will eventually update the preference
         PreferenceManager.getDefaultSharedPreferences(this).registerOnSharedPreferenceChangeListener(this)

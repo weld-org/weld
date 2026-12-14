@@ -447,12 +447,6 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 onDismiss = { showingEncryptionInfo = false },
             )
         }
-        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(
-            snackbar,
-            androidx.compose.ui.Modifier
-                .align(androidx.compose.ui.Alignment.BottomCenter)
-                .padding(bottom = org.kde.kdeconnect.extensions.safeDrawingBottomPadding().calculateBottomPadding()),
-        )
         }
         }
     }

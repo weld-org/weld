@@ -168,6 +168,9 @@ class WeldBottomNav private constructor(
 
     /** Full height of the bar's view, fade included, measured from the bottom of the screen. */
     private var barHeight = 0
+    /** The bar's height (navigation bar included) while it's at the bottom, as state: the app's
+     * messages keep above it (see installWeldSnackbarLayer). 0 with the rail. */
+    val bottomClearance = androidx.compose.runtime.mutableIntStateOf(0)
 
     // Where each tab was last left, so switching away and back returns there instead of to the
     // tab's top level. Controls has no sub-pages inside this screen, so nothing to remember.
@@ -525,6 +528,7 @@ class WeldBottomNav private constructor(
         barView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (v.height != barHeight) {
                 barHeight = v.height
+                bottomClearance.intValue = v.height
                 contentView.post { ViewCompat.requestApplyInsets(contentView) }
             }
         }

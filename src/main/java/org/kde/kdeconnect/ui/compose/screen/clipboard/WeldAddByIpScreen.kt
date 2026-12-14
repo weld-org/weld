@@ -80,7 +80,7 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
         viewModel.uiEvents.collect { event ->
             when (event) {
                 is UiEvent.ShowUndoSnackbar -> {
-                    snackbar.show(deletedLabel, undoLabel) { viewModel.restoreDevice(event.deletedHost) }
+                    snackbar.show(deletedLabel, undoLabel, onAction = { viewModel.restoreDevice(event.deletedHost) })
                 }
             }
         }
@@ -136,7 +136,6 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
                 }
             }
         }
-        org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset))
     }
 
     if (uiState.dialogState != DialogState.Hidden) {
