@@ -1013,6 +1013,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item quantity="one">%d entry removed</item>
         <item quantity="other">%d entries removed</item>
     </plurals>
+    <string name="settings_search_draggable_title">Move the search button</string>
+    <string name="settings_search_draggable_summary">Drag the bar\'s search button up or down: raised, the bar narrows and its tabs come closer</string>
     <string name="weld_history_copy">Copy</string>
     <string name="weld_history_copied">Copied</string>
     <string name="weld_history_search">Search history</string>

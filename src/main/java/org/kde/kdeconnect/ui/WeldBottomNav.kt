@@ -18,6 +18,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -136,6 +140,9 @@ import org.kde.kdeconnect_tp.R
 /** The bar's distance from the screen's sides, without and with the search button. */
 private val BAR_INSET = 32.dp
 private val SEARCH_BAR_INSET = 26.dp
+private val SEARCH_BUTTON_SIZE = 52.dp
+/** Room added above the bar with the search button raised all the way (half the button). */
+private val SEARCH_LIFT_ROOM = 22.dp
 
 /** Room around the search button for its shadow while it fades in or out. */
 private val SEARCH_SHADOW_ROOM = 20.dp
@@ -164,6 +171,11 @@ class WeldBottomNav private constructor(
     private var extraEntries by mutableStateOf<List<ExtraEntry>>(emptyList())
     /** Settings > Search button in the bar: the search's round button between the tabs. */
     private var searchInBar by mutableStateOf(WeldSettings.isSearchInBar(activity))
+    /** Settings: the search button can be dragged up and down along the bar ([searchLift]). */
+    private var searchDraggable by mutableStateOf(WeldSettings.isSearchDraggable(activity))
+    /** How far up the search button sits: 0 in the bar's middle, 1 its centre on the bar's top
+     * edge. Kept between launches. */
+    private var searchLift by androidx.compose.runtime.mutableFloatStateOf(WeldSettings.searchLift(activity))
     private var active = true
 
     /** Full height of the bar's view, fade included, measured from the bottom of the screen. */
@@ -401,6 +413,7 @@ class WeldBottomNav private constructor(
     /** Re-reads Settings > Search button in the bar: shows or hides it, and the toolbar's
      * magnifier with it (search is in one place or the other, never both). */
     fun searchPlacementChanged() {
+        searchDraggable = WeldSettings.isSearchDraggable(activity)
         val inBar = WeldSettings.isSearchInBar(activity)
         if (inBar == searchInBar) return
         val animated = WeldSettings.isAnimationsEnabled(activity)
@@ -831,7 +844,7 @@ class WeldBottomNav private constructor(
                     shrinkVertically(tween(320, delayMillis = 120, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically, clip = false),
                 modifier = Modifier.shadowRoom(SEARCH_SHADOW_ROOM),
             ) {
-                Box(Modifier.padding(start = SEARCH_SHADOW_ROOM, end = SEARCH_SHADOW_ROOM, top = SEARCH_SHADOW_ROOM, bottom = 16.dp + SEARCH_SHADOW_ROOM)) { SearchButton() }
+                Box(Modifier.padding(start = SEARCH_SHADOW_ROOM, end = SEARCH_SHADOW_ROOM, top = SEARCH_SHADOW_ROOM, bottom = 16.dp + SEARCH_SHADOW_ROOM)) { SearchButton(travelPx = 0f) }
             }
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -900,9 +913,25 @@ class WeldBottomNav private constructor(
     @Composable
     private fun Bar() {
         val showSearch = searchInBar && extraEntries.isEmpty()
+        val animated = remember { WeldSettings.isAnimationsEnabled(activity) }
+        // Dragged up (see [searchLift]) it's partly out of the bar: the bar narrows along with it,
+        // back to its width without the button, the tabs closer together.
+        val lift = if (searchDraggable) searchLift else 0f
         // A touch wider with the search button, growing and shrinking along with it - only a
         // touch, so the tabs hardly move.
-        val sideInset by animateDpAsState(if (showSearch) SEARCH_BAR_INSET else BAR_INSET, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "barInset")
+        val sideInset by animateDpAsState(
+            if (showSearch) androidx.compose.ui.unit.lerp(SEARCH_BAR_INSET, BAR_INSET, lift) else BAR_INSET,
+            if (animated) spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow) else androidx.compose.animation.core.snap(),
+            label = "barInset",
+        )
+        var surfaceHeight by remember { mutableIntStateOf(0) }
+        // Room above the bar for a raised button (and its shadow), so it's never cut off - and
+        // the pages' content keeps clear of it.
+        val headroom by animateDpAsState(
+            if (showSearch) SEARCH_LIFT_ROOM * lift else 0.dp,
+            if (animated) spring(stiffness = Spring.StiffnessMedium) else androidx.compose.animation.core.snap(),
+            label = "searchHeadroom",
+        )
         // Icon and label sit centred in their tab, search button or not: the highlight reaches
         // as far on both sides of them (partly under the search button) rather than further
         // towards the middle.
@@ -919,7 +948,7 @@ class WeldBottomNav private constructor(
                         1f to background,
                     ),
                 )
-                .padding(top = 24.dp)
+                .padding(top = 24.dp + headroom)
                 .navigationBarsPadding()
                 .padding(start = sideInset, end = sideInset, bottom = 12.dp),
         ) {
@@ -931,7 +960,10 @@ class WeldBottomNav private constructor(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().weldShadow(RoundedCornerShape(28.dp), 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weldShadow(RoundedCornerShape(28.dp), 12.dp)
+                    .onSizeChanged { surfaceHeight = it.height },
             ) {
                 val tabCount = if (extraEntries.isEmpty()) 2 else 3
                 // What's highlighted follows the page on screen (see [shownTab]); what a tap does
@@ -960,9 +992,14 @@ class WeldBottomNav private constructor(
                 exit = scaleOut(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) +
                     fadeOut(tween(260, delayMillis = 60)),
                 // Room for its shadow in the fade's layer, so the shadow comes and goes with it.
-                modifier = Modifier.align(Alignment.Center).shadowRoom(SEARCH_SHADOW_ROOM),
+                // Centred on the bar (the room above it is padding), raised by [lift]: at 1 its
+                // centre on the bar's top edge.
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset { androidx.compose.ui.unit.IntOffset(0, (-lift * surfaceHeight / 2f).roundToInt()) }
+                    .shadowRoom(SEARCH_SHADOW_ROOM),
             ) {
-                Box(Modifier.padding(SEARCH_SHADOW_ROOM)) { SearchButton() }
+                Box(Modifier.padding(SEARCH_SHADOW_ROOM)) { SearchButton(travelPx = surfaceHeight / 2f) }
             }
         }
     }
@@ -973,7 +1010,7 @@ class WeldBottomNav private constructor(
      * a small turn and a ring ripples out from the button as the search opens.
      */
     @Composable
-    private fun SearchButton() {
+    private fun SearchButton(travelPx: Float) {
         val colors = MaterialTheme.colorScheme
         val haptics = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
@@ -1001,7 +1038,7 @@ class WeldBottomNav private constructor(
             // A rim in the bar's own colour sets it apart from the tab pill it partly covers.
             border = BorderStroke(3.dp, colors.surfaceContainerHigh),
             modifier = Modifier
-                .size(52.dp)
+                .size(SEARCH_BUTTON_SIZE)
                 .drawBehind {
                     // The ring rippling out after a tap (drawn outside the button's bounds).
                     val p = pulse.value
@@ -1020,6 +1057,23 @@ class WeldBottomNav private constructor(
                 // Painted, not cast: it fades and scales in with the button when the button
                 // appears, rather than popping in boxed once the button has settled.
                 .weldShadow(CircleShape) { elevation }
+                // Dragged up or down (Settings), it slides along the bar - from its middle to its
+                // top edge - and stays where it's let go; a tick at either end.
+                .then(
+                    if (!searchDraggable || travelPx <= 0f) Modifier else Modifier.pointerInput(travelPx) {
+                        detectVerticalDragGestures(
+                            onDragEnd = { WeldSettings.setSearchLift(activity, searchLift) },
+                            onDragCancel = { WeldSettings.setSearchLift(activity, searchLift) },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            val before = searchLift
+                            searchLift = (searchLift - dragAmount / travelPx).coerceIn(0f, 1f)
+                            if (before != searchLift && (searchLift == 0f || searchLift == 1f)) {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
+                        }
+                    },
+                )
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     scope.launch {

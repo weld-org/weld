@@ -54,7 +54,20 @@ object WeldSettings {
     fun isSearchInBar(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SEARCH_IN_BAR, false)
 
-    /** Devices page: section headings (Pinned, Connected, ...) over the groups of devices. */
+    private const val KEY_SEARCH_DRAGGABLE = "weld_search_draggable"
+    private const val KEY_SEARCH_LIFT = "weld_search_lift"
+
+    /** The bar's search button can be dragged up and down along the bar. */
+    fun isSearchDraggable(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SEARCH_DRAGGABLE, true)
+
+    /** Where it was left: 0 in the bar's middle, 1 its centre on the bar's top edge. */
+    fun searchLift(context: Context): Float =
+        PreferenceManager.getDefaultSharedPreferences(context).getFloat(KEY_SEARCH_LIFT, 0f).coerceIn(0f, 1f)
+
+    fun setSearchLift(context: Context, value: Float) =
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putFloat(KEY_SEARCH_LIFT, value).apply()
+
     /** Sideways and on wide screens: the tabs' rail on the right of the screen instead of the left. */
     fun isRailOnRight(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_RAIL_ON_RIGHT, false)
@@ -330,6 +343,16 @@ object WeldSettings {
                     setSummary(R.string.settings_search_in_bar_summary)
                     setOnPreferenceChangeListener { _, _ ->
                         // After the value is saved, so the bar reads the new one.
+                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
+                        true
+                    }
+                })
+                add(Group.APPEARANCE to SwitchPreference(context).apply {
+                    key = KEY_SEARCH_DRAGGABLE
+                    setDefaultValue(true)
+                    setTitle(R.string.settings_search_draggable_title)
+                    setSummary(R.string.settings_search_draggable_summary)
+                    setOnPreferenceChangeListener { _, _ ->
                         fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
                         true
                     }
