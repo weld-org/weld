@@ -31,6 +31,8 @@ object WeldClipboardFiles {
 
     /** The desktop's own default limit (maxClipboardFileSizeMB). */
     const val MAX_BYTES = 50L * 1024 * 1024
+    /** Files from a PC kept (the newest), so a keyboard's paste suggestion still finds one it showed a moment ago. */
+    private const val KEEP_RECEIVED = 3
 
     private val ownAuthority = BuildConfig.APPLICATION_ID + ".fileprovider"
     private val io = Executors.newSingleThreadExecutor()
@@ -115,10 +117,11 @@ object WeldClipboardFiles {
                     return@execute
                 }
                 val fileName = safeName(np.getStringOrNull("filename"), null)
-                val file = File(freshDir(context, "in"), fileName)
+                val file = File(freshDir(context, "in", keep = KEEP_RECEIVED), fileName)
                 if (!copyLimited(input, file, np.payloadSize)) return@execute
                 val uri = FileProvider.getUriForFile(context, ownAuthority, file)
                 Log.d(TAG, "Clipboard file from a PC: received ${file.length()} bytes")
+                grantToKeyboard(context, uri)
                 done(uri, fileName)
             } catch (t: Throwable) {
                 Log.w(TAG, "Clipboard file from a PC: receive failed", t)
@@ -154,12 +157,31 @@ object WeldClipboardFiles {
         return true
     }
 
-    /** cache/clipboard/[which], emptied: only the latest file per direction is kept. */
-    private fun freshDir(context: Context, which: String): File =
+    /** cache/clipboard/[which], emptied but for its [keep] newest files. */
+    private fun freshDir(context: Context, which: String, keep: Int = 0): File =
         File(File(context.cacheDir, "clipboard"), which).apply {
-            listFiles()?.forEach { it.delete() }
+            listFiles()?.sortedByDescending { it.lastModified() }?.drop(keep)?.forEach { it.delete() }
             mkdirs()
         }
+
+    /**
+     * Lets the keyboard read a file Weld puts on the clipboard, for as long as Weld runs. Android
+     * only lends it access while that clip is the current one; keyboards with a paste suggestion
+     * (eg. FUTO's) keep showing it a moment longer, and tapping it then passes on a file they can
+     * no longer read - FUTO crashes on that. A grant from Weld, the file's owner, doesn't end
+     * with the clip, and the last few files are kept for it ([KEEP_RECEIVED]).
+     */
+    private fun grantToKeyboard(context: Context, uri: Uri) {
+        try {
+            val keyboard = android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD,
+            )?.substringBefore('/') ?: return
+            context.grantUriPermission(keyboard, uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Couldn't let the keyboard read the clipboard file", t)
+        }
+    }
 
     /** A file name with no path in it; made up from the MIME type when there's none. */
     private fun safeName(name: String?, mime: String?): String {
