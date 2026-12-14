@@ -1048,6 +1048,8 @@ fun ClipboardDevicesScreen(onClose: () -> Unit) {
 /** What a row's power button shows, and what tapping it does. */
 /** How long a row takes to show a new state (colours, text, icon). */
 private const val STATE_CHANGE_MS = 450
+// How long an unreachable device's button shows the "?" after searching again found nothing.
+private const val NOT_FOUND_SHOWN_MS = 2600L
 
 internal enum class DeviceState { ACTIVE, PAUSED, UNPAIRED, PAIRING, PAIR_REQUEST, UNREACHABLE }
 
@@ -1093,6 +1095,8 @@ private fun DeviceRow(
     var pairTick by remember { mutableIntStateOf(0) }
     // While the reachability check for an unreachable device runs (its button spins).
     var checking by remember { mutableStateOf(false) }
+    // Searching again didn't find it: its button shows a "?" for a moment.
+    var notFound by remember { mutableStateOf(false) }
     val rowScope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION") pairTick
     val state = when {
@@ -1182,6 +1186,7 @@ private fun DeviceRow(
             iconSize = iconSize,
             busy = checking,
             failed = WeldPairing.recentlyFailed(device.deviceId),
+            notFound = notFound,
             onClick = {
                 when (state) {
                     DeviceState.ACTIVE, DeviceState.PAUSED -> {
@@ -1221,11 +1226,18 @@ private fun DeviceRow(
                     // Search the network and check its (last known) address; say what was found.
                     DeviceState.UNREACHABLE -> if (!checking) {
                         checking = true
+                        notFound = false
                         rowScope.launch {
                             val result = WeldReachability.check(context, device)
                             checking = false
                             pairTick++
                             onMessage(WeldReachability.message(context, device, result))
+                            val found = result.first == WeldReachability.Result.CONNECTED || result.first == WeldReachability.Result.ANSWERS
+                            if (!found) {
+                                notFound = true
+                                kotlinx.coroutines.delay(NOT_FOUND_SHOWN_MS)
+                                notFound = false
+                            }
                         }
                     }
                 }
@@ -1590,17 +1602,21 @@ private fun DeviceRow(
  * when not reachable. While a request waits for the other device, a ring spins around it.
  * Without [onClick] it's only an indicator. [busy] spins the ring too (eg. while searching).
  * [failed]: a pairing request just failed - for a moment the ring turns red around a "!", then
- * it's the pair button again. Connected, it glows softly, slowly breathing - see [activeGlow];
+ * it's the pair button again. [notFound]: searching again found nothing - for a moment an amber
+ * "?" with a puzzled tilt, then the power button again. Connected, it glows softly, slowly breathing - see [activeGlow];
  * ready to pair, a faint light travels round its ring - see [linkSpark]. Each change of [nudge]
  * draws the eye to it: a pop and a ring spreading out (eg. tapping "Pair to unlock" points here). */
 @Composable
-internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false, nudge: Int = 0) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false, notFound: Boolean = false, nudge: Int = 0) {
     val colors = MaterialTheme.colorScheme
     // In light mode a soft tint with the symbol in the deep colour - a tonal button, light on the
     // page; on a dark page the full colour, which a light page made too heavy.
     val light = colors.surface.luminance() > 0.5f
     val showFailed = failed && state == DeviceState.UNPAIRED
-    val (container, content) = if (showFailed) Color.Transparent to colors.error else when (state) {
+    val showNotFound = notFound && state == DeviceState.UNREACHABLE && !busy
+    // Amber, but outlined: a filled amber button means Paused.
+    val amber = if (light) Color(0xFFB26A00) else Color(0xFFFFB74D)
+    val (container, content) = if (showFailed) Color.Transparent to colors.error else if (showNotFound) Color.Transparent to amber else when (state) {
         DeviceState.ACTIVE -> if (light) Color(0xFFC9EBCB) to Color(0xFF1E7B34) else Color(0xFF43A047) to Color.White
         DeviceState.PAUSED -> if (light) Color(0xFFFFE3A3) to Color(0xFF6E4E00) else Color(0xFFFFB300) to Color(0xFF3E2C00)
         DeviceState.UNPAIRED, DeviceState.PAIRING -> Color.Transparent to colors.primary
@@ -1608,7 +1624,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         DeviceState.UNREACHABLE -> colors.surfaceVariant to colors.outline
     }
     val description = stringResource(
-        if (showFailed) R.string.weld_pairing_failed_mark else when (state) {
+        if (showFailed) R.string.weld_pairing_failed_mark else if (showNotFound) R.string.weld_device_not_found_mark else when (state) {
             DeviceState.ACTIVE -> R.string.weld_device_action_pause
             DeviceState.PAUSED -> R.string.weld_device_action_resume
             DeviceState.UNPAIRED -> R.string.weld_device_action_pair
@@ -1619,6 +1635,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     )
     val icon = when {
         showFailed -> R.drawable.ic_weld_priority_24dp
+        showNotFound -> R.drawable.ic_weld_question_24dp
         state == DeviceState.UNPAIRED || state == DeviceState.PAIRING || state == DeviceState.PAIR_REQUEST -> R.drawable.ic_weld_pair_24dp
         else -> R.drawable.ic_weld_power_24dp
     }
@@ -1626,6 +1643,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     val borderColor by animateColorAsState(
         when {
             showFailed -> colors.error
+            showNotFound -> amber
             state == DeviceState.UNPAIRED -> colors.primary
             state == DeviceState.PAIRING -> colors.primary.copy(alpha = 0.25f)
             // Connected: with no shadow under it (the glow lifts it), a rim in its own green
@@ -1675,6 +1693,25 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
         ring.snapTo(0f)
     }
+    // Not found: the "?" pops in, the button tilts its head one way then the other - a puzzled
+    // "hm?", not the "no" of a failed pairing's shake - and an amber ring spreads out once.
+    val tilt = remember { Animatable(0f) }
+    LaunchedEffect(showNotFound) {
+        if (!showNotFound) return@LaunchedEffect
+        launch {
+            pop.snapTo(0.55f)
+            pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow))
+        }
+        launch {
+            tilt.snapTo(0f)
+            tilt.animateTo(-14f, tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            tilt.animateTo(10f, tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            tilt.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow))
+        }
+        ring.snapTo(0.001f)
+        ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        ring.snapTo(0f)
+    }
     LaunchedEffect(nudge) {
         if (nudge == 0) return@LaunchedEffect
         launch {
@@ -1687,6 +1724,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     }
     val ringColor = when {
         showFailed -> colors.error
+        showNotFound -> amber
         containerColor.alpha < 0.5f -> borderColor
         else -> containerColor
     }
@@ -1757,6 +1795,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         modifier = Modifier.size(size).graphicsLayer {
             val t = shake.value
             if (t < 1f) translationX = kotlin.math.sin(t * 6f * kotlin.math.PI.toFloat()) * (1f - t) * 3.dp.toPx()
+            rotationZ = tilt.value
         }.activeGlow(state == DeviceState.ACTIVE, light).linkSpark(state == DeviceState.UNPAIRED && !showFailed, light).drawBehind {
             val r = ring.value
             if (r > 0f) {

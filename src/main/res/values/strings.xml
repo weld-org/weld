@@ -218,6 +218,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_device_action_resume">Resume all features</string>
     <string name="weld_device_action_pair">Pair</string>
     <string name="weld_device_action_search">Search again</string>
+    <string name="weld_device_not_found_mark">Not found</string>
     <string name="weld_pairing_tap_to_pair">Tap the link button to send a pairing request</string>
     <string name="weld_pairing_info_title">About pairing</string>
     <string name="weld_pairing_failed_mark">Pairing failed. Tap to try again</string>
