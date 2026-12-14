@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -102,8 +104,28 @@ fun WeldPairingScreen(
     // The step's buttons are felt as they're pressed.
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val felt = { action: () -> Unit -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); action() } }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // "Pair to unlock" pointing at the pair button: scrolled back up to it first, if it's out of
+    // sight (sideways, the page is short).
+    // The button's pop and ring wait until it's back in view, or they'd play out unseen.
+    var shownNudge by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(pairNudge) }
+    androidx.compose.runtime.LaunchedEffect(pairNudge) {
+        if (pairNudge > 0 && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            listState.animateScrollToItem(0)
+        }
+        shownNudge = pairNudge
+    }
+    // What part of the screen the page shows, clear of the bottom bar: the locked preview's pill
+    // keeps to the part of its card in view.
+    val viewport = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<Float, Float>?>(null) }
+    val bottomInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { bottomInset.toPx() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalLockedPreviewViewport provides viewport) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().onGloballyPositioned {
+            val b = it.boundsInRoot()
+            viewport.value = b.top to (b.bottom - bottomInsetPx)
+        },
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -136,7 +158,7 @@ fun WeldPairingScreen(
                         busy = isRefreshing,
                         failed = pairingFailed,
                         notFound = searchFoundNothing,
-                        nudge = pairNudge,
+                        nudge = shownNudge,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -254,6 +276,7 @@ fun WeldPairingScreen(
         }
 
         below()
+    }
     }
 }
 

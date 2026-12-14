@@ -82,6 +82,10 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.delay
@@ -580,10 +584,15 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: ()
     item(key = "lockedFeatures") {
         val colors = MaterialTheme.colorScheme
         val label = androidx.compose.ui.res.pluralStringResource(R.plurals.weld_device_locked_features, features.size, features.size)
+        // Where the card is on screen (its top and bottom), as the page scrolls: the pill keeps to
+        // the part of it in view - see [unlockPillTop].
+        val cardSpan = remember { androidx.compose.runtime.mutableStateOf<Pair<Float, Float>?>(null) }
+        val visibleArea = LocalLockedPreviewViewport.current
         Box(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
+                .onGloballyPositioned { val b = it.boundsInRoot(); cardSpan.value = b.top to b.bottom }
                 .clearAndSetSemantics { contentDescription = label },
         ) {
             // The card and its shadow fade out together towards the bottom, through a mask on a
@@ -687,19 +696,15 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: ()
             }
             val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val unlockInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            // Sideways the card's middle is below the fold: the pill would be reached only by
-            // scrolling the pair button it points at out of sight. There it sits under the card's
-            // heading instead, both on screen together.
-            val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
-                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            var pillHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             Surface(
                 shape = CircleShape,
                 color = colors.secondaryContainer,
                 contentColor = colors.onSecondaryContainer,
                 modifier = Modifier
-                    .then(
-                        if (landscape) Modifier.align(Alignment.TopCenter).padding(top = LOCKED_PILL_TOP_LANDSCAPE) else Modifier.align(Alignment.Center),
-                    )
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { pillHeight = it.height }
+                    .offset { IntOffset(0, unlockPillTop(cardSpan.value, visibleArea.value, pillHeight)) }
                     .pressScale(unlockInteraction, pressedScale = 0.95f)
                     .weldShadow(CircleShape, 4.dp)
                     .clip(CircleShape)
@@ -720,8 +725,31 @@ fun LazyListScope.weldLockedFeaturesPreview(features: List<String>, onUnlock: ()
 /** Room around the locked preview card for its shadow, inside the layer that fades it out. */
 private val LOCKED_PREVIEW_SHADOW_ROOM = 16.dp
 
-/** The unlock pill's place in landscape: just under the card's heading row. */
-private val LOCKED_PILL_TOP_LANDSCAPE = 84.dp
+/**
+ * The page's visible area (top and bottom on screen, clear of the bottom bar), set by the page
+ * showing [weldLockedFeaturesPreview]; null where it isn't known (the pill then sits mid-card).
+ */
+val LocalLockedPreviewViewport = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.State<Pair<Float, Float>?>> {
+    androidx.compose.runtime.mutableStateOf(null)
+}
+
+/**
+ * Where the unlock pill goes in its card ([card]: the card's top and bottom on screen): the
+ * middle of the part of the card in view, so it's there without scrolling - sideways, near the
+ * pair button it points at - and moves along as the page scrolls, never out of the card, nor
+ * onto its faded-out lower part.
+ */
+private fun androidx.compose.ui.unit.Density.unlockPillTop(card: Pair<Float, Float>?, view: Pair<Float, Float>?, pillHeight: Int): Int {
+    if (card == null) return 0
+    val (top, bottom) = card
+    val height = bottom - top
+    val shownTop = (view?.first ?: top).coerceAtLeast(top) - top
+    val shownBottom = (view?.second ?: bottom).coerceAtMost(bottom) - top
+    val margin = 72.dp.toPx() // below the card's heading row
+    val lowest = height * 0.62f - pillHeight / 2f // where the card has mostly faded out
+    val centre = ((shownTop + shownBottom) / 2f).coerceIn(margin + pillHeight / 2f, lowest.coerceAtLeast(margin + pillHeight / 2f))
+    return (centre - pillHeight / 2f).toInt()
+}
 
 /** Enough rows to read as a list, few enough to keep it a glimpse. */
 private const val LOCKED_PREVIEW_ROWS = 5
