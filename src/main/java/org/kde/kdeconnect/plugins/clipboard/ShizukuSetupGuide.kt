@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -443,12 +442,7 @@ private fun InfoButton(title: String, text: String) {
         )
     }
     if (shown) {
-        AlertDialog(
-            onDismissRequest = { shown = false },
-            title = { Text(title) },
-            text = { Text(text) },
-            confirmButton = { TextButton(onClick = { shown = false }) { Text(stringResource(android.R.string.ok)) } },
-        )
+        org.kde.kdeconnect.ui.compose.components.WeldInfoDialog(title, text, onDismiss = { shown = false })
     }
 }
 

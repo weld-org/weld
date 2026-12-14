@@ -7,7 +7,6 @@
 package org.kde.kdeconnect.ui.compose.screen.device
 
 import androidx.compose.foundation.verticalScroll
-import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -21,13 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.getSystemService
 import org.kde.kdeconnect_tp.R
+import androidx.compose.foundation.clickable
 
 /**
  * Weld's encryption info (upstream shows the same facts as one paragraph): each certificate's
@@ -55,27 +53,17 @@ fun WeldEncryptionInfoDialog(
     protocolVersion: Int,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.encryption_info_title)) },
-        text = {
-            // Sideways it doesn't fit: scrolls, its edges fading where there's more.
-            val scroll = androidx.compose.foundation.rememberScrollState()
-            Column(
-                Modifier.scrollEdgeFade(scroll).verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Fingerprint(stringResource(R.string.weld_encryption_this_device), ownHash)
-                Fingerprint(deviceName, remoteHash)
-                Text(
-                    "${stringResource(R.string.protocol_version)} $protocolVersion",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
+    org.kde.kdeconnect.ui.compose.components.WeldInfoDialog(stringResource(R.string.encryption_info_title), onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Fingerprint(stringResource(R.string.weld_encryption_this_device), ownHash)
+            Fingerprint(deviceName, remoteHash)
+            Text(
+                "${stringResource(R.string.protocol_version)} $protocolVersion",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -95,7 +83,8 @@ private fun Fingerprint(label: String, rawHash: String) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.fillMaxWidth(),
+            // Its own: a tap here selects the fingerprint rather than closing the dialog.
+            modifier = Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) {},
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 SelectionContainer(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {

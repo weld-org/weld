@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -128,6 +129,11 @@ fun RunCommandScreen(
         ) {
             if (showDialog) {
                 AlertDialog(
+                    // Weld: it only tells something - a tap anywhere on it closes it.
+                    modifier = Modifier.clickable(interactionSource = null, indication = null) {
+                        showDialog = false
+                        onUpdate()
+                    },
                     title = {
                         Text(
                             stringResource(R.string.add_command),

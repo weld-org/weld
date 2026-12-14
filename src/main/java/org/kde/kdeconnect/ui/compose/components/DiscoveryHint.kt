@@ -13,15 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,20 +54,11 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
     )
     if (open) {
         val close = { open = false }
-        AlertDialog(
-            onDismissRequest = close,
-            // A tap anywhere on it closes it too, not only outside it or on OK.
-            modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = close),
-            icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
-            title = { Text(stringResource(R.string.weld_discovery_help_title), Modifier.clickable(interactionSource = null, indication = null, onClick = close)) },
-            text = {
-                // Sideways it scrolls: the text fades out towards an edge with more beyond it,
-                // rather than being cut along a line.
-                val scroll = rememberScrollState()
-                Column(
-                    Modifier.clickable(interactionSource = null, indication = null, onClick = close).scrollEdgeFade(scroll).verticalScroll(scroll),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+        WeldInfoDialog(
+            title = stringResource(R.string.weld_discovery_help_title),
+            onDismiss = close,
+            icon = painterResource(R.drawable.ic_baseline_info_24),
+        ) {
                     Text(stringResource(R.string.weld_discovery_help_who), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         stringResource(R.string.weld_discovery_help_check),
@@ -123,10 +110,7 @@ fun DiscoveryHint(modifier: Modifier = Modifier) {
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                }
-            },
-            confirmButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.ok)) } },
-        )
+        }
     }
 }
 

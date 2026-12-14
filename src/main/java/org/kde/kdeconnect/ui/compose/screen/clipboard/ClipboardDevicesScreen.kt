@@ -403,18 +403,13 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         }
     }
     if (showStatus) {
-        AlertDialog(
-            onDismissRequest = { showStatus = false },
-            title = { Text(stringResource(R.string.clipboard_sync_tile_label)) },
+        org.kde.kdeconnect.ui.compose.components.WeldInfoDialog(stringResource(R.string.clipboard_sync_tile_label), onDismiss = { showStatus = false }) {
             // The status with its coloured dot, as on the tile.
-            text = {
-                Row {
-                    Box(Modifier.padding(top = 7.dp).size(8.dp).background(Color(status.second), CircleShape))
-                    Text(stringResource(status.first), modifier = Modifier.padding(start = 10.dp))
-                }
-            },
-            confirmButton = { TextButton(onClick = { showStatus = false }) { Text(stringResource(R.string.ok)) } },
-        )
+            Row {
+                Box(Modifier.padding(top = 7.dp).size(8.dp).background(Color(status.second), CircleShape))
+                Text(stringResource(status.first), modifier = Modifier.padding(start = 10.dp))
+            }
+        }
     }
     if (showGuide) {
         ShizukuSetupSheet(

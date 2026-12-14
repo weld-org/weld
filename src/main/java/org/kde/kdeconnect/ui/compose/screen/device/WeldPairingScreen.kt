@@ -24,17 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import org.kde.kdeconnect.ui.compose.components.HintPill
-import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -276,22 +271,8 @@ private fun Card(content: @Composable () -> Unit) {
 
 /** What a step's pill is about: what pairing means, or why a device may not be found. */
 @Composable
-private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(painterResource(R.drawable.ic_baseline_info_24), contentDescription = null) },
-        title = { Text(title) },
-        text = {
-            val scroll = rememberScrollState()
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.scrollEdgeFade(scroll).verticalScroll(scroll),
-            )
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
-    )
-}
+private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) =
+    org.kde.kdeconnect.ui.compose.components.WeldInfoDialog(title, text, onDismiss, painterResource(R.drawable.ic_baseline_info_24))
 
 /** [emphasis]: the line saying what the card's button does, in the accent colour. */
 @Composable
