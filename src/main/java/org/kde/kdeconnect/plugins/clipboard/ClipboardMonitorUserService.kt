@@ -6,6 +6,7 @@
 package org.kde.kdeconnect.plugins.clipboard
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Binder
@@ -167,6 +168,12 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
         Log.d(TAG, "Clipboard change noticed via $source")
         triggerExecutor.execute {
             try {
+                // Weld's own write (what a PC sent): Weld ignores it anyway, and reading it would
+                // only show Android's "Shell pasted" notice for every copy from a PC.
+                if (isWeldsOwnWrite()) {
+                    Log.d(TAG, "Clipboard change is Weld's own write, not read")
+                    return@execute
+                }
                 callback?.onClipboardChanged(readClipDataIfEnabled())
             } catch (t: Throwable) {
                 Log.w(TAG, "Callback delivery failed", t)
@@ -205,6 +212,19 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
         Log.d(TAG, "destroy()")
         stop()
         System.exit(0)
+    }
+
+    /**
+     * Whether the clipboard holds what Weld itself put there, told by [EXTRA_OWN_WRITE] on its
+     * description - which, unlike the clip itself, can be looked at without Android announcing
+     * a read.
+     */
+    private fun isWeldsOwnWrite(): Boolean = try {
+        val description = callClipboard("getPrimaryClipDescription") as ClipDescription?
+        description?.extras?.getBoolean(EXTRA_OWN_WRITE, false) == true
+    } catch (t: Throwable) {
+        Log.w(TAG, "Couldn't look at the clipboard's description", t)
+        false
     }
 
     /** Null whenever directRead is off (the default), or on but unable to actually read (no
@@ -334,6 +354,8 @@ class ClipboardMonitorUserService() : IClipboardMonitorService.Stub() {
     }
 
     companion object {
+        /** Marks clipboard writes Weld makes itself (from a PC), see isWeldsOwnWrite. */
+        const val EXTRA_OWN_WRITE = "dev.weld.own_write"
         private const val TAG = "KdeClipBridge"
         private const val SHELL_PACKAGE = "com.android.shell"
         private const val LISTENER_DESCRIPTOR = "android.content.IOnPrimaryClipChangedListener"

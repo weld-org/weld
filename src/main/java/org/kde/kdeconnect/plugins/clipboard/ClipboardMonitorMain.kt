@@ -51,7 +51,7 @@ object ClipboardMonitorMain {
      * another number is replaced by Weld (see BuiltInClipboardMonitor.connect). Not the app's
      * versionCode, which would replace it - and show Android's notification - on every update.
      */
-    const val WATCHER_VERSION = 1
+    const val WATCHER_VERSION = 2
 
     // Lazy: Weld's app process uses decode() below and must not build a watcher of its own.
     private val service by lazy { ClipboardMonitorUserService() }

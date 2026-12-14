@@ -417,6 +417,17 @@ class ClipboardListener {
         return true
     }
 
+    /**
+     * Weld: marks a clip Weld writes itself, so the watcher can tell without reading it (a read
+     * shows Android's "Shell pasted" notice). In the description's extras: what apps paste, and
+     * the label, stay as they were.
+     */
+    private fun markedAsOwn(clip: ClipData): ClipData = clip.apply {
+        description.extras = android.os.PersistableBundle().apply {
+            putBoolean(ClipboardMonitorUserService.EXTRA_OWN_WRITE, true)
+        }
+    }
+
     /** Weld: puts a file a PC sent on the clipboard (experimental, see [WeldClipboardFiles]). */
     fun setFile(uri: android.net.Uri, filename: String) {
         mainHandler.post {
@@ -427,7 +438,7 @@ class ClipboardListener {
             lastFileKey = uri.toString()
             lastOwnWriteAt = SystemClock.elapsedRealtime()
             Log.d(TAG, "setFile: writing a file from a PC to the clipboard")
-            cm.setPrimaryClip(ClipData.newUri(context.contentResolver, filename, uri))
+            cm.setPrimaryClip(markedAsOwn(ClipData.newUri(context.contentResolver, filename, uri)))
         }
     }
 
@@ -443,7 +454,7 @@ class ClipboardListener {
             rememberSynced(text)
             lastOwnWriteAt = SystemClock.elapsedRealtime()
             Log.d(TAG, "setText: writing text from a PC to the clipboard")
-            cm.setPrimaryClip(ClipData.newPlainText(null, text))
+            cm.setPrimaryClip(markedAsOwn(ClipData.newPlainText(null, text)))
         }
     }
 
