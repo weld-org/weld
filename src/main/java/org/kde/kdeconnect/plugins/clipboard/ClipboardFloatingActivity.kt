@@ -41,7 +41,7 @@ class ClipboardFloatingActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             // We are now sure that clipboard can be accessed from here.
-            ClipboardListener.instance(this).onClipboardChanged()
+            ClipboardListener.instance(this).onClipboardChanged(manual = shouldShowToast()) // Weld: sent when asked
             if (shouldShowToast()) {
                 Toast.makeText(this, R.string.pref_plugin_clipboard_sent, Toast.LENGTH_SHORT).show()
             }

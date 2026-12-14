@@ -74,35 +74,66 @@ object ClipboardGlobalSettings {
             refresh(fragment.context ?: return@OnPreferenceChangeListener true, row)
             true
         }
-        row.onOpenSubpage = {
-            // Into whichever container holds the calling page.
-            val manager = fragment.parentFragmentManager
-            if (!manager.isStateSaved) manager.beginTransaction()
-                .setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right)
-                .replace(fragment.id, ShizukuSettingsFragment())
-                .addToBackStack(null)
-                .commit()
-        }
+        row.onOpenSubpage = { openAutoSyncPage(fragment) }
         // The status dot stays live while the page is shown. Also when coming back from the
         // "Display over other apps" screen, in case it was just granted there.
+        whileShown(fragment) { ctx ->
+            row.isChecked = ClipboardListener.isShizukuSyncPreferenceEnabled(ctx)
+            refresh(ctx, row)
+        }
+    }
+
+    /**
+     * A device's own Clipboard settings: its auto sync and images/files switches, stored in that
+     * device's settings (the screen persists them). They only count while the phone-wide ones in
+     * Settings are on too, which the rows say. The Auto sync row's body opens the shared page.
+     */
+    fun wireDeviceRows(fragment: PreferenceFragmentCompat, autoSync: SubpageSwitchPreference, files: InfoSwitchPreference) {
+        val context = fragment.requireContext()
+        autoSync.onOpenSubpage = { openAutoSyncPage(fragment) }
+        autoSync.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, _ ->
+            // After it's saved: the watcher stops reading if no device takes copies by itself.
+            Handler(Looper.getMainLooper()).post { ClipboardListener.instance(context).updateShellWatcherState() }
+            true
+        }
+        files.fullDescription = context.getString(R.string.weld_device_files_info)
+        whileShown(fragment) { ctx ->
+            val syncOn = ClipboardListener.isShizukuSyncPreferenceEnabled(ctx)
+            autoSync.setSummary(if (syncOn) R.string.weld_device_autosync_summary else R.string.weld_device_autosync_summary_all_off)
+            autoSync.icon?.mutate()?.setTint(ShizukuSettingsFragment.statusTextAndColor(ctx).second)
+            val filesOn = WeldClipboardFiles.isEnabled(ctx)
+            files.isEnabled = filesOn
+            files.setSummary(if (filesOn) R.string.weld_device_files_summary else R.string.weld_device_files_summary_all_off)
+        }
+    }
+
+    private fun openAutoSyncPage(fragment: PreferenceFragmentCompat) {
+        // Into whichever container holds the calling page.
+        val manager = fragment.parentFragmentManager
+        if (!manager.isStateSaved) manager.beginTransaction()
+            .setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right)
+            .replace(fragment.id, ShizukuSettingsFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
+    /** Runs [update] now, and every second while [fragment] is resumed. */
+    private fun whileShown(fragment: PreferenceFragmentCompat, update: (Context) -> Unit) {
         val handler = Handler(Looper.getMainLooper())
         val tick = object : Runnable {
             override fun run() {
-                refresh(fragment.context ?: return, row)
+                update(fragment.context ?: return)
                 handler.postDelayed(this, ShizukuSettingsFragment.STATUS_POLL_INTERVAL_MS)
             }
         }
         fragment.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    row.isChecked = ClipboardListener.isShizukuSyncPreferenceEnabled(context)
-                    tick.run()
-                }
+                Lifecycle.Event.ON_RESUME -> tick.run()
                 Lifecycle.Event.ON_PAUSE -> handler.removeCallbacks(tick)
                 else -> {}
             }
         })
-        refresh(context, row)
+        update(fragment.requireContext())
     }
 
     private fun refresh(context: Context, row: SubpageSwitchPreference) {

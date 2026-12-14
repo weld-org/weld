@@ -270,7 +270,14 @@ class ClipboardListener {
         observers.remove(observer)
     }
 
-    fun onClipboardChanged() {
+    /**
+     * Weld: true while observers are told about a copy the user explicitly asked to send (the
+     * tile's or notification's "Send clipboard"), which reaches even devices with auto sync off.
+     */
+    @Volatile var isManualChange = false
+        private set
+
+    fun onClipboardChanged(manual: Boolean = false) {
         if (isRecentOwnWrite()) {
             // Android notifying us of our own setText() write (PC -> phone), not an external copy.
             Log.d(TAG, "onClipboardChanged: skipped, our own write")
@@ -278,7 +285,7 @@ class ClipboardListener {
         }
         Log.d(TAG, "onClipboardChanged: proceeding with read")
         try {
-            processClip(cm.primaryClip!!, viaShell = false)
+            processClip(cm.primaryClip!!, viaShell = false, manual = manual)
         } catch (_: Exception) {
             //Probably clipboard was not text
         }
@@ -290,14 +297,15 @@ class ClipboardListener {
      * across directly) - same dedupe/sensitive-detection/observer-notify logic either way, so a
      * device marking something sensitive is respected identically regardless of which path read it.
      */
-    private fun processClip(clip: ClipData, viaShell: Boolean) {
+    private fun processClip(clip: ClipData, viaShell: Boolean, manual: Boolean = false) {
         if (handledAsFile(clip, viaShell)) return
         lastFileKey = null
         val item = clip.getItemAt(0)
         val content = item.coerceToText(context).toString()
         val contentType = detectContentType(clip)
 
-        if (content == currentContent && contentType == currentContentType) {
+        // Asked for explicitly: sent again, as devices with auto sync off didn't get it yet.
+        if (content == currentContent && contentType == currentContentType && !manual) {
             return
         }
         updateTimestamp = System.currentTimeMillis()
@@ -305,8 +313,13 @@ class ClipboardListener {
         currentContentType = contentType
         rememberSynced(content)
 
-        for (observer in observers) {
-            observer.clipboardChanged(content, contentType)
+        isManualChange = manual
+        try {
+            for (observer in observers) {
+                observer.clipboardChanged(content, contentType)
+            }
+        } finally {
+            isManualChange = false
         }
     }
 
@@ -487,7 +500,7 @@ class ClipboardListener {
         val inFront = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
             .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         try {
-            service.setAppState(inFront, !isAnyDeviceClipboardEnabled(context))
+            service.setAppState(inFront, !isAnyDeviceAutoSyncing(context))
         } catch (t: Throwable) {
             Log.w(TAG, "Couldn't update the shell watcher's state", t)
         }
@@ -922,6 +935,14 @@ class ClipboardListener {
 
         /** Whether any paired device currently has the Clipboard plugin enabled - if none do,
          * there's no point reading the local clipboard at all (nothing would be done with it). */
+        /** Weld: whether any device takes copies by itself - if none, the watcher reads nothing. */
+        fun isAnyDeviceAutoSyncing(context: Context): Boolean {
+            val clipboardPluginKey = Plugin.getPluginKey(ClipboardPlugin::class.java)
+            return KdeConnect.getInstance().devices.values.any {
+                it.isPaired && it.isPluginEnabled(clipboardPluginKey) && ClipboardPlugin.isAutoSyncOn(context, it.deviceId)
+            }
+        }
+
         fun isAnyDeviceClipboardEnabled(context: Context): Boolean {
             val clipboardPluginKey = Plugin.getPluginKey(ClipboardPlugin::class.java)
             // Paired ones only: a discovered, unpaired device (eg. a stranger's phone nearby) has

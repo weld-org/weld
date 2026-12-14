@@ -19,16 +19,20 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         android:summary="@string/clipboard_preference_summary_skip_sensitive"
         android:title="@string/clipboard_preference_title_skip_sensitive" />
 
-    <!-- A shortcut: Auto sync is for every device, and lives in the app's Settings with the other
-         phone-wide clipboard options. Stored globally, not in this device's store - wired by
-         ClipboardGlobalSettings.wireAutoSync, same as there. -->
+    <!-- This device's own auto sync and images/files switches (on by default); the phone-wide
+         ones are in the app's Settings, and both have to be on. Tapping the Auto sync row's body
+         opens the shared Auto sync page. Wired in ClipboardGlobalSettings.wireDeviceRows. -->
     <org.kde.kdeconnect.plugins.clipboard.SubpageSwitchPreference
-        android:defaultValue="false"
-        android:persistent="false"
-        android:key="@string/clipboard_preference_key_enable_shizuku"
+        android:defaultValue="true"
+        android:key="weld_device_auto_sync"
         android:icon="@drawable/ic_status_dot"
         android:singleLineTitle="true"
-        android:summary="@string/clipboard_preference_summary_enable_shizuku"
-        android:title="@string/weld_autosync_all_devices" />
+        android:title="@string/shizuku_settings_title" />
+
+    <org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference
+        android:defaultValue="true"
+        android:key="weld_device_files"
+        android:singleLineTitle="true"
+        android:title="@string/clipboard_preference_title_files" />
 
 </androidx.preference.PreferenceScreen>

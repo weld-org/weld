@@ -113,7 +113,11 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_builtin_step_pair_action">Pair</string>
     <string name="weld_builtin_step_pair_notifications_action">Allow notifications</string>
     <string name="weld_autosync_intro">Copies on this phone reach your PC by themselves, and copies on the PC reach the phone. No root needed. Applies to every paired PC.</string>
-    <string name="weld_autosync_all_devices">Auto sync (all devices)</string>
+    <string name="weld_device_autosync_summary">Copies go to this device by themselves</string>
+    <string name="weld_device_autosync_summary_all_off">Off for all devices: tap to set up</string>
+    <string name="weld_device_files_summary">Copied images and files go to this device and back</string>
+    <string name="weld_device_files_summary_all_off">Off for all devices: turn it on in Settings</string>
+    <string name="weld_device_files_info">Whether copied images and files go to this device, and come from it. Works while \"Sync images and files\" is on in Settings, which applies to every device; this switch lets you leave one device out.</string>
     <string name="weld_autosync_advanced_heading">Advanced</string>
     <string name="weld_settings_group_clipboard">Clipboard</string>
     <string name="weld_autosync_status_label">Auto sync</string>

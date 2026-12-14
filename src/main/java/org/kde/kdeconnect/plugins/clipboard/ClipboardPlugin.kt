@@ -55,15 +55,18 @@ class ClipboardPlugin : Plugin() {
     }
 
     /**
-     * The per-device Clipboard settings: what's this device's own (skipping sensitive copies),
-     * plus a shortcut to Auto sync, which is for every device and lives in the app's Settings
-     * (see [ClipboardGlobalSettings]) - the row is wired the same way there and here.
+     * The per-device Clipboard settings: skipping sensitive copies, and whether this device gets
+     * auto sync and images/files - each on top of the phone-wide switch in the app's Settings
+     * (see [ClipboardGlobalSettings]).
      */
     class ClipboardSettingsFragment : PluginSettingsFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             super.onCreatePreferences(savedInstanceState, rootKey)
-            findPreference<SubpageSwitchPreference>(getString(R.string.clipboard_preference_key_enable_shizuku))
-                ?.let { ClipboardGlobalSettings.wireAutoSync(this, it) }
+            ClipboardGlobalSettings.wireDeviceRows(
+                this,
+                findPreference(KEY_DEVICE_AUTO_SYNC) ?: return,
+                findPreference(KEY_DEVICE_FILES) ?: return,
+            )
         }
 
         companion object {
@@ -79,7 +82,7 @@ class ClipboardPlugin : Plugin() {
         val content = np.getString("content")
         when (np.type) {
             (PACKET_TYPE_CLIPBOARD_FILE) -> { // Weld
-                if (!WeldClipboardFiles.isEnabled(context) || !np.hasPayload()) {
+                if (!WeldClipboardFiles.isEnabled(context) || !filesHere() || !np.hasPayload()) {
                     np.payload?.close()
                     return true
                 }
@@ -123,6 +126,8 @@ class ClipboardPlugin : Plugin() {
             ) {
                 return
             }
+            // Weld: with auto sync off for this device, only what the user sends on purpose.
+            if (!autoSyncHere() && !ClipboardListener.instance(context).isManualChange) return
             propagateClipboard(content)
         }
 
@@ -132,7 +137,7 @@ class ClipboardPlugin : Plugin() {
             ) {
                 return
             }
-            if (!file.isFile) return
+            if (!file.isFile || !filesHere() || !autoSyncHere()) return
             val np = NetworkPacket(PACKET_TYPE_CLIPBOARD_FILE)
             np["filename"] = filename
             np.payload = NetworkPacket.Payload(java.io.FileInputStream(file), file.length())
@@ -147,7 +152,14 @@ class ClipboardPlugin : Plugin() {
         device.sendPacket(np)
     }
 
+    /** Weld: this device takes copies by itself (default), or only when sent on purpose. */
+    private fun autoSyncHere() = preferences.getBoolean(KEY_DEVICE_AUTO_SYNC, true)
+
+    /** Weld: images and files go to and come from this device, when they're on in Settings. */
+    private fun filesHere() = preferences.getBoolean(KEY_DEVICE_FILES, true)
+
     private fun sendConnectPacket() {
+        if (!autoSyncHere()) return // Weld: it's an automatic send too
         val content = ClipboardListener.instance(context).currentContent ?: return // Send clipboard only if it had been initialized
         if (ClipboardListener.instance(context).currentContentType == ClipboardListener.ClipboardContentType.Password &&
             preferences.getBoolean(
@@ -216,6 +228,15 @@ class ClipboardPlugin : Plugin() {
     }
 
     companion object {
+        // Weld: per-device switches, in the device's own Clipboard settings store.
+        const val KEY_DEVICE_AUTO_SYNC = "weld_device_auto_sync"
+        const val KEY_DEVICE_FILES = "weld_device_files"
+
+        /** Weld: [KEY_DEVICE_AUTO_SYNC] for a device, read from outside its plugin instance. */
+        fun isAutoSyncOn(context: Context, deviceId: String): Boolean =
+            context.getSharedPreferences("${deviceId}_${Plugin.getPluginKey(ClipboardPlugin::class.java)}_preferences", Context.MODE_PRIVATE)
+                .getBoolean(KEY_DEVICE_AUTO_SYNC, true)
+
         /**
          * Packet containing just clipboard contents, sent when a device updates its clipboard.
          *

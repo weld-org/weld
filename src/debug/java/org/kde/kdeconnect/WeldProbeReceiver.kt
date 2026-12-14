@@ -20,6 +20,10 @@ import kotlin.concurrent.thread
  */
 class WeldProbeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // The tile's / notification's "Send clipboard", for testing it over adb.
+        if (intent.getBooleanExtra("manualSend", false)) {
+            context.startActivity(org.kde.kdeconnect.plugins.clipboard.ClipboardFloatingActivity.getIntent(context, true))
+        }
         if (intent.getBooleanExtra("pairFlow", false) && android.os.Build.VERSION.SDK_INT >= 30) {
             org.kde.kdeconnect.plugins.clipboard.WeldPairing.start(context)
         }
