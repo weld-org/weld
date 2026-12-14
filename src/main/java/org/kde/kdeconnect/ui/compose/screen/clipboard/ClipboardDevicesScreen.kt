@@ -174,8 +174,10 @@ fun ClipboardDevicesPageContent(
     // The device open beside the list (list-detail): its row is marked.
     selectedDeviceId: String? = null,
     optionsOpen: Boolean = false,
+    onOpenOptions: () -> Unit = {},
     onCloseOptions: () -> Unit = {},
     onOptionsChanged: (DeviceListOptions) -> Unit = {},
+    onAddByIp: () -> Unit = {},
     header: @Composable (isEmpty: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -191,7 +193,10 @@ fun ClipboardDevicesPageContent(
     // Sort, filter and pins (kept across launches).
     var options by remember { mutableStateOf(DeviceListOptions.load(context)) }
     // The device list, wherever the page puts it (below the sync tile, or beside it).
-    val deviceList: @Composable (Modifier, Dp) -> Unit = { listModifier, listTop ->
+    val listTools: @Composable () -> Unit = {
+        DeviceListTools(customized = !options.isDefault, onOpenOptions = onOpenOptions, onAddByIp = onAddByIp)
+    }
+    val deviceList: @Composable (Modifier, Dp, Boolean) -> Unit = { listModifier, listTop, withTools ->
         ClipboardDeviceList(
             modifier = listModifier,
             contentPadding = PaddingValues(
@@ -218,6 +223,7 @@ fun ClipboardDevicesPageContent(
             onOpenDevice = onOpenDevice,
             selectedDeviceId = selectedDeviceId,
             header = header,
+            tools = if (withTools) listTools else null,
             // A feature's settings open on the device's own page, in the app with its bar (the
             // page picks them up as it shows); the plugin list still in its own screen.
             onOpenSettings = { device, pluginKey ->
@@ -245,8 +251,10 @@ fun ClipboardDevicesPageContent(
                         .padding(start = 16.dp, top = 20.dp, bottom = 16.dp + bottomInset),
                 ) {
                     AutoClipboardSyncTile(onChanged = { syncTick++ })
+                    // Sideways, the list's chips sit here, under the tile, in the column's room.
+                    Box(Modifier.fillMaxWidth().padding(top = 12.dp)) { listTools() }
                 }
-                deviceList(Modifier.weight(1f).fillMaxHeight(), 8.dp)
+                deviceList(Modifier.weight(1f).fillMaxHeight(), 8.dp, false)
             }
         } else {
             val tucks = remember { WeldSettings.isSyncCardTuckedOnScroll(context) }
@@ -258,7 +266,7 @@ fun ClipboardDevicesPageContent(
                         .then(if (tucks) Modifier.tuckable(tuck) else Modifier)
                         .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
-                deviceList(Modifier.weight(1f).fillMaxWidth(), 16.dp)
+                deviceList(Modifier.weight(1f).fillMaxWidth(), 8.dp, true)
             }
         }
         if (optionsOpen) {
@@ -276,6 +284,40 @@ fun ClipboardDevicesPageContent(
         org.kde.kdeconnect.ui.compose.components.WeldSnackbarHost(
             snackbar,
             if (fromBottom) Modifier.align(Alignment.TopCenter) else Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset),
+        )
+    }
+}
+
+/**
+ * The list's own tools, as small chips at its end: Sort and filter (in the accent colour, with
+ * a dot, while the list isn't in its default order and filter) and Add by IP. They used to be
+ * toolbar buttons, which left the toolbar crowded.
+ */
+@Composable
+private fun DeviceListTools(customized: Boolean, onOpenOptions: () -> Unit, onAddByIp: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+    ) {
+        androidx.compose.material3.FilterChip(
+            selected = customized,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onOpenOptions()
+            },
+            label = { Text(stringResource(R.string.weld_devices_sort_filter)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_filter_24dp), contentDescription = null, modifier = Modifier.size(18.dp)) },
+            shape = RoundedCornerShape(50),
+        )
+        androidx.compose.material3.AssistChip(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onAddByIp()
+            },
+            label = { Text(stringResource(R.string.weld_add_by_ip)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_add_ip_24dp), contentDescription = null, modifier = Modifier.size(18.dp)) },
+            shape = RoundedCornerShape(50),
         )
     }
 }
@@ -499,6 +541,8 @@ private fun ClipboardDeviceList(
     // Long-press on a row pins it to the top / unpins it (the page; the popup has no pins).
     onTogglePin: ((Device) -> Unit)? = null,
     header: @Composable (isEmpty: Boolean) -> Unit = {},
+    // Above everything else in the list (eg. the page's Sort and filter / Add by IP chips).
+    tools: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -608,6 +652,7 @@ private fun ClipboardDeviceList(
             if (fromBottom) Alignment.Bottom else Alignment.Top,
         ),
     ) {
+        if (!fromBottom && tools != null) item(key = "tools") { tools() }
         if (!fromBottom) item(key = "header") { header(!anyDevice) }
         if (devices.isEmpty() && anyDevice) item(key = "nomatch") {
             Text(
@@ -713,6 +758,7 @@ private fun ClipboardDeviceList(
             }
         }
         if (fromBottom) item(key = "header") { header(!anyDevice) }
+        if (fromBottom && tools != null) item(key = "tools") { tools() }
     }
     }
 

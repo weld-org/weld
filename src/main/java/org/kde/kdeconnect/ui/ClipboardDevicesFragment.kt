@@ -81,11 +81,15 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     /** "Add by IP", opened in place from the toolbar's IP+ button so the bottom bar stays. */
     private var showingAddByIp by mutableStateOf(false)
+    /** The app's history (the toolbar's bell), shown in place like Add by IP. */
+    private var showingHistory by mutableStateOf(false)
+    private var confirmClearHistory by mutableStateOf(false)
+    /** Add by IP or the history: the page shows that instead of the list (and device). */
+    private val inSubPage: Boolean get() = showingAddByIp || showingHistory
     /** Each opening gets a fresh view model, so its hosts are pinged again. */
     private var addByIpSession = 0
     /** The sort & filter sheet, from the toolbar's filter button. */
     private var showingListOptions by mutableStateOf(false)
-    private var listOptionsCustomized = false
     private var hasNotificationsPermission by mutableStateOf(true)
     private var hasLocalNetworkPermission by mutableStateOf(true)
     private var isWifiAvailable by mutableStateOf(true)
@@ -151,7 +155,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private fun updatePanes() {
         val list = listView ?: return
         val pane = devicePane ?: return
-        val split = listDetail && !showingAddByIp
+        val split = listDetail && !inSubPage
         pane.visibility = if (split) View.VISIBLE else View.GONE
         list.layoutParams = if (split) {
             android.widget.LinearLayout.LayoutParams(listPaneWidth(), ViewGroup.LayoutParams.MATCH_PARENT)
@@ -226,11 +230,18 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             setContent {
                 KdeTheme(requireContext()) { androidx.compose.runtime.CompositionLocalProvider(org.kde.kdeconnect.ui.compose.components.LocalAddByIp provides { setAddByIp(true) }) { org.kde.kdeconnect.ui.compose.components.UnderToolbar {
                     AnimatedContent(
-                        targetState = showingAddByIp,
+                        targetState = when { showingAddByIp -> 1; showingHistory -> 2; else -> 0 },
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "devices",
-                    ) { addByIp ->
-                        if (addByIp) {
+                    ) { subPage ->
+                        if (subPage == 2) {
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier.fillMaxSize(),
+                                contentAlignment = androidx.compose.ui.Alignment.TopCenter,
+                            ) {
+                                org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(androidx.compose.ui.Modifier.widthIn(max = 640.dp))
+                            }
+                        } else if (subPage == 1) {
                             // Capped and centred on wide screens, rather than a button stretched edge to edge.
                             androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier.fillMaxSize(),
@@ -247,14 +258,31 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                                 },
                                 selectedDeviceId = if (listDetail) selectedDevice else null,
                                 optionsOpen = showingListOptions,
+                                onOpenOptions = { showingListOptions = true },
                                 onCloseOptions = { showingListOptions = false },
-                                onOptionsChanged = { options ->
-                                    listOptionsCustomized = !options.isDefault
-                                    requireActivity().invalidateOptionsMenu()
-                                },
+                                onAddByIp = { setAddByIp(true) },
                                 header = { isEmpty -> Header(isEmpty) },
                             )
                         }
+                    }
+                    if (confirmClearHistory) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { confirmClearHistory = false },
+                            title = { androidx.compose.material3.Text(stringResource(R.string.weld_history_clear_confirm)) },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { confirmClearHistory = false }) {
+                                    androidx.compose.material3.Text(stringResource(android.R.string.cancel))
+                                }
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    confirmClearHistory = false
+                                    org.kde.kdeconnect.WeldMessageLog.clear(requireContext())
+                                }) {
+                                    androidx.compose.material3.Text(stringResource(R.string.weld_history_clear), color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+                                }
+                            },
+                        )
                     }
                 }}}
             }
@@ -271,7 +299,6 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             selectedDevice = null
             select(wanted)
         }
-        listOptionsCustomized = !org.kde.kdeconnect.ui.compose.screen.clipboard.DeviceListOptions.load(requireContext()).isDefault
         BackgroundService.instance?.isConnectedToNonCellularNetwork?.observe(viewLifecycleOwner) { connected ->
             isWifiAvailable = connected
         }
@@ -290,55 +317,29 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private val menuProvider = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
             if (showingAddByIp) return
-            // The app-wide search (devices, settings, each device's features and actions).
-            WeldSearch.addMenuItem(menu, requireActivity())
-            menu.add(Menu.NONE, R.id.weld_menu_filter_devices, Menu.NONE, R.string.weld_devices_sort_filter).apply {
-                setIcon(R.drawable.ic_weld_filter_24dp)
-                // In the accent colour while the list isn't in its default sort and filter.
-                if (listOptionsCustomized) {
-                    icon?.mutate()?.setTint(com.google.android.material.color.MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, 0))
+            if (showingHistory) {
+                menu.add(Menu.NONE, R.id.weld_menu_clear_history, Menu.NONE, R.string.weld_history_clear).apply {
+                    setIcon(R.drawable.ic_delete)
+                    setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 }
-                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                return
             }
-            menu.add(Menu.NONE, R.id.weld_menu_add_by_ip, Menu.NONE, R.string.weld_add_by_ip).apply {
-                setIcon(R.drawable.ic_weld_add_ip_24dp)
+            // The app-wide search (devices, settings, each device's features and actions) - here
+            // unless it's the bottom bar's. Sort, filter and Add by IP are the list's own chips.
+            WeldSearch.addMenuItem(menu, requireActivity())
+            menu.add(Menu.NONE, R.id.weld_menu_history, Menu.NONE, R.string.weld_history).apply {
+                setIcon(R.drawable.ic_weld_bell_24dp)
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                actionView = addByIpButton()
             }
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
             when (menuItem.itemId) {
-                R.id.weld_menu_add_by_ip -> setAddByIp(true)
-                R.id.weld_menu_filter_devices -> showingListOptions = true
+                R.id.weld_menu_history -> setHistory(true)
+                R.id.weld_menu_clear_history -> confirmClearHistory = true
                 else -> return false
             }
             return true
-        }
-    }
-
-    /** IP+ as a custom view rather than a plain menu icon, which the toolbar caps at 32dp: the
-     * glyph draws a little larger, with the usual round ripple of a toolbar button. */
-    private fun addByIpButton(): View {
-        val ctx = requireContext()
-        val density = resources.displayMetrics.density
-        fun dp(v: Int) = (v * density).toInt()
-        val ripple = android.util.TypedValue().also {
-            ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true)
-        }.resourceId
-        val button = android.widget.ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_weld_add_ip_24dp)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundResource(ripple)
-            contentDescription = getString(R.string.weld_add_by_ip)
-            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
-            setOnClickListener { setAddByIp(true) }
-        }
-        // Wrapped so the button keeps its own size and its glyph lines up with the cards below.
-        return android.widget.FrameLayout(ctx).apply {
-            setPadding(0, 0, dp(4), 0)
-            addView(button, android.widget.FrameLayout.LayoutParams(dp(56), dp(40), android.view.Gravity.CENTER))
         }
     }
 
@@ -347,16 +348,20 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private val devicePage: WeldDeviceFragment?
         get() = if (isAdded) childFragmentManager.findFragmentById(R.id.weld_device_pane) as? WeldDeviceFragment else null
 
-    override val hasWeldBack: Boolean get() = showingAddByIp || (listDetail && selectedDevice != null) || devicePage?.hasWeldBack == true
+    override val hasWeldBack: Boolean get() = inSubPage || (listDetail && selectedDevice != null) || devicePage?.hasWeldBack == true
 
     // Clearing the device beside the list isn't going back a page: no arrow for it. Closing its
     // feature's settings is.
-    override val weldBackShowsArrow: Boolean get() = showingAddByIp || devicePage?.hasWeldBack == true
+    override val weldBackShowsArrow: Boolean get() = inSubPage || devicePage?.hasWeldBack == true
 
     override fun handleWeldBack(): Boolean {
         if (devicePage?.handleWeldBack() == true) return true
-        if (!showingAddByIp && listDetail && selectedDevice != null) {
+        if (!inSubPage && listDetail && selectedDevice != null) {
             (activity as? MainActivity)?.onDeviceSelected(null)
+            return true
+        }
+        if (showingHistory) {
+            setHistory(false)
             return true
         }
         if (!showingAddByIp) return false
@@ -366,11 +371,20 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         return true
     }
 
+    private fun setHistory(show: Boolean) {
+        showingHistory = show
+        updatePanes()
+        addByIpBackCallback.isEnabled = inSubPage
+        updateTitle()
+        requireActivity().invalidateOptionsMenu()
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
+    }
+
     private fun setAddByIp(show: Boolean) {
         if (show) addByIpSession++
         showingAddByIp = show
         updatePanes()
-        addByIpBackCallback.isEnabled = show
+        addByIpBackCallback.isEnabled = inSubPage
         updateTitle()
         requireActivity().invalidateOptionsMenu()
         WeldBottomNav.of(activity)?.pageBackStateChanged()
@@ -378,7 +392,13 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     private fun updateTitle() {
         (activity as? AppCompatActivity)?.supportActionBar?.apply {
-            setTitle(if (showingAddByIp) R.string.weld_add_by_ip else R.string.clipboard_devices_title)
+            setTitle(
+                when {
+                    showingAddByIp -> R.string.weld_add_by_ip
+                    showingHistory -> R.string.weld_history
+                    else -> R.string.clipboard_devices_title
+                },
+            )
             subtitle = null
         }
     }

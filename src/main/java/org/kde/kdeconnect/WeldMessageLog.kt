@@ -99,6 +99,20 @@ object WeldMessageLog {
         }
     }
 
+    /** [device] connected or disconnected. A connection after one already recorded, without a
+     * disconnection between (the app was restarted, so its end went unrecorded), isn't repeated. */
+    fun connection(context: Context, device: Device, connected: Boolean) {
+        val app = context.applicationContext
+        val on = app.getString(R.string.weld_log_connected, device.name)
+        val off = app.getString(R.string.weld_log_disconnected, device.name)
+        main.post {
+            ensureLoaded(app)
+            val last = entries.firstOrNull { it.text == on || it.text == off }
+            if (connected && last?.text == on) return@post
+            insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, if (connected) Topic.CONNECTED else Topic.DISCONNECTED, if (connected) on else off))
+        }
+    }
+
     private fun add(context: Context, kind: Kind, topic: Topic, text: String) {
         val app = context.applicationContext
         val entry = Entry(System.currentTimeMillis(), kind, topic, text)

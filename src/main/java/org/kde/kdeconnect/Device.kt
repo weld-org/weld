@@ -381,7 +381,7 @@ class Device : PacketReceiver {
         }
         // Weld: in the app's history - for paired devices only, not every phone on the network.
         if (links.size == 1 && isPaired) {
-            WeldMessageLog.event(context, WeldMessageLog.Topic.CONNECTED, context.getString(R.string.weld_log_connected, name))
+            WeldMessageLog.connection(context, this, connected = true)
         }
 
         _isReachableFlow.value = isReachable
@@ -398,7 +398,7 @@ class Device : PacketReceiver {
             "removeLink: ${link.linkProvider.name} -> $name active links: ${links.size}"
         )
         if (links.isEmpty()) {
-            if (isPaired) WeldMessageLog.event(context, WeldMessageLog.Topic.DISCONNECTED, context.getString(R.string.weld_log_disconnected, name)) // Weld
+            if (isPaired) WeldMessageLog.connection(context, this, connected = false) // Weld
             reloadPluginsFromSettings()
             val unsent = synchronized(sendChannel) {
                 sendCoroutine?.cancel(CancellationException("Device disconnected"))
