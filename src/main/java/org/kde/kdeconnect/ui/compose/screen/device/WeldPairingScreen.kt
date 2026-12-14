@@ -97,6 +97,8 @@ fun WeldPairingScreen(
     onUnpair: () -> Unit,
     // A pairing request just failed: the button shows it for a moment (see WeldPairing.recentlyFailed).
     pairingFailed: Boolean = false,
+    // This phone just withdrew its request: a broken link on the button for a moment.
+    pairingCancelled: Boolean = false,
     // Searching again just found nothing: an amber "?" for a moment (see WeldReachability.recentlyNotFound).
     searchFoundNothing: Boolean = false,
     // Bumped to point at the pair button (eg. "Pair to unlock" tapped): it pops, a ring spreads.
@@ -165,6 +167,7 @@ fun WeldPairingScreen(
                         },
                         busy = isRefreshing,
                         failed = pairingFailed,
+                        cancelled = pairingCancelled,
                         notFound = searchFoundNothing,
                         nudge = shownNudge,
                     )

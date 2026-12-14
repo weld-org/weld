@@ -1280,6 +1280,7 @@ private fun DeviceRow(
             // Shared with the device's own page (WeldReachability), so both show the same search.
             busy = WeldReachability.isSearching(device.deviceId),
             failed = WeldPairing.recentlyFailed(device.deviceId),
+            cancelled = WeldPairing.recentlyCancelled(device.deviceId),
             notFound = WeldReachability.recentlyNotFound(device.deviceId),
             onClick = {
                 when (state) {
@@ -1717,16 +1718,18 @@ private fun DeviceRow(
  * ready to pair, a faint light travels round its ring - see [linkSpark]. Each change of [nudge]
  * draws the eye to it: a pop and a ring spreading out (eg. tapping "Pair to unlock" points here). */
 @Composable
-internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false, notFound: Boolean = false, nudge: Int = 0) {
+internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: (() -> Unit)?, busy: Boolean = false, failed: Boolean = false, notFound: Boolean = false, nudge: Int = 0, cancelled: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     // In light mode a soft tint with the symbol in the deep colour - a tonal button, light on the
     // page; on a dark page the full colour, which a light page made too heavy.
     val light = colors.surface.luminance() > 0.5f
     val showFailed = failed && state == DeviceState.UNPAIRED
     val showNotFound = notFound && state == DeviceState.UNREACHABLE && !busy
+    // Withdrawn here: a broken link for a moment, in the quiet colour - not a failure.
+    val showCancelled = cancelled && !showFailed && state == DeviceState.UNPAIRED
     // Amber, but outlined: a filled amber button means Paused.
     val amber = if (light) Color(0xFFB26A00) else Color(0xFFFFB74D)
-    val (container, content) = if (showFailed) Color.Transparent to colors.error else if (showNotFound) Color.Transparent to amber else when (state) {
+    val (container, content) = if (showFailed) Color.Transparent to colors.error else if (showCancelled) Color.Transparent to colors.onSurfaceVariant else if (showNotFound) Color.Transparent to amber else when (state) {
         DeviceState.ACTIVE -> if (light) Color(0xFFC9EBCB) to Color(0xFF1E7B34) else Color(0xFF43A047) to Color.White
         DeviceState.PAUSED -> if (light) Color(0xFFFFE3A3) to Color(0xFF6E4E00) else Color(0xFFFFB300) to Color(0xFF3E2C00)
         DeviceState.UNPAIRED, DeviceState.PAIRING -> Color.Transparent to colors.primary
@@ -1745,6 +1748,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     )
     val icon = when {
         showFailed -> R.drawable.ic_weld_priority_24dp
+        showCancelled -> R.drawable.ic_weld_link_off_24dp
         showNotFound -> R.drawable.ic_weld_question_24dp
         state == DeviceState.UNPAIRED || state == DeviceState.PAIRING || state == DeviceState.PAIR_REQUEST -> R.drawable.ic_weld_pair_24dp
         else -> R.drawable.ic_weld_power_24dp
@@ -1753,6 +1757,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     val borderColor by animateColorAsState(
         when {
             showFailed -> colors.error
+            showCancelled -> colors.outline
             showNotFound -> amber
             state == DeviceState.UNPAIRED -> colors.primary
             state == DeviceState.PAIRING -> colors.primary.copy(alpha = 0.25f)
@@ -1789,6 +1794,7 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
     // Failing: the "!" pops in, a red ring spreads out once and the button gives a small shake -
     // a "no", a few pixels wide and over in under half a second.
     val shake = remember { Animatable(1f) }
+    val squash = remember { Animatable(1f) }
     LaunchedEffect(showFailed) {
         if (!showFailed) return@LaunchedEffect
         launch {
@@ -1821,6 +1827,24 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
         ring.snapTo(0.001f)
         ring.animateTo(1f, tween(750, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
         ring.snapTo(0f)
+    }
+    // Withdrawn: the button gives a small squash, as if letting go, and a quiet ring closes in
+    // on it - the reverse of the ring a request sends out. Only with animations on.
+    val closing = remember { Animatable(0f) }
+    val context = LocalContext.current
+    LaunchedEffect(showCancelled) {
+        if (!showCancelled || !WeldSettings.isAnimationsEnabled(context)) return@LaunchedEffect
+        launch {
+            pop.snapTo(0.7f)
+            pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+        }
+        launch {
+            squash.snapTo(0f)
+            squash.animateTo(1f, tween(360, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        closing.snapTo(0.001f)
+        closing.animateTo(1f, tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        closing.snapTo(0f)
     }
     LaunchedEffect(nudge) {
         if (nudge == 0) return@LaunchedEffect
@@ -1906,7 +1930,23 @@ internal fun PowerButton(state: DeviceState, size: Dp, iconSize: Dp, onClick: ((
             val t = shake.value
             if (t < 1f) translationX = kotlin.math.sin(t * 6f * kotlin.math.PI.toFloat()) * (1f - t) * 3.dp.toPx()
             rotationZ = tilt.value
-        }.activeGlow(state == DeviceState.ACTIVE, light).linkSpark(state == DeviceState.UNPAIRED && !showFailed, light).drawBehind {
+            // The squash on withdrawing: flatter, then back, over a third of a second.
+            val q = squash.value
+            if (q < 1f) {
+                val d = kotlin.math.sin(q * kotlin.math.PI.toFloat()) * 0.1f
+                scaleX = 1f + d
+                scaleY = 1f - d
+            }
+        }.activeGlow(state == DeviceState.ACTIVE, light).linkSpark(state == DeviceState.UNPAIRED && !showFailed && !showCancelled, light).drawBehind {
+            val c = closing.value
+            if (c > 0f) {
+                drawCircle(
+                    colors.outline,
+                    radius = this.size.minDimension / 2f * (1.45f - 0.45f * c),
+                    alpha = 0.7f * kotlin.math.sin(c * kotlin.math.PI.toFloat()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f * density),
+                )
+            }
             val r = ring.value
             if (r > 0f) {
                 // Kept within the row around the button (rows clip to their card).

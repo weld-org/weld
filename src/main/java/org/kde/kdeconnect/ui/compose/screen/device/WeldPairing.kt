@@ -48,6 +48,29 @@ object WeldPairing {
         return shown
     }
 
+    /** When each device's request was last withdrawn here ([cancel]): its pair button shows a
+     * broken link for a moment (see [recentlyCancelled]). */
+    private val cancelledAt = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+
+    /** How long a withdrawn request's mark stays on the device's pair button. */
+    const val CANCELLED_MARK_MS = 1600L
+
+    /** Whether this phone withdrew its request to [deviceId] in the last moment. */
+    @androidx.compose.runtime.Composable
+    fun recentlyCancelled(deviceId: String): Boolean {
+        val at = cancelledAt[deviceId]
+        var shown by androidx.compose.runtime.remember(at) {
+            androidx.compose.runtime.mutableStateOf(at != null && SystemClock.uptimeMillis() - at < CANCELLED_MARK_MS)
+        }
+        androidx.compose.runtime.LaunchedEffect(at) {
+            if (at == null) return@LaunchedEffect
+            val left = CANCELLED_MARK_MS - (SystemClock.uptimeMillis() - at)
+            if (left > 0) kotlinx.coroutines.delay(left)
+            shown = false
+        }
+        return shown
+    }
+
     /** Devices whose request was cancelled through [cancel], which says so itself: the request's
      * own callback then stays quiet, rather than saying it again on whichever page sent it. */
     private val cancelledHere = mutableSetOf<String>()
@@ -65,6 +88,7 @@ object WeldPairing {
     ) {
         if (device.pairStatus != PairingHandler.PairState.Requested) return
         cancelledHere += device.deviceId
+        cancelledAt[device.deviceId] = SystemClock.uptimeMillis()
         haptics?.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
         device.cancelPairing()
         onMessage(context.getString(R.string.weld_device_toast_pairing_canceled, device.name))

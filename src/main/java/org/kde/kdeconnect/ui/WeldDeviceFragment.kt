@@ -412,6 +412,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 isRefreshing = org.kde.kdeconnect.WeldReachability.isSearching(device.deviceId),
                 searchFoundNothing = org.kde.kdeconnect.WeldReachability.recentlyNotFound(device.deviceId),
                 pairingFailed = WeldPairing.recentlyFailed(device.deviceId),
+                pairingCancelled = WeldPairing.recentlyCancelled(device.deviceId),
                 pairNudge = pairNudge,
                 onPair = pairWithFeedback,
                 // Accepting goes through the same request (upstream accepts a pending one).

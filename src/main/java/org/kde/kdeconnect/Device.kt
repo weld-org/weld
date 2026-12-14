@@ -237,7 +237,11 @@ class Device : PacketReceiver {
             }
 
             override fun pairingFailed(error: String) {
-                WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_failed, name, error)) // Weld
+                // Weld: a request withdrawn on this phone is already in the history as its own
+                // message ("... canceled"), not a failure besides.
+                if (error != context.getString(R.string.error_canceled_by_user)) {
+                    WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_failed, name, error))
+                }
                 hidePairingNotification()
                 pairingCallbacks.forEach { it.pairingFailed(error) }
             }
