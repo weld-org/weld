@@ -184,6 +184,7 @@ class DeviceTest {
 
         val link = mockk<LanLink>()
         every { link.deviceInfo } returns device.deviceInfo
+        every { link.remoteAddress } returns null // Weld: read on connect
         every { link.addPacketReceiver(any()) } answers {
             events.add("receiver registered")
         }
@@ -234,6 +235,7 @@ class DeviceTest {
         every { link.deviceId } returns deviceId
         every { link.deviceInfo } returns deviceInfo
         every { link.addPacketReceiver(any()) } returns Unit
+        every { link.remoteAddress } returns null // Weld: read on connect
         val device = Device(context, link)
 
         Assert.assertNotNull(device)

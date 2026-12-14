@@ -142,6 +142,12 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+    // Weld: Conscrypt is bundled for the built-in pairing, and Robolectric installs it whenever it's
+    // on the classpath - but its native part exists for Android only, so on the PC every test
+    // failed to start. The tests use the JVM's own TLS, as before it was bundled.
+    testOptions {
+        unitTests.all { it.systemProperty("robolectric.conscryptMode", "OFF") }
+    }
 }
 
 /**
