@@ -983,6 +983,12 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_events">Events</string>
     <string name="settings_history_content_title">Keep what was shared in the history</string>
     <string name="settings_history_content_summary">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) are never kept. Turning this off erases what was kept.</string>
+    <string name="weld_log_image_sent">Image sent to %1$s</string>
+    <string name="weld_log_image_received">Image received from %1$s</string>
+    <string name="weld_history_clipboard">Clipboard</string>
+    <string name="weld_history_removed">Entry removed</string>
+    <string name="weld_history_undo">Undo</string>
+    <string name="weld_history_delete">Delete</string>
     <string name="weld_history_copy">Copy</string>
     <string name="weld_history_copied">Copied</string>
     <string name="weld_history_search">Search history</string>

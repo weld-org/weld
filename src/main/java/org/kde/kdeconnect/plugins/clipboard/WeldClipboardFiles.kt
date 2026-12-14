@@ -116,7 +116,7 @@ object WeldClipboardFiles {
                     Log.i(TAG, "Clipboard file from a PC: over the size limit, skipped")
                     return@execute
                 }
-                val fileName = safeName(np.getStringOrNull("filename"), null)
+                val fileName = plainName(safeName(np.getStringOrNull("filename"), null))
                 val file = File(freshDir(context, "in", keep = KEEP_RECEIVED), fileName)
                 if (!copyLimited(input, file, np.payloadSize)) return@execute
                 val uri = FileProvider.getUriForFile(context, ownAuthority, file)
@@ -198,6 +198,15 @@ object WeldClipboardFiles {
     }
 
     /** A file name with no path in it; made up from the MIME type when there's none. */
+    /** A name made of the moment the desktop app copied an image (eg. 1797277735783.PNG) reads as
+     * one: image-20261214-204855.png - what an app it's pasted into shows. Other names as they are. */
+    private fun plainName(name: String): String {
+        if (!Regex("""\d{10,}\.[A-Za-z0-9]+""").matches(name)) return name
+        val millis = name.substringBefore('.').toLongOrNull()?.takeIf { it in 1_000_000_000_000..9_999_999_999_999 } ?: System.currentTimeMillis()
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date(millis))
+        return "image-$stamp.${name.substringAfterLast('.').lowercase()}"
+    }
+
     private fun safeName(name: String?, mime: String?): String {
         val clean = name?.substringAfterLast('/')?.substringAfterLast('\\')
             ?.replace(Regex("[\\u0000-\\u001f]"), "")?.trim()

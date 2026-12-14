@@ -130,10 +130,15 @@ object WeldMessageLog {
             if (it.length > MAX_DETAIL_CHARS) it.take(MAX_DETAIL_CHARS) + "…" else it
         }
         if (file != null) {
-            if (!keep || image == null) { event(app, topic, text); return }
+            if (image == null) { event(app, topic, text); return }
             io.execute {
-                val media = picture(app, image)
-                main.post { insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, topic, text, media = media)) }
+                // An image is said to be one, by name only when it has a name of its own: the
+                // desktop app names an image it copies after the moment (eg. 1797277735783.PNG).
+                val media = picture(app, image, store = keep)
+                val said = if (media != null && isMadeUpName(file)) {
+                    app.getString(if (sent) R.string.weld_log_image_sent else R.string.weld_log_image_received, device.name)
+                } else text
+                main.post { insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, topic, said, media = media?.takeIf { keep })) }
             }
             return
         }
@@ -153,13 +158,21 @@ object WeldMessageLog {
         }
     }
 
+    /** A file name made of the moment it was made, not a name of its own: the desktop app's
+     * (1797277735783.PNG), and those given here instead (image-20261214-204855.png,
+     * clipboard-1797277735783.png). */
+    fun isMadeUpName(name: String) =
+        Regex("""((clipboard-)?\d{10,}|image-\d{8}-\d{6})\.[A-Za-z0-9]+""").matches(name)
+
     /** A small picture of the image [open] reads, saved in [MEDIA_DIR]: its name, or null when
-     * it isn't an image. Off the main thread. */
-    private fun picture(context: Context, open: () -> java.io.InputStream?): String? = try {
+     * it isn't an image. Without [store], only whether it is one ("" when it is). Off the main thread. */
+    private fun picture(context: Context, open: () -> java.io.InputStream?, store: Boolean): String? = try {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             null
+        } else if (!store) {
+            ""
         } else {
             var sample = 1
             while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MEDIA_MAX_PX) sample *= 2
@@ -220,6 +233,21 @@ object WeldMessageLog {
         val app = context.applicationContext
         deleteMedia(app, entries.toList())
         entries.clear()
+        save(app)
+    }
+
+    /** Takes [entry] out (its picture stays until the history is next loaded, for [restore]). */
+    fun remove(context: Context, entry: Entry) {
+        val app = context.applicationContext
+        if (entries.remove(entry)) save(app)
+    }
+
+    /** Puts a [remove]d [entry] back, in its place by time. */
+    fun restore(context: Context, entry: Entry) {
+        val app = context.applicationContext
+        if (entry in entries) return
+        val at = entries.indexOfFirst { it.time < entry.time }.let { if (it < 0) entries.size else it }
+        entries.add(at, entry)
         save(app)
     }
 

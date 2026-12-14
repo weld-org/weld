@@ -62,8 +62,9 @@ class WeldSnackbarState internal constructor(
     internal var atTop by androidx.compose.runtime.mutableStateOf(false)
     private var job: Job? = null
 
-    fun show(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null, top: Boolean = false) {
-        WeldMessageLog.message(context, message)
+    /** [log]: whether it goes into the history too (not when it's about the history itself). */
+    fun show(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null, top: Boolean = false, log: Boolean = true) {
+        if (log) WeldMessageLog.message(context, message)
         job?.cancel()
         host.currentSnackbarData?.dismiss()
         held = false

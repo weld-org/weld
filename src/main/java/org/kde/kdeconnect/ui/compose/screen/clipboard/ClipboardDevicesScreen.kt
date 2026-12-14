@@ -1329,6 +1329,14 @@ private fun DeviceRow(
         var textWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         Column(modifier = Modifier.weight(1f).onSizeChanged { textWidth = it.width }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+            // What kind of device it is (phone, laptop, ...): a small glyph before its name,
+            // taking no line or button of its own.
+            Icon(
+                painterResource(device.deviceType.toDrawableId()),
+                contentDescription = device.deviceType.toString(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 6.dp).size(if (comfortable) 16.dp else 14.dp),
+            )
             Text(
                 device.name,
                 // Trims the font's built-in ascent/descent padding so the glyphs themselves sit at
