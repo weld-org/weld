@@ -1451,6 +1451,17 @@ private fun DeviceRow(
             }
         }
 
+        // Lined up (Settings): the kind of device in a column of its own by the buttons - the same
+        // place on every row, whatever the name's length.
+        if (remember { WeldSettings.deviceTypeIcon(context) } == WeldSettings.TypeIcon.LINED_UP) {
+            Icon(
+                painterResource(device.deviceType.toDrawableId()),
+                contentDescription = device.deviceType.toString(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(if (comfortable) 20.dp else 18.dp),
+            )
+        }
+
         // Clipboard and settings only mean something for a connected device. Each button sits in
         // its own fixed-size, centered Box so every Material3 variant lines up the same way.
         if (state == DeviceState.ACTIVE || state == DeviceState.PAUSED) {

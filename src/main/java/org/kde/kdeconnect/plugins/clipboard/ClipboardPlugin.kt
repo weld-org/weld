@@ -127,6 +127,7 @@ class ClipboardPlugin : Plugin() {
 
     private val observer: ClipboardObserver = object : ClipboardObserver {
         override fun clipboardChanged(content: String, contentType: ClipboardListener.ClipboardContentType) {
+            if (isSendingHeld) return // Weld
             if (contentType == ClipboardListener.ClipboardContentType.Password &&
                 preferences.getBoolean(
                     context.getString(R.string.clipboard_preference_key_skip_sensitive),
@@ -144,6 +145,7 @@ class ClipboardPlugin : Plugin() {
         }
 
         override fun clipboardFileChanged(file: java.io.File, filename: String, contentType: ClipboardListener.ClipboardContentType) {
+            if (isSendingHeld) return // Weld
             if (contentType == ClipboardListener.ClipboardContentType.Password &&
                 preferences.getBoolean(context.getString(R.string.clipboard_preference_key_skip_sensitive), false)
             ) {
@@ -247,6 +249,25 @@ class ClipboardPlugin : Plugin() {
     }
 
     companion object {
+        // Weld: nothing copied on this phone is sent while held (eg. the History page, to copy
+        // something from it for here only); released a moment after, so a copy made just
+        // before leaving, still on its way through, isn't sent either.
+        @Volatile
+        private var heldUntil = 0L
+        @Volatile
+        private var held = false
+
+        val isSendingHeld: Boolean
+            get() = held || android.os.SystemClock.elapsedRealtime() < heldUntil
+
+        fun holdSending(hold: Boolean) {
+            if (held && !hold) heldUntil = android.os.SystemClock.elapsedRealtime() + HOLD_GRACE_MS
+            held = hold
+            Log.d("KdeClipBridge", "Sending held: $hold")
+        }
+
+        private const val HOLD_GRACE_MS = 2000L
+
         // Weld: per-device switches, in the device's own Clipboard settings store.
         const val KEY_DEVICE_AUTO_SYNC = "weld_device_auto_sync"
         const val KEY_DEVICE_FILES = "weld_device_files"

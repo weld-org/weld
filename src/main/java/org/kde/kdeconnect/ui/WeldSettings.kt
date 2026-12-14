@@ -64,11 +64,11 @@ object WeldSettings {
 
     /** The Devices list's room between its sections and rows: spacious (default) or compact. */
     /** Devices page: where a device's kind (phone, laptop, ...) shows as a small glyph. */
-    enum class TypeIcon { AFTER_NAME, BEFORE_NAME, OFF }
+    enum class TypeIcon { LINED_UP, AFTER_NAME, BEFORE_NAME, OFF }
 
     fun deviceTypeIcon(context: Context): TypeIcon =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_TYPE_ICON, null)
-            ?.let { runCatching { TypeIcon.valueOf(it) }.getOrNull() } ?: TypeIcon.AFTER_NAME
+            ?.let { runCatching { TypeIcon.valueOf(it) }.getOrNull() } ?: TypeIcon.LINED_UP
 
     fun isDeviceListSpacious(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_LIST_SPACING, SPACING_SPACIOUS) != SPACING_COMPACT
@@ -235,10 +235,11 @@ object WeldSettings {
         }
         val typeIcon = androidx.preference.ListPreference(context).apply {
             key = KEY_TYPE_ICON
-            setDefaultValue(TypeIcon.AFTER_NAME.name)
+            setDefaultValue(TypeIcon.LINED_UP.name)
             setTitle(R.string.settings_type_icon_title)
             setDialogTitle(R.string.settings_type_icon_title)
             entries = arrayOf(
+                context.getString(R.string.settings_type_icon_lined_up),
                 context.getString(R.string.settings_type_icon_after),
                 context.getString(R.string.settings_type_icon_before),
                 context.getString(R.string.settings_type_icon_off),

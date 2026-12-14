@@ -54,6 +54,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -99,26 +105,39 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
     }
     val days = shown.groupBy { dayStart(it.time) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + bottomInset),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item(key = "search") {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(R.string.weld_history_search)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_weld_search_24dp), contentDescription = null) },
-                trailingIcon = if (query.isEmpty()) null else {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = null) } }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item(key = "kinds") {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val anim = rememberHistoryMotion()
+    // Scrolled down, the search and the chips stay, a little smaller - out of the way, yet there.
+    val scrolled by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
+    val compact by androidx.compose.animation.core.animateFloatAsState(
+        if (scrolled) 1f else 0f,
+        if (anim.on) androidx.compose.animation.core.tween(anim.ms(240)) else androidx.compose.animation.core.snap(),
+        label = "historyHeader",
+    )
+
+    Column(modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp - 4.dp * compact, bottom = 8.dp - 4.dp * compact)
+                .shrink(1f - HEADER_SHRINK * compact),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.weld_history_search)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_weld_search_24dp), contentDescription = null) },
+                    trailingIcon = if (query.isEmpty()) null else {
+                        { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = null) } }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.weight(1f),
+                )
+                HoldSendingToggle()
+            }
             // Scrolls sideways when the chips don't all fit (large text, narrow screens).
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -138,6 +157,14 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
                     }
             }
         }
+        // The list goes on under the header: a faint line between them while it does.
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f * compact))
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + bottomInset),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (shown.isEmpty()) {
             item(key = "empty") {
                 Text(
@@ -155,14 +182,14 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
                     dayLabel(context, day),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.animateItem().padding(start = 4.dp, top = 8.dp),
+                    modifier = anim.item(this).padding(start = 4.dp, top = 8.dp),
                 )
             }
             item(key = "card$day") {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     tonalElevation = 3.dp,
-                    modifier = Modifier.animateItem().fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
+                    modifier = anim.item(this).fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
                 ) {
                     Column {
                         entries.forEachIndexed { index, entry ->
@@ -175,6 +202,7 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
     }
 }
 
@@ -195,7 +223,7 @@ private fun EntryRow(entry: WeldMessageLog.Entry) {
     Column(
         (if (opens) Modifier.clickable { open = !open } else Modifier)
             .fillMaxWidth()
-            .animateContentSize()
+            .then(if (rememberHistoryMotion().on) Modifier.animateContentSize() else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         // Every row as tall as one with a line of what was shared under its title, and each line
@@ -252,7 +280,12 @@ private fun EntryRow(entry: WeldMessageLog.Entry) {
                 )
                 // There's more to it: a chevron, turning up while it's open.
                 if (opens) {
-                    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+                    val motion = rememberHistoryMotion()
+                    val turn by androidx.compose.animation.core.animateFloatAsState(
+                        if (open) 180f else 0f,
+                        if (motion.on) androidx.compose.animation.core.tween(motion.ms(220)) else androidx.compose.animation.core.snap(),
+                        label = "chevron",
+                    )
                     Icon(
                         Icons.Filled.KeyboardArrowDown,
                         contentDescription = null,
@@ -339,12 +372,15 @@ private fun SwipeAway(entry: WeldMessageLog.Entry, divided: Boolean, appears: Bo
             snackbar.show(removed, undo, onAction = { WeldMessageLog.restore(context, entry) }, log = false)
         }
     }
+    val anim = rememberHistoryMotion()
     androidx.compose.animation.AnimatedVisibility(
         visibleState = shown,
-        enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) +
-            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 80)),
-        exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(280)) +
-            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+        enter = if (!anim.on) androidx.compose.animation.EnterTransition.None else
+            androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(anim.ms(260))) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(anim.ms(260), delayMillis = anim.ms(80))),
+        exit = if (!anim.on) androidx.compose.animation.ExitTransition.None else
+            androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(anim.ms(280))) +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(anim.ms(200))),
     ) {
         Column {
             if (divided) {
@@ -390,3 +426,107 @@ private fun dayLabel(context: android.content.Context, day: Long): String {
         else -> DateUtils.formatDateTime(context, day, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
     }
 }
+
+/** How much smaller the header gets with the list scrolled down. */
+private const val HEADER_SHRINK = 0.1f
+
+/** The page's animations follow Settings: off ([on] false: things change at once), or at the
+ * chosen speed ([ms] scales a duration timed at Fast). */
+private class HistoryMotion(val on: Boolean, private val scale: Float) {
+    fun ms(fast: Int) = (fast * scale).toInt()
+
+    /** A list item sliding into its new place (eg. when one above goes), when animations are on. */
+    fun item(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =
+        if (on) with(scope) { Modifier.animateItem() } else Modifier
+}
+
+@Composable
+private fun rememberHistoryMotion(): HistoryMotion {
+    val context = LocalContext.current
+    return remember { HistoryMotion(org.kde.kdeconnect.ui.WeldSettings.isAnimationsEnabled(context), org.kde.kdeconnect.ui.WeldSettings.animationScale(context)) }
+}
+
+/** Lays out at [scale] of its size - taking that much less room, not only drawn smaller - from
+ * its top-left corner, its content still laid out for the whole width. */
+private fun Modifier.shrink(scale: Float): Modifier = if (scale >= 1f) this else layout { measurable, constraints ->
+    val wide = constraints.copy(
+        minWidth = (constraints.minWidth / scale).toInt(),
+        maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth / scale).toInt() else constraints.maxWidth,
+    )
+    val placeable = measurable.measure(wide)
+    layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt()) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        }
+    }
+}
+
+/**
+ * Holds back what's copied while the History page is open (eg. a text copied from it again, for
+ * this phone only): on, nothing copied here is sent to the devices until the page is left. Its
+ * place is beside the search, so it's always at hand; whether it's on is kept for next time.
+ */
+@Composable
+private fun HoldSendingToggle() {
+    val context = LocalContext.current
+    val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
+    var hold by remember { androidx.compose.runtime.mutableStateOf(prefs.getBoolean(KEY_HOLD, false)) }
+    val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    // Only while the page is in front: left (another tab, another app), copies go out again.
+    androidx.compose.runtime.DisposableEffect(lifecycle, hold) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> ClipboardPlugin.holdSending(hold)
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> ClipboardPlugin.holdSending(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) ClipboardPlugin.holdSending(hold)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            ClipboardPlugin.holdSending(false)
+        }
+    }
+    val label = stringResource(R.string.weld_history_hold_label)
+    val onMessage = stringResource(R.string.weld_history_hold_on)
+    val offMessage = stringResource(R.string.weld_history_hold_off)
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.FilledTonalIconToggleButton(
+        checked = hold,
+        onCheckedChange = {
+            hold = it
+            prefs.edit().putBoolean(KEY_HOLD, it).apply()
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+            snackbar.show(if (it) onMessage else offMessage, log = false)
+        },
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconToggleButtonColors(
+            checkedContainerColor = colors.tertiaryContainer,
+            checkedContentColor = colors.onTertiaryContainer,
+        ),
+        modifier = Modifier.size(52.dp).semantics { contentDescription = label },
+    ) {
+        val slash = colors.onTertiaryContainer
+        val gap = colors.tertiaryContainer
+        Icon(
+            painterResource(R.drawable.ic_baseline_content_paste_24),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp).drawWithContent {
+                drawContent()
+                // Held: struck through, like a muted sound.
+                if (hold) {
+                    val a = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.08f)
+                    val b = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.92f)
+                    drawLine(gap, a, b, strokeWidth = 5.dp.toPx())
+                    drawLine(slash, a, b, strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+            },
+        )
+    }
+}
+
+private const val KEY_HOLD = "weld_history_hold_sending"
