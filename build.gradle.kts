@@ -79,6 +79,11 @@ android {
     sourceSets.getByName("main") {
         res.directories += licenseResDir
     }
+    // Weld: its wording of upstream's texts (all languages), laid over main's so upstream's own
+    // strings.xml files stay as upstream ships them - see scripts/weld-branding.py.
+    listOf("debug", "release").forEach { buildType ->
+        sourceSets.getByName(buildType) { res.directories += "$projectDir/src/weld/res" }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

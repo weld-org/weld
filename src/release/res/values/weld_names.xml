@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- The app's name in release builds (debug builds: src/debug/res). Its translations are generated
+     by scripts/weld-branding.py, with the rest of Weld's wording, into src/weld/res. -->
+<resources>
+    <string name="kde_connect">Weld</string>
+    <string name="remote_keyboard_service">Weld Remote Keyboard</string>
+</resources>

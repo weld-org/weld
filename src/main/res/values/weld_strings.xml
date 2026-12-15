@@ -1,0 +1,404 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Marco
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Weld's own texts, apart from upstream's strings.xml so its updates merge without touching them. -->
+<resources>
+    <string name="clipboard_preference_key_enable_shizuku" translatable="false">clipboard_enable_shizuku_sync</string>
+    <string name="clipboard_preference_title_enable_shizuku">Sync automatically both ways</string>
+    <string name="clipboard_preference_summary_enable_shizuku">One-time setup, no root needed</string>
+    <string name="clipboard_preference_summary_enable_shizuku_needs_overlay">Needs \"Display over other apps\" granted below (tap to grant it now)</string>
+    <string name="clipboard_preference_full_description_enable_shizuku">Weld sets this up once through Android\'s Wireless debugging (or uses the Shizuku app, if you prefer). Lets this device\'s clipboard sync to the PC in the background, with no need to grant the READ_LOGS permission over adb. Applies to this device, not just the currently selected PC.</string>
+    <string name="clipboard_shizuku_needs_overlay_toast">One more step: allow \"Display over other apps\" for Weld on the next screen, then come back</string>
+    <string name="clipboard_preference_key_shizuku_direct_read" translatable="false">clipboard_shizuku_direct_read</string>
+    <string name="clipboard_preference_title_shizuku_direct_read">Reduce clipboard flicker</string>
+    <string name="clipboard_preference_category_experimental">Experimental</string>
+    <string name="shizuku_settings_title">Auto sync</string>
+    <string name="clipboard_preference_summary_shizuku_direct_read">Reads copies directly</string>
+    <string name="clipboard_preference_full_description_shizuku_direct_read">Weld\'s clipboard watcher reads each copy itself, instead of Weld briefly taking focus with an invisible window, which is what makes the keyboard close and reopen on copies.
+
+If a direct read ever fails, Weld falls back to the invisible window by itself. Works with both methods.</string>
+    <string name="clipboard_shizuku_status_title">Auto sync status</string>
+    <string name="clipboard_shizuku_status_disabled">Off</string>
+    <string name="clipboard_shizuku_status_not_installed">Shizuku isn\'t installed (tap to get it)</string>
+    <string name="clipboard_shizuku_status_not_running">Shizuku isn\'t running (tap to open it)</string>
+    <string name="clipboard_shizuku_status_awaiting_permission">Waiting for Shizuku permission</string>
+    <string name="clipboard_shizuku_status_connecting">Connecting…</string>
+    <string name="clipboard_shizuku_status_needs_overlay">Connected, but needs \"Display over other apps\" above</string>
+    <string name="clipboard_preference_title_shizuku_recheck">Check connection</string>
+    <string name="clipboard_preference_info_content_description">More info</string>
+    <string name="clipboard_devices_menu_entry">Device controls</string>
+    <string name="clipboard_devices_menu_clipboard_settings">Clipboard settings</string>
+    <string name="clipboard_devices_menu_plugin_settings">All plugin settings</string>
+    <string name="bottom_nav_more">More</string>
+    <string name="settings_classic_drawer_title">Classic KDE Connect design</string>
+    <string name="settings_classic_drawer_summary">The original side menu</string>
+    <string name="settings_classic_drawer_info">The original side menu and pages. Weld\'s features keep working.</string>
+    <string name="weld_sync_card_short_title">Auto sync</string>
+    <string name="settings_sync_card_compact_title">Compact Auto sync card</string>
+    <string name="settings_sync_card_compact_summary">Title and status on one line</string>
+    <string name="settings_sync_card_compact_info">Title and status on a single line.</string>
+    <string name="settings_sync_card_tucks_title">Auto sync hides on scroll</string>
+    <string name="settings_sync_card_tucks_summary">Slides away as you scroll down</string>
+    <string name="settings_sync_card_tucks_info">Slides away as you scroll down the devices, back as you scroll up.</string>
+    <string name="clipboard_preference_key_files" translatable="false">weld_clipboard_files</string>
+    <string name="clipboard_preference_title_files">Sync images and files</string>
+    <string name="clipboard_preference_summary_files">Images and files, both ways</string>
+    <string name="clipboard_preference_full_description_files">Copied images and files are sent to the PC, and images or files copied on the PC come to this phone, up to 50 MB each. On the PC, what arrives is pasted as a file: file managers and most apps take it, some image editors may only take pasted image data. On this phone, a copied image from some apps can make the keyboard flicker once, as Weld has to read it in its own name. Applies to every paired PC.</string>
+    <string name="clipboard_preference_key_devices_popup" translatable="false">clipboard_devices_popup</string>
+    <string name="clipboard_preference_title_devices_popup">Devices as a popup</string>
+    <string name="clipboard_preference_summary_devices_popup">A popup on long-pressing the tile</string>
+    <string name="clipboard_preference_info_devices_popup">Long-pressing the Quick Settings tile shows the devices in a small floating popup, instead of opening the Devices page.</string>
+    <string name="clipboard_shizuku_status_no_device_enabled">Connected, but no device has clipboard sharing on</string>
+    <string name="clipboard_shizuku_status_working">Working</string>
+    <string name="clipboard_shizuku_status_fallback">Working, but the keyboard may flicker on copies</string>
+    <string name="clipboard_shizuku_status_blocked">Android blocked it: use Send clipboard</string>
+    <string name="clipboard_shizuku_open_failed_toast">Couldn\'t open Shizuku or its download page</string>
+    <string name="weld_shizuku_setup_title">Set up auto sync</string>
+    <string name="weld_shizuku_setup_intro">Auto sync lets Weld notice copies in the background, without root. It needs a one-time setup.</string>
+    <string name="weld_shizuku_step_install">Install Shizuku</string>
+    <string name="weld_shizuku_step_install_todo">Get it from its download page, then come back here</string>
+    <string name="weld_shizuku_step_install_done">Installed</string>
+    <string name="weld_shizuku_step_install_action">Get Shizuku</string>
+    <string name="weld_shizuku_step_start">Start Shizuku</string>
+    <string name="weld_shizuku_step_start_todo">In Shizuku, start it via Wireless debugging</string>
+    <string name="weld_shizuku_step_start_info">In Shizuku, choose \"Start via Wireless debugging\" and follow its steps (Wi‑Fi needs to be on). Shizuku stops when the phone restarts, so this is needed again after every restart.\n\nStarting it as root doesn\'t work: root can\'t read the clipboard.</string>
+    <string name="weld_shizuku_step_start_root">Shizuku is running as root, which can\'t read the clipboard. Start it via Wireless debugging instead.</string>
+    <string name="weld_shizuku_step_start_done">Running</string>
+    <string name="weld_shizuku_step_allow">Allow Weld</string>
+    <string name="weld_shizuku_step_allow_todo">Let Weld use Shizuku</string>
+    <string name="weld_shizuku_step_allow_denied">Weld was denied before: allow it in Shizuku\'s list of authorized apps</string>
+    <string name="weld_shizuku_step_allow_done">Allowed</string>
+    <string name="weld_shizuku_step_allow_action">Allow</string>
+    <string name="weld_shizuku_open">Open Shizuku</string>
+    <string name="weld_shizuku_status_line">Auto sync: %1$s</string>
+    <string name="weld_shizuku_turn_off">Turn off auto sync</string>
+    <string name="weld_shizuku_done">Done</string>
+    <string name="clipboard_shizuku_status_not_set_up">Not set up yet: pair Weld with Wireless debugging</string>
+    <string name="clipboard_shizuku_status_needs_wifi">Waiting for Wi‑Fi to start</string>
+    <string name="clipboard_shizuku_status_start_failed">Couldn\'t start. Is Wireless debugging allowed on this Wi‑Fi?</string>
+    <string name="weld_builtin_step_developer_action">Developer options</string>
+    <string name="weld_builtin_step_pair">Pair Weld with Wireless debugging</string>
+    <string name="weld_builtin_step_pair_todo">Needed once, on Wi‑Fi</string>
+    <string name="weld_builtin_step_pair_info">1. Tap Pair: Weld opens Developer options at Wireless debugging.\n2. Turn on Wireless debugging.\n3. Tap \"Pair device with pairing code\".\n4. Type the code shown there into Weld\'s notification, which pops up on top.\n\nNo Wireless debugging in the list? Developer options are off: in About phone, tap Build number 7 times, then try again.\n\nThis is needed once. Weld can then start auto sync by itself, also after restarting the phone, whenever the phone is on Wi‑Fi.</string>
+    <string name="weld_builtin_step_pair_waiting">Type the code into Weld\'s notification</string>
+    <string name="weld_builtin_step_pair_notifications">Weld asks for the pairing code in a notification: allow Weld\'s notifications first</string>
+    <string name="weld_builtin_step_pair_done">Paired. Starts by itself after a restart (on Wi‑Fi)</string>
+    <string name="weld_builtin_step_pair_action">Pair</string>
+    <string name="weld_builtin_step_pair_notifications_action">Allow notifications</string>
+    <string name="weld_autosync_intro">Copies go both ways by themselves. No root needed.</string>
+    <string name="weld_device_autosync_summary">Copies go to this device by themselves</string>
+    <string name="weld_device_autosync_summary_all_off">Off for all devices: tap to set up</string>
+    <string name="weld_device_files_summary">Copied images and files go to this device and back</string>
+    <string name="weld_device_files_summary_all_off">Off for all devices: turn it on in Settings</string>
+    <string name="weld_device_files_info">Whether copied images and files go to this device, and come from it. Works while \"Sync images and files\" is on in Settings, which applies to every device; this switch lets you leave one device out.</string>
+    <string name="weld_autosync_advanced_heading">Advanced</string>
+    <string name="weld_settings_group_clipboard">Clipboard</string>
+    <string name="weld_share_on_connect_title">Share when connecting</string>
+    <string name="weld_share_on_connect_summary">Off: only new copies</string>
+    <string name="weld_share_on_connect_info">When a device connects, it can send what\'s on its clipboard, and the other side takes it if it\'s newer than its own. That\'s how copies made while apart catch up.\n\nBut a PC starting up also offers whatever was last copied on it (its clipboard manager brings it back at login), which then replaces this phone\'s clipboard out of the blue - so this is off unless you want it. Applies to every device.</string>
+    <string name="weld_autosync_status_label">Auto sync</string>
+    <string name="weld_autosync_method_heading">Method</string>
+    <string name="weld_autosync_setup_heading">Setup</string>
+    <string name="weld_info_more">More info</string>
+    <string name="weld_method_builtin_title">Built-in</string>
+    <string name="weld_method_builtin_badge">Recommended</string>
+    <string name="weld_method_builtin_text">Set up once, then starts by itself</string>
+    <string name="weld_method_builtin_info">Weld pairs once with Android\'s Wireless debugging and starts its clipboard watcher itself, with no other app.\n\nThe watcher keeps running in the background, also when Weld is closed or updated. After restarting the phone, Weld starts it again by itself as soon as the phone is on Wi‑Fi.\n\nNeeds Android 11 or newer.</string>
+    <string name="weld_method_builtin_unsupported">Needs Android 11 or newer.</string>
+    <string name="weld_method_shizuku_title">Shizuku</string>
+    <string name="weld_method_shizuku_text">Uses the Shizuku app, started by hand</string>
+    <string name="weld_method_shizuku_info">Weld\'s clipboard watcher runs through the Shizuku app instead.\n\nShizuku stops when the phone restarts and has to be started again by hand each time, so auto sync pauses until then. Useful if you already use Shizuku, or as a backup if the built-in method doesn\'t work on your phone.</string>
+    <string name="weld_pair_channel">Weld setup</string>
+    <string name="weld_pair_searching_title">Pair Weld with Wireless debugging</string>
+    <string name="weld_pair_searching_text">Turn on Wireless debugging, then tap \"Pair device with pairing code\".</string>
+    <string name="weld_pair_enter_title">Pairing code found: tap Enter code</string>
+    <string name="weld_pair_failed_title">Wrong code? Enter it again</string>
+    <string name="weld_pair_enter_action">Enter code</string>
+    <string name="weld_pair_code_hint">Pairing code</string>
+    <string name="weld_pair_working">Pairing…</string>
+    <string name="weld_pair_done_title">Weld is paired</string>
+    <string name="weld_pair_done_text">Auto sync is on. It also starts by itself after restarting the phone, once it\'s on Wi‑Fi.</string>
+    <string name="weld_pair_cancel">Cancel</string>
+    <string name="clipboard_sync_tile_label">Auto Clipboard Sync</string>
+    <string name="clipboard_devices_title">Devices</string>
+    <string name="clipboard_devices_subtitle_connected">Connected</string>
+    <string name="clipboard_devices_subtitle_not_connected">Not connected</string>
+    <string name="clipboard_devices_toggle_clipboard">Clipboard sharing</string>
+    <string name="clipboard_devices_toast_clipboard_on">Clipboard sharing turned on for %1$s</string>
+    <string name="clipboard_devices_toast_clipboard_off">Clipboard sharing turned off for %1$s</string>
+    <string name="clipboard_devices_toast_all_on">All Weld features turned on for %1$s</string>
+    <string name="clipboard_devices_toast_all_off">All Weld features turned off for %1$s</string>
+    <string name="weld_add_by_ip">Add by IP</string>
+    <string name="weld_add_by_ip_edit_title">Edit device</string>
+    <string name="weld_add_by_ip_remove">Remove</string>
+    <string name="weld_add_by_ip_copy">Copy address</string>
+    <string name="weld_add_by_ip_nickname">Nickname (optional)</string>
+    <string name="weld_add_by_ip_intro">Not found by itself? Add its IP address or hostname.</string>
+    <string name="weld_add_by_ip_empty">Nothing added yet</string>
+    <string name="weld_about_version">Version %1$s</string>
+    <string name="weld_about_tagline">Your phone and your PC, welded together: clipboard, files and more, wire-compatible with KDE Connect.</string>
+    <string name="weld_about_developer_label">Developed by</string>
+    <string name="weld_about_developer_name" translatable="false">Marco</string>
+    <!-- Developer links on the About page; a link left empty is not shown. -->
+    <string name="weld_about_developer_website" translatable="false"></string>
+    <string name="weld_about_developer_github" translatable="false"></string>
+    <!-- Where the Donate button leads (a donation page). Empty: hidden in release builds. -->
+    <string name="weld_about_developer_donate" translatable="false"></string>
+    <string name="weld_about_donate">Donate</string>
+    <string name="weld_about_link_not_set" translatable="false">Link not set yet (strings.xml)</string>
+    <string name="weld_about_website">Website</string>
+    <string name="weld_about_github" translatable="false">GitHub</string>
+    <string name="weld_about_based_on">Based on KDE Connect</string>
+    <string name="weld_about_based_on_summary">The original app by the KDE community: its authors, website and credits</string>
+    <string name="weld_about_kde_connect" translatable="false">KDE Connect</string>
+    <string name="weld_about_kde_connect_title">About KDE Connect</string>
+    <string name="settings_animations_title">Animations</string>
+    <string name="settings_animations_summary">When opening and leaving pages</string>
+    <string name="settings_animations_info">Short transitions when opening and leaving pages.</string>
+    <string name="settings_animation_speed_title">Animation speed</string>
+    <string name="settings_shadows_title">Shadows</string>
+    <string name="settings_shadows_summary">Depth under cards and buttons</string>
+    <string name="settings_shadows_info">Depth under cards, buttons and the toolbar. Off for a flatter, lighter look.</string>
+    <string name="settings_haptics_title">Vibration</string>
+    <string-array name="settings_haptics_entries">
+        <item>Off</item>
+        <item>Light</item>
+        <item>Medium</item>
+        <item>Strong</item>
+    </string-array>
+    <string name="settings_message_time_title">Messages stay on screen</string>
+    <string-array name="settings_message_time_entries">
+        <item>3 seconds</item>
+        <item>5 seconds</item>
+        <item>8 seconds</item>
+        <item>12 seconds</item>
+    </string-array>
+    <string-array name="settings_animation_speed_entries">
+        <item>Very fast</item>
+        <item>Fast</item>
+        <item>Normal</item>
+        <item>Relaxed</item>
+    </string-array>
+    <string name="settings_devices_from_bottom_title">Devices from the bottom</string>
+    <string name="settings_devices_from_bottom_summary">Within thumb reach</string>
+    <string name="settings_devices_from_bottom_info">Stack devices up from the navigation bar, within thumb reach.</string>
+    <string name="settings_show_address_title">Show IP addresses</string>
+    <string name="settings_show_address_summary">Next to each device\'s state</string>
+    <string name="settings_show_address_info">On the Devices page, show each device\'s address next to its state.</string>
+    <string name="settings_address_own_line_title">IP address on its own line</string>
+    <string name="settings_address_own_line_summary">Below the state</string>
+    <string name="settings_address_own_line_info">Below the state instead of next to it.</string>
+    <string name="weld_device_section_actions">Actions</string>
+    <string name="weld_device_section_permissions">Permissions</string>
+    <string name="weld_device_section_features">Features</string>
+    <plurals name="weld_device_locked_features">
+        <item quantity="one">Pair to unlock %d feature</item>
+        <item quantity="other">Pair to unlock %d features</item>
+    </plurals>
+    <string name="weld_device_unpair_title">Unpair %1$s?</string>
+    <string name="weld_device_unpair_message">The devices will stop connecting until they are paired again from both sides.</string>
+    <string name="weld_device_permission_required">Needs a permission to work</string>
+    <string name="weld_device_permission_optional">Some parts need a permission</string>
+    <string name="weld_device_state_active">Connected</string>
+    <string name="weld_device_state_paused">Paused</string>
+    <string name="weld_device_state_unpaired">Not paired</string>
+    <string name="weld_device_state_unreachable">Not reachable</string>
+    <string name="weld_device_action_pause">Pause all features</string>
+    <string name="weld_device_action_resume">Resume all features</string>
+    <string name="weld_device_action_pair">Pair</string>
+    <string name="weld_device_action_search">Search again</string>
+    <string name="weld_device_not_found_mark">Not found</string>
+    <string name="weld_pairing_tap_to_pair">Tap the link button to send a pairing request</string>
+    <string name="weld_pairing_info_title">About pairing</string>
+    <string name="weld_pairing_failed_mark">Pairing failed. Tap to try again</string>
+    <string name="weld_pairing_tap_to_search">Tap the power button to search for it again</string>
+    <string name="weld_unreachable_info_paired">Meanwhile, its features below can still be changed: they apply when it connects.</string>
+    <string name="weld_unreachable_info_title">Not finding it?</string>
+    <string name="weld_unreachable_info">Searching checks your network and the address it was last seen at, then says what it found.\n\nMake sure the device is on, awake and on the same network as this phone, with KDE Connect or Weld running. A firewall on it may also need ports 1714–1764 open.</string>
+    <string name="weld_encryption_this_device">this device</string>
+    <string name="weld_encryption_fingerprint_of">SHA-256 fingerprint of %1$s</string>
+    <string name="weld_encryption_copy">Copy fingerprint</string>
+    <string name="weld_encryption_copied">Fingerprint copied</string>
+    <string name="weld_pairing_waiting">Waiting for the other device</string>
+    <string name="weld_pairing_key_label">Verification key</string>
+    <string name="weld_pairing_key_waiting">Accept on the other device if it shows the same key</string>
+    <string name="weld_pairing_key_compare">Accept only if the other device shows the same key</string>
+    <string name="weld_device_toast_pairing">Pairing request sent to %1$s</string>
+    <string name="weld_device_toast_paired">Paired with %1$s</string>
+    <string name="weld_device_toast_pairing_failed">Pairing with %1$s failed: %2$s</string>
+    <string name="weld_device_toast_unpaired">Unpaired %1$s</string>
+    <string name="weld_device_toast_pairing_canceled">Pairing request to %1$s canceled</string>
+    <string name="weld_device_action_cancel_pairing">Cancel pairing request</string>
+    <string name="weld_device_state_pair_request">Wants to pair</string>
+    <string name="weld_reach_connected">%1$s is connected again</string>
+    <string name="weld_reach_answers">KDE Connect answers at %2$s, but %1$s hasn\'t connected yet</string>
+    <string name="weld_reach_host_up">%2$s is on the network, but %1$s isn\'t answering: is Weld or KDE Connect running there, or a firewall blocking it?</string>
+    <string name="weld_reach_no_answer">No answer from %1$s at %2$s: it may be off, asleep or on another network</string>
+    <string name="weld_reach_no_address">%1$s didn\'t answer the search, and no address is known for it yet</string>
+    <string name="weld_device_last_seen">Last seen at %1$s</string>
+    <string name="weld_device_address_copied">Address copied</string>
+    <string name="weld_device_copy_address">Copy address</string>
+    <string name="weld_device_name_copied">Name copied</string>
+    <string name="weld_device_copy_name">Copy name</string>
+    <string name="weld_sync_status_more">Show the whole status</string>
+    <string name="weld_devices_group_connected">Connected</string>
+    <string name="weld_devices_group_available">Available to pair</string>
+    <string name="weld_devices_group_away">Not connected</string>
+    <string name="weld_devices_sort_by">Sort by</string>
+    <string name="weld_devices_sort_status">Status</string>
+    <string name="weld_devices_sort_name">Name</string>
+    <string name="weld_devices_sort_last_connected">Last connected</string>
+    <string name="weld_devices_show">Show</string>
+    <string name="weld_devices_options_reset">Reset to default</string>
+    <string name="weld_devices_sort_filter">Sort and filter</string>
+    <string name="weld_devices_no_match">No devices match</string>
+    <string name="weld_search">Search</string>
+    <string name="weld_search_hint">Search devices, features, settings</string>
+    <string name="weld_search_empty">Find a device, one of its actions or features, or any setting</string>
+    <string name="weld_search_nothing">Nothing found for “%s”</string>
+    <string name="weld_search_close">Close search</string>
+    <string name="weld_search_clear">Clear</string>
+    <string name="weld_search_group_devices">Devices</string>
+    <string name="weld_search_group_settings">Settings</string>
+    <string name="weld_devices_group_pinned">Pinned</string>
+    <string name="weld_devices_group_others">Other devices</string>
+    <string name="weld_devices_sort_custom">Custom</string>
+    <string name="weld_devices_sort_then_by">Then by</string>
+    <string name="weld_devices_sort_names">Names</string>
+    <string name="weld_devices_sort_ascending">A → Z</string>
+    <string name="weld_devices_sort_descending">Z → A</string>
+    <string name="weld_devices_arrange">Order</string>
+    <string name="weld_devices_arrange_empty">No devices to arrange yet</string>
+    <string name="weld_devices_drag_to_arrange">Drag to move %s</string>
+    <string name="weld_devices_pinned">Pinned</string>
+    <string name="weld_devices_pin">Pin to top</string>
+    <string name="weld_devices_unpin">Unpin</string>
+    <string name="weld_devices_toast_pinned">%s pinned to the top</string>
+    <string name="weld_devices_toast_unpinned">%s unpinned</string>
+    <string name="weld_offline_clipboard_on">Clipboard sharing with %s turns on when it reconnects</string>
+    <string name="weld_offline_clipboard_off">Clipboard sharing with %s will be off when it reconnects</string>
+    <string name="weld_clipboard_pair_first">Pair with %s first to share its clipboard</string>
+    <string name="weld_offline_clipboard_unavailable">%s isn\'t connected. Clipboard sharing can be changed once it\'s back</string>
+    <string name="weld_offline_clipboard_description">Clipboard sharing (offline)</string>
+    <string name="settings_offline_clipboard_title">Clipboard when offline</string>
+    <string name="settings_offline_clipboard_summary">Set ahead, for when they return</string>
+    <string name="settings_offline_clipboard_info">Sets sharing for when they reconnect; off, it only says they\'re offline.</string>
+    <string name="weld_settings_group_phone">This phone</string>
+    <string name="weld_settings_group_connection">Connection</string>
+    <string name="weld_settings_group_appearance">Appearance</string>
+    <string name="weld_settings_group_devices_page">Devices page</string>
+    <string name="weld_settings_group_help">Help</string>
+    <string name="weld_settings_group_more">More</string>
+    <string name="weld_devices_pane_empty">Choose a device to see its actions and features here</string>
+    <string name="settings_rail_on_right_title">Bar on the right side</string>
+    <string name="settings_rail_on_right_summary">On wide screens and sideways</string>
+    <string name="settings_rail_on_right_info">Sideways and on wide screens. The arrow under the tabs moves it too.</string>
+    <string name="weld_rail_move_right">Move the bar to the right</string>
+    <string name="weld_rail_move_left">Move the bar to the left</string>
+    <string name="settings_search_in_bar_title">Search button in the bar</string>
+    <string name="settings_search_in_bar_summary">A round button with the tabs</string>
+    <string name="settings_search_in_bar_info">A round button with the tabs, in place of the top magnifier.</string>
+    <string name="settings_device_sections_title">Group devices into sections</string>
+    <string name="settings_device_sections_summary">Pinned, Connected, Available</string>
+    <string name="settings_device_sections_info">Headings like Pinned, Connected and Available to pair on the Devices page.</string>
+    <string name="weld_device_toast_searching">Looking for %1$s…</string>
+    <string name="clipboard_devices_needs_usage_access_toast">Optional: grant Weld Usage access so this popup can close itself automatically when you switch apps</string>
+    <string name="weld_discovery_help_title">Finding devices</string>
+    <string name="weld_discovery_help_who">Any device running Weld or KDE Connect shows up here.</string>
+    <string name="weld_discovery_help_check">Not showing up? Check that:</string>
+    <string name="weld_discovery_help_network">Both are on the same network (not a guest one)</string>
+    <string name="weld_discovery_help_app">Weld or KDE Connect is running on the other device</string>
+    <string name="weld_discovery_help_firewall">No firewall blocks ports 1714–1764, TCP and UDP, on the computer</string>
+    <string name="weld_discovery_help_vpn">No VPN is on, on either device</string>
+    <string name="weld_discovery_help_manual">Still missing? Add it by its IP address with the IP+ button above.</string>
+    <!-- Followed by weld_discovery_help_manual_link, a link to Add by IP, and a full stop. -->
+    <string name="weld_discovery_help_manual_prefix">Still missing?</string>
+    <string name="weld_discovery_help_manual_link">Add it by its IP address</string>
+    <!-- Weld: the app's history (messages and events) -->
+    <string name="weld_history_line_image">Image</string>
+    <string name="weld_history_not_kept">Text not kept</string>
+    <string name="weld_history_line_connected">connected</string>
+    <string name="weld_history_line_disconnected">disconnected</string>
+    <string name="weld_history_line_pair_request">wants to pair</string>
+    <string name="weld_history_line_paired">paired</string>
+    <string name="weld_history_line_unpaired">unpaired</string>
+    <string name="weld_history_line_pair_failed">pairing failed: %s</string>
+    <string name="weld_history_received">Received</string>
+    <string name="weld_history_sent">Sent</string>
+    <string name="weld_image_full_screen">Full screen</string>
+    <string name="weld_history_close">Close</string>
+    <string name="weld_log_connected">Connected to %s</string>
+    <string name="weld_log_disconnected">%s disconnected</string>
+    <string name="weld_log_pair_request">Pairing request from %s</string>
+    <string name="weld_log_paired">Paired with %s</string>
+    <string name="weld_log_pair_failed">Pairing with %1$s failed: %2$s</string>
+    <string name="weld_log_unpaired">Unpaired from %s</string>
+    <string name="weld_log_clipboard_sent">Sent to %s</string>
+    <string name="weld_log_clipboard_received">Received from %s</string>
+    <string name="weld_log_file_sent">%1$s sent to %2$s</string>
+    <string name="weld_log_file_received">%1$s received from %2$s</string>
+    <string name="weld_history">History</string>
+    <string name="weld_history_all">All</string>
+    <string name="weld_history_messages">Messages</string>
+    <string name="weld_history_events">Events</string>
+    <string name="settings_history_content_title">Keep what was shared</string>
+    <string name="settings_history_content_summary">To read or copy again</string>
+    <string name="settings_search_history_title">Search the history too</string>
+    <string name="settings_search_history_summary">What was shared, in the app\'s search</string>
+    <string name="settings_search_history_info">The search button also finds what\'s in the history: texts shared, events and messages. A result opens it there.</string>
+    <string name="weld_search_group_history">History</string>
+    <string name="settings_history_content_info">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) are never kept. Turning this off erases what was kept.</string>
+    <string name="weld_log_image_sent">Image sent to %1$s</string>
+    <string name="weld_log_image_received">Image received from %1$s</string>
+    <string name="weld_history_clipboard">Clipboard</string>
+    <string name="weld_history_removed">Entry removed</string>
+    <string name="weld_history_undo">Undo</string>
+    <string name="weld_history_delete">Delete</string>
+    <string name="settings_type_icon_title">Device type icon</string>
+    <string name="settings_type_icon_lined_up">Lined up, by the buttons</string>
+    <string name="settings_type_icon_badge">On the power button</string>
+    <string name="settings_type_icon_after">After the name</string>
+    <string name="settings_type_icon_before">Before the name</string>
+    <string name="settings_type_icon_off">Off</string>
+    <string name="weld_settings_group_history">History</string>
+    <string name="settings_history_days_title">Keep history for</string>
+    <string name="settings_history_days_1">A day</string>
+    <string name="settings_history_days_7">A week</string>
+    <string name="settings_history_days_30">A month</string>
+    <string name="weld_history_hold_label">Don\'t share what\'s copied here</string>
+    <string name="weld_history_hold_on">What you copy here stays on this phone</string>
+    <string name="weld_history_hold_off">What you copy here is shared again</string>
+    <string name="weld_history_select_all">All</string>
+    <string name="weld_history_select_none">None</string>
+    <plurals name="weld_history_selected">
+        <item quantity="one">%d chosen</item>
+        <item quantity="other">%d chosen</item>
+    </plurals>
+    <plurals name="weld_history_removed_count">
+        <item quantity="one">%d entry removed</item>
+        <item quantity="other">%d entries removed</item>
+    </plurals>
+    <string name="settings_search_draggable_title">Move the search button</string>
+    <string name="settings_search_draggable_summary">Drag it up or down along the bar</string>
+    <string name="settings_search_draggable_info">Drag the bar\'s search button up or down: raised, the bar narrows and its tabs come closer.</string>
+    <string name="weld_history_copy">Copy</string>
+    <string name="weld_history_copied">Copied</string>
+    <string name="weld_history_search">Search history</string>
+    <string name="weld_history_clear">Clear history</string>
+    <string name="weld_history_clear_confirm">Clear the whole history?</string>
+    <string name="weld_history_empty">Nothing here yet. Messages the app shows, and connections, pairing and clipboard sharing, are kept here for 7 days.</string>
+    <string name="weld_history_no_match">Nothing matches</string>
+    <string name="weld_history_today">Today</string>
+    <string name="weld_history_yesterday">Yesterday</string>
+    <string name="weld_snackbar_dismiss">Dismiss</string>
+    <string name="settings_device_spacing_title">Device list spacing</string>
+    <string name="settings_device_spacing_spacious">Spacious</string>
+    <string name="settings_device_spacing_compact">Compact</string>
+    <plurals name="weld_devices_count">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
+    <string name="weld_default_choice">Default</string>
+</resources>
