@@ -23,6 +23,32 @@ object WeldSettings {
     private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
     private const val KEY_ANIMATIONS = "weld_animations"
     private const val KEY_ANIMATION_SPEED = "weld_animation_speed"
+
+    /**
+     * In [pref]'s list of choices, a small "Default" after the one it starts on - the summary
+     * under the row still says only the value.
+     */
+    fun markDefaultChoice(pref: androidx.preference.ListPreference, default: String) {
+        val plain = pref.entries?.copyOf() ?: return
+        val at = pref.entryValues?.indexOf(default) ?: return
+        if (at < 0) return
+        val context = pref.context
+        val tint = com.google.android.material.color.MaterialColors.getColor(
+            context, androidx.appcompat.R.attr.colorPrimary, android.graphics.Color.GRAY,
+        )
+        pref.entries = Array(plain.size) { i ->
+            if (i != at) plain[i] else android.text.SpannableStringBuilder(plain[i]).apply {
+                append("   ")
+                val start = length
+                append(context.getString(R.string.weld_default_choice))
+                setSpan(android.text.style.RelativeSizeSpan(0.78f), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(tint), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        pref.summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
+            p.findIndexOfValue(p.value).let { if (it >= 0) plain[it] else null }
+        }
+    }
     private const val KEY_MESSAGE_TIME = "weld_message_time"
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
@@ -255,7 +281,7 @@ object WeldSettings {
             setDialogTitle(R.string.settings_device_spacing_title)
             entries = arrayOf(context.getString(R.string.settings_device_spacing_spacious), context.getString(R.string.settings_device_spacing_compact))
             entryValues = arrayOf(SPACING_SPACIOUS, SPACING_COMPACT)
-            summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+            markDefaultChoice(this, SPACING_SPACIOUS)
         }
         val typeIcon = androidx.preference.ListPreference(context).apply {
             key = KEY_TYPE_ICON
@@ -270,7 +296,7 @@ object WeldSettings {
                 context.getString(R.string.settings_type_icon_off),
             )
             entryValues = TypeIcon.entries.map { it.name }.toTypedArray()
-            summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+            markDefaultChoice(this, TypeIcon.LINED_UP.name)
         }
         val showAddress = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SHOW_ADDRESS
@@ -332,7 +358,7 @@ object WeldSettings {
                     context.getString(R.string.settings_history_days_30),
                 )
                 entryValues = arrayOf("1", "7", "30")
-                summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                markDefaultChoice(this, "7")
                 setOnPreferenceChangeListener { _, newValue ->
                     org.kde.kdeconnect.WeldMessageLog.prune(context, (newValue as String).toInt())
                     true
@@ -395,7 +421,7 @@ object WeldSettings {
                     setDialogTitle(R.string.settings_animation_speed_title)
                     entries = context.resources.getStringArray(R.array.settings_animation_speed_entries)
                     entryValues = AnimationSpeed.entries.map { it.name }.toTypedArray()
-                    summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                    markDefaultChoice(this, AnimationSpeed.VERY_FAST.name)
                     // Greyed out while animations are off (by hand, as for the address line above).
                     isEnabled = isAnimationsEnabled(context)
                 }
@@ -420,7 +446,7 @@ object WeldSettings {
                 setDialogTitle(R.string.settings_haptics_title)
                 entries = context.resources.getStringArray(R.array.settings_haptics_entries)
                 entryValues = WeldHaptics.Level.entries.map { it.name }.toTypedArray()
-                summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                markDefaultChoice(this, WeldHaptics.Level.MEDIUM.name)
                 setOnPreferenceChangeListener { _, newValue ->
                     val level = WeldHaptics.Level.valueOf(newValue as String)
                     WeldHaptics.perform(context, WeldHaptics.Kind.TOGGLE_ON, level)
@@ -435,7 +461,7 @@ object WeldSettings {
                 setDialogTitle(R.string.settings_message_time_title)
                 entries = context.resources.getStringArray(R.array.settings_message_time_entries)
                 entryValues = MessageTime.entries.map { it.name }.toTypedArray()
-                summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
+                markDefaultChoice(this, MessageTime.NORMAL.name)
             })
             // Depth (shadows under cards, buttons and the toolbar), or a flat, lighter look.
             add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
