@@ -369,7 +369,7 @@ class WeldBottomNav private constructor(
         pendingTabSlide = 0
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
         transaction.setReorderingAllowed(true)
-        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment
+        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment
         val speed = WeldSettings.animationSpeed(activity)
         fun anim(normal: Int, fast: Int, relaxed: Int, veryFast: Int) = when (speed) {
             WeldSettings.AnimationSpeed.VERY_FAST -> veryFast

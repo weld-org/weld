@@ -130,8 +130,15 @@ object ClipboardGlobalSettings {
     }
 
     private fun openAutoSyncPage(fragment: PreferenceFragmentCompat) {
-        // Into whichever container holds the calling page.
         val manager = fragment.parentFragmentManager
+        // From the app's Settings, with the bottom bar: a page of the bar's, as Add by IP is, so
+        // going to another tab leaves nothing behind - a back-stack entry of its own outlived the
+        // tab change, and back on the Devices page then put the old Settings page over it.
+        val activity = fragment.activity
+        if (manager === activity?.supportFragmentManager &&
+            org.kde.kdeconnect.ui.WeldBottomNav.of(activity)?.openSettingsSubPage(ShizukuSettingsFragment()) == true
+        ) return
+        // Otherwise (a device's feature settings) into whichever container holds the calling page.
         if (!manager.isStateSaved) manager.beginTransaction()
             .setCustomAnimations(R.anim.slide_in_right, R.anim.slide_out_left, R.anim.slide_in_left, R.anim.slide_out_right)
             .replace(fragment.id, ShizukuSettingsFragment())

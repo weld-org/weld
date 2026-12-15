@@ -23,7 +23,18 @@ import org.kde.kdeconnect_tp.R
  *
  * Global, not per-device - so a plain PreferenceFragmentCompat, not a PluginSettingsFragment.
  */
-class ShizukuSettingsFragment : PreferenceFragmentCompat() {
+class ShizukuSettingsFragment : PreferenceFragmentCompat(), org.kde.kdeconnect.ui.WeldBottomNav.BackHandler {
+
+    /** Opened from Settings as a page of the bottom bar's (not inside a device's page, whose own
+     * back stack takes it back): back and the toolbar arrow return to Settings. */
+    private val isBarPage: Boolean
+        get() = isAdded && parentFragmentManager === activity?.supportFragmentManager &&
+            org.kde.kdeconnect.ui.WeldBottomNav.of(activity)?.isActive == true
+
+    override val hasWeldBack: Boolean get() = isBarPage
+
+    override fun handleWeldBack(): Boolean =
+        isBarPage && org.kde.kdeconnect.ui.WeldBottomNav.of(activity)?.backToSettings() == true
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val context = preferenceManager.context
