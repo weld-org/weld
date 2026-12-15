@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.combinedClickable
@@ -149,47 +148,16 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val anim = rememberHistoryMotion()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    // Scrolled down, the search and the chips stay, a little smaller - shrinking along with the
-    // finger over the first stretch of scrolling, and back as the list returns to its top. The
-    // header lies over the list, so its size never moves the list.
-    val shrinkSpanPx = with(density) { HEADER_SHRINK_SPAN.toPx() }
-    var scrolledPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    // A filter tapped with the header small: it stays small (the list starting over from its top
-    // doesn't make it big again) until the list is scrolled by hand.
-    var keepSmall by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val tracker = remember(listState) {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: androidx.compose.ui.geometry.Offset,
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset {
-                val own = consumed.y
-                if (own == 0f) return androidx.compose.ui.geometry.Offset.Zero
-                if (keepSmall) keepSmall = false
-                scrolledPx = if (!listState.canScrollBackward) 0f else (scrolledPx - own).coerceIn(0f, shrinkSpanPx)
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
-    // Back at the top some other way (a search, new entries): full size again - but not for a
-    // filter tapped while small (see keepSmall).
-    androidx.compose.runtime.LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { listState.canScrollBackward }.collect { if (!it && !keepSmall) scrolledPx = 0f }
-    }
-    // Read only while laying out and drawing the header (never by the page itself), so a scroll
-    // redraws the header alone. Animations off: full or small, nothing between.
-    val compact = remember(anim) {
-        androidx.compose.runtime.derivedStateOf {
-            val following = (scrolledPx / shrinkSpanPx).coerceIn(0f, 1f)
-            if (anim.on) following else if (following > 0.5f) 1f else 0f
-        }
-    }
+    // The header keeps its size and place; scrolled away from the top, a soft shadow comes in
+    // under it, where the list goes beneath. Read only while drawing that shadow.
+    val scrolled by remember(listState) { androidx.compose.runtime.derivedStateOf { listState.canScrollBackward } }
+    val shade = androidx.compose.animation.core.animateFloatAsState(
+        if (scrolled) 1f else 0f,
+        if (anim.on) androidx.compose.animation.core.tween(anim.ms(220)) else androidx.compose.animation.core.snap(),
+        label = "historyHeaderShade",
+    )
     var headerPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var headerNowPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    // Held small (keepSmall), the list starts right under the small header - not leaving the room
-    // of the full one empty.
-    val headerHeight = with(density) { (if (keepSmall) headerNowPx else headerPx).toDp() }
+    val headerHeight = with(density) { headerPx.toDp() }
 
     // Left, the page is kept (built, hidden) for next time: it comes back as a fresh one would -
     // at the top, nothing searched or chosen.
@@ -199,8 +167,6 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         focus.clearFocus()
         selected = emptySet()
         query = ""
-        keepSmall = false
-        scrolledPx = 0f
         listState.scrollToItem(0)
     }
 
@@ -209,7 +175,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val pageWidth = maxWidth
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().nestedScroll(tracker),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 4.dp, bottom = 16.dp + bottomInset),
     ) {
         if (shown.isEmpty()) {
@@ -277,7 +243,6 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         FilterChips(kind, fill = !wide) { value ->
             kind = value
             prefs.edit().putString(KEY_KIND, value).apply()
-            if (compact.value > 0f) keepSmall = true
             // The newest of what's now shown first.
             scope.launch { listState.scrollToItem(0) }
         }
@@ -285,13 +250,9 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
-            .onSizeChanged {
-                headerNowPx = it.height
-                if (compact.value == 0f) headerPx = it.height
-            }
+            .onSizeChanged { headerPx = it.height }
             .background(pageColor)
-            .padding(horizontal = 16.dp)
-            .shrink { compact.value },
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -356,12 +317,24 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         }
         if (!wide) filters()
     }
-    // Where the list goes under the header: a faint line, coming in as it shrinks.
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-        modifier = Modifier
-            .offset { androidx.compose.ui.unit.IntOffset(0, headerNowPx) }
-            .graphicsLayer { alpha = compact.value },
+    // Where the list goes under the header: a faint line and a short shadow, once scrolled.
+    val shadow = MaterialTheme.colorScheme.scrim
+    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .offset { androidx.compose.ui.unit.IntOffset(0, headerPx) }
+            .drawBehind {
+                val a = shade.value
+                if (a == 0f) return@drawBehind
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(shadow.copy(alpha = 0.22f * a), shadow.copy(alpha = 0f)),
+                    ),
+                )
+                drawRect(lineColor.copy(alpha = lineColor.alpha * a), size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
+            },
     )
     }
     }
@@ -564,7 +537,8 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    // In line with the device's name above it - the name's text, not its chip.
+                    modifier = Modifier.padding(start = if (line.device != null) DEVICE_CHIP_PAD else 0.dp, top = 4.dp),
                 )
             }
         }
@@ -600,7 +574,7 @@ private fun DeviceChip(name: String, modifier: Modifier = Modifier) {
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .background(colors.secondaryContainer.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .padding(horizontal = DEVICE_CHIP_PAD, vertical = 1.dp),
     )
 }
 
@@ -706,6 +680,9 @@ private fun EntryDialog(
     val canCopy = entry.detail != null || entry.media != null || entry.kind == Kind.MESSAGE
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
+        // A tap anywhere in it closes it too (its buttons still do their own; a long press still
+        // selects the text, a drag still scrolls).
+        modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = onDismiss),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (line.device != null) {
@@ -835,8 +812,8 @@ private class EntryLine(val device: String?, val label: String?, val incoming: B
             }
             forms = listOf(
                 // Images before files: "Image received from X" also reads as "a file received from X".
-                form(R.string.weld_log_image_sent, false) { it[0] to s(R.string.weld_history_line_image) },
-                form(R.string.weld_log_image_received, true) { it[0] to s(R.string.weld_history_line_image) },
+                form(R.string.weld_log_image_sent, false) { it[0] to null },
+                form(R.string.weld_log_image_received, true) { it[0] to null },
                 form(R.string.weld_log_clipboard_sent, false) { it[0] to null },
                 form(R.string.weld_log_clipboard_received, true) { it[0] to null },
                 form(R.string.weld_log_file_sent, false) { it[1] to it[0] },
@@ -1127,11 +1104,9 @@ private fun dayLabel(context: android.content.Context, day: Long): String {
     }
 }
 
-/** How much smaller the header gets with the list scrolled down. */
-private const val HEADER_SHRINK = 0.1f
-
-/** Over how much scrolling the header goes from full size to its smallest. */
-private val HEADER_SHRINK_SPAN = 96.dp
+/** The room either side of a device's name in its chip - also how far a row's preview sits in,
+ * so it starts where the name does. */
+private val DEVICE_CHIP_PAD = 5.dp
 
 /** The page's animations follow Settings: off ([on] false: things change at once), or at the
  * chosen speed ([ms] scales a duration timed at Fast). */
@@ -1149,31 +1124,6 @@ private val LocalHistoryMotion = androidx.compose.runtime.staticCompositionLocal
 
 @Composable
 private fun rememberHistoryMotion(): HistoryMotion = LocalHistoryMotion.current
-
-/**
- * The header's shrinking: at [progress] 1 laid out at (1 - [HEADER_SHRINK]) of its size - taking
- * that much less room, not only drawn smaller - from its top-left corner, its content still laid
- * out for the whole width, and with less room above and below it (8dp down to 4dp). [progress] is
- * read here, while laying out, so a change only lays out and redraws the header.
- */
-private fun Modifier.shrink(progress: () -> Float): Modifier = layout { measurable, constraints ->
-    val p = progress()
-    val scale = 1f - HEADER_SHRINK * p
-    val pad = (8.dp.toPx() - 4.dp.toPx() * p).roundToInt()
-    val wide = constraints.copy(
-        minWidth = (constraints.minWidth / scale).toInt(),
-        maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth / scale).toInt() else constraints.maxWidth,
-        minHeight = 0,
-    )
-    val placeable = measurable.measure(wide)
-    layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt() + 2 * pad) {
-        placeable.placeWithLayer(0, pad) {
-            scaleX = scale
-            scaleY = scale
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-        }
-    }
-}
 
 /**
  * Holds back what's copied while the History page is open (eg. a text copied from it again, for
