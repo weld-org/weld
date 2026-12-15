@@ -53,6 +53,7 @@ object ClipboardGlobalSettings {
             isSingleLineTitle = true
             setTitle(R.string.clipboard_preference_title_devices_popup)
             setSummary(R.string.clipboard_preference_summary_devices_popup)
+            fullDescription = context.getString(R.string.clipboard_preference_info_devices_popup)
             isChecked = ClipboardListener.isDevicesPopupPreferenceEnabled(context)
             onPreferenceChangeListener = saveGlobally(context, key)
         }

@@ -26,5 +26,9 @@ class SubpageSwitchPreference(context: Context, attrs: AttributeSet?) : SwitchPr
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
         holder.findViewById(R.id.content)?.setOnClickListener { onOpenSubpage?.invoke() }
+        (holder.findViewById(android.R.id.summary) as? android.widget.TextView)?.apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
     }
 }

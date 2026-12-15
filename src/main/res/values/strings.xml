@@ -62,19 +62,23 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="clipboard_devices_menu_plugin_settings">All plugin settings</string>
     <string name="bottom_nav_more">More</string>
     <string name="settings_classic_drawer_title">Classic KDE Connect design</string>
-    <string name="settings_classic_drawer_summary">The original side menu and pages. Weld\'s features keep working</string>
+    <string name="settings_classic_drawer_summary">The original side menu</string>
+    <string name="settings_classic_drawer_info">The original side menu and pages. Weld\'s features keep working.</string>
     <string name="weld_sync_card_short_title">Auto sync</string>
     <string name="settings_sync_card_compact_title">Compact Auto sync card</string>
-    <string name="settings_sync_card_compact_summary">Title and status on a single line</string>
-    <string name="settings_sync_card_tucks_title">Hide Auto sync while scrolling</string>
-    <string name="settings_sync_card_tucks_summary">Slides away as you scroll down the devices, back as you scroll up</string>
+    <string name="settings_sync_card_compact_summary">Title and status on one line</string>
+    <string name="settings_sync_card_compact_info">Title and status on a single line.</string>
+    <string name="settings_sync_card_tucks_title">Auto sync hides on scroll</string>
+    <string name="settings_sync_card_tucks_summary">Slides away as you scroll down</string>
+    <string name="settings_sync_card_tucks_info">Slides away as you scroll down the devices, back as you scroll up.</string>
     <string name="clipboard_preference_key_files" translatable="false">weld_clipboard_files</string>
     <string name="clipboard_preference_title_files">Sync images and files</string>
-    <string name="clipboard_preference_summary_files">Copied images and files go to the PC and back</string>
+    <string name="clipboard_preference_summary_files">Images and files, both ways</string>
     <string name="clipboard_preference_full_description_files">Copied images and files are sent to the PC, and images or files copied on the PC come to this phone, up to 50 MB each. On the PC, what arrives is pasted as a file: file managers and most apps take it, some image editors may only take pasted image data. On this phone, a copied image from some apps can make the keyboard flicker once, as Weld has to read it in its own name. Applies to every paired PC.</string>
     <string name="clipboard_preference_key_devices_popup" translatable="false">clipboard_devices_popup</string>
-    <string name="clipboard_preference_title_devices_popup">Open devices as a floating popup</string>
-    <string name="clipboard_preference_summary_devices_popup">Long-pressing the tile shows a popup instead of the Devices page</string>
+    <string name="clipboard_preference_title_devices_popup">Devices as a popup</string>
+    <string name="clipboard_preference_summary_devices_popup">A popup on long-pressing the tile</string>
+    <string name="clipboard_preference_info_devices_popup">Long-pressing the Quick Settings tile shows the devices in a small floating popup, instead of opening the Devices page.</string>
     <string name="clipboard_shizuku_status_no_device_enabled">Connected, but no device has clipboard sharing on</string>
     <string name="clipboard_shizuku_status_working">Working</string>
     <string name="clipboard_shizuku_status_fallback">Working, but the keyboard may flicker on copies</string>
@@ -120,8 +124,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_device_files_info">Whether copied images and files go to this device, and come from it. Works while \"Sync images and files\" is on in Settings, which applies to every device; this switch lets you leave one device out.</string>
     <string name="weld_autosync_advanced_heading">Advanced</string>
     <string name="weld_settings_group_clipboard">Clipboard</string>
-    <string name="weld_share_on_connect_title">Share the clipboard when connecting</string>
-    <string name="weld_share_on_connect_summary">Off: only copies made while connected are shared</string>
+    <string name="weld_share_on_connect_title">Share when connecting</string>
+    <string name="weld_share_on_connect_summary">Off: only new copies</string>
     <string name="weld_share_on_connect_info">When a device connects, it can send what\'s on its clipboard, and the other side takes it if it\'s newer than its own. That\'s how copies made while apart catch up.\n\nBut a PC starting up also offers whatever was last copied on it (its clipboard manager brings it back at login), which then replaces this phone\'s clipboard out of the blue - so this is off unless you want it. Applies to every device.</string>
     <string name="weld_autosync_status_label">Auto sync</string>
     <string name="weld_autosync_method_heading">Method</string>
@@ -177,10 +181,12 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_about_kde_connect" translatable="false">KDE Connect</string>
     <string name="weld_about_kde_connect_title">About KDE Connect</string>
     <string name="settings_animations_title">Animations</string>
-    <string name="settings_animations_summary">Short transitions when opening and leaving pages</string>
+    <string name="settings_animations_summary">When opening and leaving pages</string>
+    <string name="settings_animations_info">Short transitions when opening and leaving pages.</string>
     <string name="settings_animation_speed_title">Animation speed</string>
     <string name="settings_shadows_title">Shadows</string>
-    <string name="settings_shadows_summary">Depth under cards, buttons and the toolbar. Off for a flatter, lighter look</string>
+    <string name="settings_shadows_summary">Depth under cards and buttons</string>
+    <string name="settings_shadows_info">Depth under cards, buttons and the toolbar. Off for a flatter, lighter look.</string>
     <string name="settings_haptics_title">Vibration</string>
     <string-array name="settings_haptics_entries">
         <item>Off</item>
@@ -202,11 +208,14 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item>Relaxed</item>
     </string-array>
     <string name="settings_devices_from_bottom_title">Devices from the bottom</string>
-    <string name="settings_devices_from_bottom_summary">Stack devices up from the navigation bar, within thumb reach</string>
+    <string name="settings_devices_from_bottom_summary">Within thumb reach</string>
+    <string name="settings_devices_from_bottom_info">Stack devices up from the navigation bar, within thumb reach.</string>
     <string name="settings_show_address_title">Show IP addresses</string>
-    <string name="settings_show_address_summary">On the Devices page, show each device\'s address next to its state</string>
+    <string name="settings_show_address_summary">Next to each device\'s state</string>
+    <string name="settings_show_address_info">On the Devices page, show each device\'s address next to its state.</string>
     <string name="settings_address_own_line_title">IP address on its own line</string>
-    <string name="settings_address_own_line_summary">Below the state instead of next to it</string>
+    <string name="settings_address_own_line_summary">Below the state</string>
+    <string name="settings_address_own_line_info">Below the state instead of next to it.</string>
     <string name="weld_device_section_actions">Actions</string>
     <string name="weld_device_section_permissions">Permissions</string>
     <string name="weld_device_section_features">Features</string>
@@ -299,8 +308,9 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_clipboard_pair_first">Pair with %s first to share its clipboard</string>
     <string name="weld_offline_clipboard_unavailable">%s isn\'t connected. Clipboard sharing can be changed once it\'s back</string>
     <string name="weld_offline_clipboard_description">Clipboard sharing (offline)</string>
-    <string name="settings_offline_clipboard_title">Clipboard button on offline devices</string>
-    <string name="settings_offline_clipboard_summary">Sets sharing for when they reconnect; off, it only says they\'re offline</string>
+    <string name="settings_offline_clipboard_title">Clipboard when offline</string>
+    <string name="settings_offline_clipboard_summary">Set ahead, for when they return</string>
+    <string name="settings_offline_clipboard_info">Sets sharing for when they reconnect; off, it only says they\'re offline.</string>
     <string name="weld_settings_group_phone">This phone</string>
     <string name="weld_settings_group_connection">Connection</string>
     <string name="weld_settings_group_appearance">Appearance</string>
@@ -309,13 +319,16 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_settings_group_more">More</string>
     <string name="weld_devices_pane_empty">Choose a device to see its actions and features here</string>
     <string name="settings_rail_on_right_title">Bar on the right side</string>
-    <string name="settings_rail_on_right_summary">Sideways and on wide screens. The arrow under the tabs moves it too</string>
+    <string name="settings_rail_on_right_summary">On wide screens and sideways</string>
+    <string name="settings_rail_on_right_info">Sideways and on wide screens. The arrow under the tabs moves it too.</string>
     <string name="weld_rail_move_right">Move the bar to the right</string>
     <string name="weld_rail_move_left">Move the bar to the left</string>
     <string name="settings_search_in_bar_title">Search button in the bar</string>
-    <string name="settings_search_in_bar_summary">A round button with the tabs, in place of the top magnifier</string>
+    <string name="settings_search_in_bar_summary">A round button with the tabs</string>
+    <string name="settings_search_in_bar_info">A round button with the tabs, in place of the top magnifier.</string>
     <string name="settings_device_sections_title">Group devices into sections</string>
-    <string name="settings_device_sections_summary">Headings like Pinned, Connected and Available to pair on the Devices page</string>
+    <string name="settings_device_sections_summary">Pinned, Connected, Available</string>
+    <string name="settings_device_sections_info">Headings like Pinned, Connected and Available to pair on the Devices page.</string>
     <string name="weld_device_toast_searching">Looking for %1$s…</string>
     <string name="clipboard_devices_needs_usage_access_toast">Optional: grant Weld Usage access so this popup can close itself automatically when you switch apps</string>
     <string name="pref_plugin_mousepad">Remote input</string>
@@ -763,7 +776,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="settings_rename">Device name</string>
     <string name="settings_dark_mode">Dark theme</string>
     <string name="settings_export_logs">Export Weld logs</string>
-    <string name="settings_export_logs_text">Generate a file with execution information that can help troubleshoot issues.</string>
+    <string name="settings_export_logs_text">A file to help find what went wrong</string>
 
     <string name="settings_more_settings_title">More settings</string>
     <string name="settings_more_settings_text">Per-device settings can be found under \'Plugin settings\' from within a device.</string>
@@ -989,8 +1002,9 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_all">All</string>
     <string name="weld_history_messages">Messages</string>
     <string name="weld_history_events">Events</string>
-    <string name="settings_history_content_title">Keep what was shared in the history</string>
-    <string name="settings_history_content_summary">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) are never kept. Turning this off erases what was kept.</string>
+    <string name="settings_history_content_title">Keep what was shared</string>
+    <string name="settings_history_content_summary">To read or copy again</string>
+    <string name="settings_history_content_info">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) are never kept. Turning this off erases what was kept.</string>
     <string name="weld_log_image_sent">Image sent to %1$s</string>
     <string name="weld_log_image_received">Image received from %1$s</string>
     <string name="weld_history_clipboard">Clipboard</string>
@@ -1022,7 +1036,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item quantity="other">%d entries removed</item>
     </plurals>
     <string name="settings_search_draggable_title">Move the search button</string>
-    <string name="settings_search_draggable_summary">Drag the bar\'s search button up or down: raised, the bar narrows and its tabs come closer</string>
+    <string name="settings_search_draggable_summary">Drag it up or down along the bar</string>
+    <string name="settings_search_draggable_info">Drag the bar\'s search button up or down: raised, the bar narrows and its tabs come closer.</string>
     <string name="weld_history_copy">Copy</string>
     <string name="weld_history_copied">Copied</string>
     <string name="weld_history_search">Search history</string>

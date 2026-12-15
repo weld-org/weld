@@ -67,6 +67,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -499,18 +500,46 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                     animationSpec = if (motion.on) androidx.compose.animation.core.tween(motion.ms(180)) else androidx.compose.animation.core.snap(),
                     label = "entryChosen",
                 ) { mark(it) }
-            } else {
+            } else if (entry.detail == null && entry.media == null && entry.kind != Kind.MESSAGE) {
+                // Nothing kept to copy (only the line saying what happened).
                 mark(false)
+            } else {
+                // A tap on it copies what the entry holds (what was shared, or the line itself),
+                // the icon turning into a tick for a moment - without opening the entry.
+                val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
+                val copyLabel = stringResource(R.string.weld_history_copy)
+                Box(
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = copyLabel) {
+                            copyEntry(context, entry)
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                            tick.copy()
+                        },
+                ) {
+                    androidx.compose.animation.Crossfade(
+                        tick.copied,
+                        animationSpec = if (motion.on) androidx.compose.animation.core.tween(motion.ms(160)) else androidx.compose.animation.core.snap(),
+                        label = "entryCopied",
+                    ) { copied -> mark(copied) }
+                }
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                val title = withDeviceNames(entry.text, colors.onSurface)
+                var titleLayout by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                val codeBackground = colors.secondaryContainer.copy(alpha = 0.7f)
                 Text(
-                    withDeviceNames(entry.text, colors.onSurface, colors.secondaryContainer.copy(alpha = 0.7f)),
+                    title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
                     // Open, all of it.
                     maxLines = if (open) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!open) cut = it.hasVisualOverflow },
+                    onTextLayout = {
+                        titleLayout = it
+                        if (!open) cut = it.hasVisualOverflow
+                    },
+                    modifier = Modifier.drawBehind { titleLayout?.let { drawCodeBackgrounds(it, title, codeBackground) } },
                 )
                 if (!open && entry.detail != null) {
                     // Only its start: the line shows a few dozen characters, and laying out (or
@@ -579,6 +608,7 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 280.dp)
+                                        .scrollHint(scroll, MaterialTheme.colorScheme.onSurfaceVariant)
                                         .scrollEdgeFade(scroll)
                                         .verticalScroll(scroll)
                                         .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 48.dp),
@@ -609,15 +639,15 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
     }
 }
 
-/** [text] with the names of known devices in it set apart as code is: in a fixed-width font, on
- * a soft [background], a hair of room either side - in [color]. */
+/** [text] with the names of known devices in it set apart as code is: in a fixed-width font, in
+ * [color], marked for [drawCodeBackgrounds] to lay a rounded background under. */
 @Composable
-private fun withDeviceNames(text: String, color: androidx.compose.ui.graphics.Color, background: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
+private fun withDeviceNames(text: String, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
     val names = remember {
         runCatching { org.kde.kdeconnect.KdeConnect.getInstance().devices.values.map { it.name } }.getOrDefault(emptyList())
             .filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
     }
-    return remember(text, names, color, background) {
+    return remember(text, names, color) {
         // Where each name is (longer names first, so one inside another isn't marked twice).
         val found = mutableListOf<IntRange>()
         for (name in names) {
@@ -631,26 +661,81 @@ private fun withDeviceNames(text: String, color: androidx.compose.ui.graphics.Co
         if (found.isEmpty()) return@remember androidx.compose.ui.text.AnnotatedString(text)
         val code = androidx.compose.ui.text.SpanStyle(
             color = color,
-            background = background,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
             fontSize = 0.88.em,
         )
+        // The text itself unchanged (nothing added around the names): copied or searched, it's
+        // what was logged.
         androidx.compose.ui.text.buildAnnotatedString {
-            var from = 0
-            for (range in found.sortedBy { it.first }) {
-                append(text.substring(from, range.first))
-                pushStyle(code)
-                append(HAIR + text.substring(range) + HAIR)
-                pop()
-                from = range.last + 1
+            append(text)
+            for (range in found) {
+                addStyle(code, range.first, range.last + 1)
+                // The spaces either side a little wider, for the background's room.
+                for (i in listOf(range.first - 1, range.last + 1)) {
+                    if (i in text.indices && text[i] == ' ') addStyle(androidx.compose.ui.text.SpanStyle(letterSpacing = 0.2.em), i, i + 1)
+                }
+                addStringAnnotation(CODE_TAG, "", range.first, range.last + 1)
             }
-            append(text.substring(from))
         }
     }
 }
 
-/** Room either side of a device name on its background (a hair space). */
-private const val HAIR = "\u200A"
+private const val CODE_TAG = "code"
+
+/** Under each device name in [text] (as laid out in [layout]), a rounded background reaching a
+ * little past its letters - as code is shown inline - and only over what's on screen (not past
+ * an ellipsis). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCodeBackgrounds(
+    layout: androidx.compose.ui.text.TextLayoutResult,
+    text: androidx.compose.ui.text.AnnotatedString,
+    color: androidx.compose.ui.graphics.Color,
+) {
+    val marks = text.getStringAnnotations(CODE_TAG, 0, text.length)
+    if (marks.isEmpty()) return
+    val padX = 3.dp.toPx()
+    val padY = 1.dp.toPx()
+    val radius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+    for (mark in marks) {
+        val firstLine = layout.getLineForOffset(mark.start)
+        val lastLine = layout.getLineForOffset(mark.end - 1)
+        for (line in firstLine..lastLine) {
+            val shownEnd = layout.getLineEnd(line, visibleEnd = true)
+            val start = maxOf(mark.start, layout.getLineStart(line))
+            val end = minOf(mark.end, shownEnd)
+            if (end <= start) continue
+            val bounds = layout.getPathForRange(start, end).getBounds()
+            drawRoundRect(
+                color,
+                topLeft = androidx.compose.ui.geometry.Offset(bounds.left - padX, bounds.top - padY),
+                size = androidx.compose.ui.geometry.Size(bounds.width + 2 * padX, bounds.height + 2 * padY),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
+
+/** Puts what [entry] holds on the clipboard: the text shared, else the picture kept of it (the
+ * history's small copy), else the entry's own line. */
+private fun copyEntry(context: android.content.Context, entry: WeldMessageLog.Entry) {
+    val detail = entry.detail
+    if (detail != null) return copyAgain(context, detail)
+    val picture = WeldMessageLog.mediaFile(context, entry)?.takeIf { it.exists() }
+    if (picture != null) {
+        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+        runCatching {
+            // Shared through the app's own file provider, from its clipboard folder.
+            val dir = java.io.File(context.cacheDir, "clipboard/history").apply { mkdirs() }
+            val copy = java.io.File(dir, picture.name).also { picture.copyTo(it, overwrite = true) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, org.kde.kdeconnect_tp.BuildConfig.APPLICATION_ID + ".fileprovider", copy)
+            clipboard.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, copy.name, uri))
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                android.widget.Toast.makeText(context, R.string.weld_history_copied, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        return
+    }
+    copyAgain(context, entry.text)
+}
 
 /** Puts [text] on the clipboard again (and so, with sync on, on the devices too). */
 private fun copyAgain(context: android.content.Context, text: String) {
@@ -663,6 +748,28 @@ private fun copyAgain(context: android.content.Context, text: String) {
 }
 
 private const val KEY_KIND = "weld_history_kind"
+
+/** While [scroll] has more than fits: a slim thumb along the right edge, under the copy button,
+ * saying there's more and where in it this is. */
+private fun Modifier.scrollHint(scroll: androidx.compose.foundation.ScrollState, color: androidx.compose.ui.graphics.Color): Modifier =
+    drawWithContent {
+        drawContent()
+        val max = scroll.maxValue
+        if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
+        val top = 48.dp.toPx()
+        val bottom = size.height - 8.dp.toPx()
+        val track = bottom - top
+        if (track <= 0f) return@drawWithContent
+        val thumb = (track * size.height / (size.height + max)).coerceAtLeast(18.dp.toPx())
+        val y = top + (track - thumb) * scroll.value / max
+        val width = 3.dp.toPx()
+        drawRoundRect(
+            color.copy(alpha = 0.45f),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width - width - 5.dp.toPx(), y),
+            size = androidx.compose.ui.geometry.Size(width, thumb),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2),
+        )
+    }
 
 /** How much of a shared text its one-line preview is made from. */
 private const val PREVIEW_CHARS = 300

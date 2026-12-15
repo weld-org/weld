@@ -234,17 +234,19 @@ object WeldSettings {
 
     private fun preferences(fragment: Fragment): List<Pair<Group, Preference>> {
         val context = fragment.requireContext()
-        val devicesFromBottom = SwitchPreference(context).apply {
+        val devicesFromBottom = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_DEVICES_FROM_BOTTOM
             setDefaultValue(false)
             setTitle(R.string.settings_devices_from_bottom_title)
             setSummary(R.string.settings_devices_from_bottom_summary)
+            fullDescription = context.getString(R.string.settings_devices_from_bottom_info)
         }
-        val sections = SwitchPreference(context).apply {
+        val sections = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SECTIONS
             setDefaultValue(true)
             setTitle(R.string.settings_device_sections_title)
             setSummary(R.string.settings_device_sections_summary)
+            fullDescription = context.getString(R.string.settings_device_sections_info)
         }
         val spacing = androidx.preference.ListPreference(context).apply {
             key = KEY_LIST_SPACING
@@ -270,17 +272,19 @@ object WeldSettings {
             entryValues = TypeIcon.entries.map { it.name }.toTypedArray()
             summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
         }
-        val showAddress = SwitchPreference(context).apply {
+        val showAddress = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SHOW_ADDRESS
             setDefaultValue(false)
             setTitle(R.string.settings_show_address_title)
             setSummary(R.string.settings_show_address_summary)
+            fullDescription = context.getString(R.string.settings_show_address_info)
         }
-        val addressOwnLine = SwitchPreference(context).apply {
+        val addressOwnLine = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_ADDRESS_OWN_LINE
             setDefaultValue(false)
             setTitle(R.string.settings_address_own_line_title)
             setSummary(R.string.settings_address_own_line_summary)
+            fullDescription = context.getString(R.string.settings_address_own_line_info)
             // Only means something while addresses are shown: greyed out otherwise. Done by hand
             // rather than with setDependency, which needs the finished screen upstream sets later.
             isEnabled = isAddressShown(context)
@@ -289,23 +293,26 @@ object WeldSettings {
             addressOwnLine.isEnabled = newValue as Boolean
             true
         }
-        val offlineClipboard = SwitchPreference(context).apply {
+        val offlineClipboard = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_OFFLINE_CLIPBOARD
             setDefaultValue(true)
             setTitle(R.string.settings_offline_clipboard_title)
             setSummary(R.string.settings_offline_clipboard_summary)
+            fullDescription = context.getString(R.string.settings_offline_clipboard_info)
         }
-        val syncCardCompact = SwitchPreference(context).apply {
+        val syncCardCompact = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SYNC_CARD_COMPACT
             setDefaultValue(false)
             setTitle(R.string.settings_sync_card_compact_title)
             setSummary(R.string.settings_sync_card_compact_summary)
+            fullDescription = context.getString(R.string.settings_sync_card_compact_info)
         }
-        val syncCardTucks = SwitchPreference(context).apply {
+        val syncCardTucks = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SYNC_CARD_TUCKS
             setDefaultValue(true)
             setTitle(R.string.settings_sync_card_tucks_title)
             setSummary(R.string.settings_sync_card_tucks_summary)
+            fullDescription = context.getString(R.string.settings_sync_card_tucks_info)
         }
         val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, spacing, typeIcon, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
         return buildList {
@@ -332,11 +339,12 @@ object WeldSettings {
                 }
             })
             // What was shared, readable again in the history; turned off, what's kept goes too.
-            add(Group.HISTORY to SwitchPreference(context).apply {
+            add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_CONTENT
                 setDefaultValue(true)
                 setTitle(R.string.settings_history_content_title)
                 setSummary(R.string.settings_history_content_summary)
+                fullDescription = context.getString(R.string.settings_history_content_info)
                 setOnPreferenceChangeListener { _, newValue ->
                     if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetContent(context)
                     true
@@ -345,32 +353,35 @@ object WeldSettings {
             addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
-                add(Group.APPEARANCE to SwitchPreference(context).apply {
+                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_SEARCH_IN_BAR
                     setDefaultValue(false)
                     setTitle(R.string.settings_search_in_bar_title)
                     setSummary(R.string.settings_search_in_bar_summary)
+                    fullDescription = context.getString(R.string.settings_search_in_bar_info)
                     setOnPreferenceChangeListener { _, _ ->
                         // After the value is saved, so the bar reads the new one.
                         fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
                         true
                     }
                 })
-                add(Group.APPEARANCE to SwitchPreference(context).apply {
+                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_SEARCH_DRAGGABLE
                     setDefaultValue(true)
                     setTitle(R.string.settings_search_draggable_title)
                     setSummary(R.string.settings_search_draggable_summary)
+                    fullDescription = context.getString(R.string.settings_search_draggable_info)
                     setOnPreferenceChangeListener { _, _ ->
                         fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
                         true
                     }
                 })
-                add(Group.APPEARANCE to SwitchPreference(context).apply {
+                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_RAIL_ON_RIGHT
                     setDefaultValue(false)
                     setTitle(R.string.settings_rail_on_right_title)
                     setSummary(R.string.settings_rail_on_right_summary)
+                    fullDescription = context.getString(R.string.settings_rail_on_right_info)
                     setOnPreferenceChangeListener { _, _ ->
                         // After the value is saved, so the rail reads the new one.
                         fragment.view?.post { WeldBottomNav.of(fragment.activity)?.railSideChanged() }
@@ -388,11 +399,12 @@ object WeldSettings {
                     // Greyed out while animations are off (by hand, as for the address line above).
                     isEnabled = isAnimationsEnabled(context)
                 }
-                add(Group.APPEARANCE to SwitchPreference(context).apply {
+                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_ANIMATIONS
                     setDefaultValue(true)
                     setTitle(R.string.settings_animations_title)
                     setSummary(R.string.settings_animations_summary)
+                    fullDescription = context.getString(R.string.settings_animations_info)
                     setOnPreferenceChangeListener { _, newValue ->
                         speed.isEnabled = newValue as Boolean
                         true
@@ -426,10 +438,11 @@ object WeldSettings {
                 summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
             })
             // Depth (shadows under cards, buttons and the toolbar), or a flat, lighter look.
-            add(Group.APPEARANCE to SwitchPreference(context).apply {
+            add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 isPersistent = false
                 setTitle(R.string.settings_shadows_title)
                 setSummary(R.string.settings_shadows_summary)
+                fullDescription = context.getString(R.string.settings_shadows_info)
                 isChecked = org.kde.kdeconnect.ui.compose.components.WeldEffects.shadowsEnabled(context)
                 setOnPreferenceChangeListener { _, newValue ->
                     org.kde.kdeconnect.ui.compose.components.WeldEffects.setShadows(context, newValue as Boolean)
@@ -439,10 +452,11 @@ object WeldSettings {
                     true
                 }
             })
-            add(Group.APPEARANCE to SwitchPreference(context).apply {
+            add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 isPersistent = false
                 setTitle(R.string.settings_classic_drawer_title)
                 setSummary(R.string.settings_classic_drawer_summary)
+                fullDescription = context.getString(R.string.settings_classic_drawer_info)
                 isChecked = WeldBottomNav.isClassicDrawerPreferred(context)
                 setOnPreferenceChangeListener { _, newValue ->
                     WeldBottomNav.setClassicDrawerPreferred(context, newValue as Boolean)

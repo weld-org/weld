@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
 <!-- InfoSwitchPreference's row: every switch row on the Clipboard settings screen uses it, so they
      all share one exact height (not a minimum - rows wrapping to their own natural size read as
-     uneven) and the same 2-line summary cap.
+     uneven) and the same 1-line summary cap.
 
      The (i) button has its own centered column, separated from the switch by a divider, and is
      shown only when there's more to read: an explicit longer explanation, or a title/summary
@@ -58,7 +58,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:layout_alignStart="@android:id/title"
             android:textAlignment="viewStart"
             android:textColor="?android:attr/textColorSecondary"
-            android:maxLines="2"
+            android:maxLines="1"
             android:ellipsize="end"
             style="@style/PreferenceSummaryTextStyle" />
 

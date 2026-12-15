@@ -56,22 +56,22 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
                 android:layout_alignStart="@android:id/title"
                 android:textAlignment="viewStart"
                 android:textColor="?android:attr/textColorSecondary"
-                android:maxLines="2"
+                android:maxLines="1"
                 android:ellipsize="end"
                 style="@style/PreferenceSummaryTextStyle" />
 
         </RelativeLayout>
 
         <!-- Same ids the base Preference looks up to bind/hide the icon. -->
+        <!-- As wide as the other rows' (i) column, with the same gap before the divider, so the
+             dot sits right above or below their (i) buttons. -->
         <LinearLayout
             android:id="@android:id/icon_frame"
-            android:layout_width="wrap_content"
+            android:layout_width="40dp"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingLeft="12dp"
-            android:paddingEnd="16dp"
-            android:paddingRight="16dp">
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
+            android:gravity="center">
 
             <ImageView
                 android:id="@android:id/icon"

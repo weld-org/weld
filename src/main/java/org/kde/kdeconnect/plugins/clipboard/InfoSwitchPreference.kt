@@ -38,8 +38,20 @@ class InfoSwitchPreference(context: Context, attrs: AttributeSet?) : SwitchPrefe
         val titleView = holder.findViewById(android.R.id.title) as? TextView
         val summaryView = holder.findViewById(android.R.id.summary) as? TextView
 
+        // One line each (the library sets its own line count on bind, over the layout's): what
+        // doesn't fit is behind the (i).
+        summaryView?.apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         val divider = holder.findViewById(R.id.info_divider)
         info.setOnClickListener { showDialog() }
+        // Same grey on every row; dimmed with the rest of a row that's off, still opening its text.
+        (info as? android.widget.ImageView)?.let { icon ->
+            val grey = com.google.android.material.color.MaterialColors.getColor(icon, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            icon.imageTintList = android.content.res.ColorStateList.valueOf(grey)
+            icon.alpha = if (isEnabled) 1f else 0.38f
+        }
 
         fun showInfo(show: Boolean) {
             info.visibility = if (show) View.VISIBLE else View.GONE

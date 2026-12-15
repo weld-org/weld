@@ -100,7 +100,9 @@ fun RecyclerView.addCardGroups() {
                 ellipsize = if (uniform) android.text.TextUtils.TruncateAt.END else null
             }
             (view.findViewById<android.view.View>(android.R.id.summary) as? android.widget.TextView)?.apply {
-                maxLines = if (uniform) 2 else Int.MAX_VALUE
+                // Weld's switch rows: one line, the rest behind their (i).
+                val oneLine = preference is InfoSwitchPreference || preference is SubpageSwitchPreference
+                maxLines = if (!uniform) Int.MAX_VALUE else if (oneLine) 1 else 2
                 ellipsize = if (uniform) android.text.TextUtils.TruncateAt.END else null
             }
             // A switch row whose text got cut: tapping the text shows all of it, the rest of the
