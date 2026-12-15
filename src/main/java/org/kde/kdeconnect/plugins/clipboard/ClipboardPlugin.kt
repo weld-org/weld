@@ -93,7 +93,9 @@ class ClipboardPlugin : Plugin() {
                 return true
             }
             (PACKET_TYPE_CLIPBOARD) -> {
-                org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, content = content)
+                // Weld: the empty text a PC sends as its clipboard changes hands (eg. copying a
+                // picture) isn't anything shared - not written (see setText), not in the history.
+                if (!content.isNullOrEmpty()) org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, content = content)
                 ClipboardListener.instance(context).setText(content)
                 return true
             }
@@ -116,7 +118,7 @@ class ClipboardPlugin : Plugin() {
                     return true
                 }
                 if ("content" in np) { // change clipboard if content is in NetworkPacket
-                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, content = content)
+                    if (!content.isNullOrEmpty()) org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, content = content) // Weld
                     ClipboardListener.instance(context).setText(content)
                 }
                 return true

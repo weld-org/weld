@@ -545,6 +545,19 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                     // In line with the device's name above it - the name's text, not its chip.
                     modifier = Modifier.padding(start = if (line.device != null) DEVICE_CHIP_PAD else 0.dp, top = 4.dp),
                 )
+            } else if (entry.media == null && line.label == null &&
+                (entry.topic == Topic.CLIPBOARD_SENT || entry.topic == Topic.CLIPBOARD_RECEIVED)
+            ) {
+                // Shared, but what isn't here: "Keep what was shared" was off, or the copy was
+                // marked sensitive (a password) - said, rather than a row with nothing in it.
+                Text(
+                    stringResource(R.string.weld_history_not_kept),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = if (line.device != null) DEVICE_CHIP_PAD else 0.dp, top = 4.dp),
+                )
             }
         }
         picture?.let {
