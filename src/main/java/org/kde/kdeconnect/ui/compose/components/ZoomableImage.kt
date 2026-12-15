@@ -18,7 +18,9 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -42,7 +44,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -200,5 +204,116 @@ fun WeldImageViewer(bitmap: ImageBitmap, onDismiss: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.weld_history_close), tint = Color.White)
             }
         }
+    }
+}
+
+/**
+ * A picture pinched where it is comes out over everything, as big as the fingers make it and
+ * following them; let go, it goes back into its place. [active] while it's out (the picture
+ * itself hidden meanwhile, [PeekOverlay] drawing it); [bounds], where it is in its window.
+ */
+class PeekState {
+    var scale by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+    var active by mutableStateOf(false)
+        private set
+    internal var bounds by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+
+    internal fun start() {
+        scale = 1f
+        offset = Offset.Zero
+        active = true
+    }
+
+    /** Zoomed by [zoom] around [centroid] (in the picture's own frame), moved by [pan]. */
+    internal fun transform(centroid: Offset, pan: Offset, zoom: Float) {
+        val next = (scale * zoom).coerceIn(1f, MAX_PEEK)
+        val q = centroid - Offset(bounds.width / 2f, bounds.height / 2f)
+        offset = (offset - q) * (next / scale) + q + pan
+        scale = next
+    }
+
+    internal suspend fun settle(ms: Int) {
+        if (ms > 0) {
+            val s0 = scale
+            val o0 = offset
+            animate(0f, 1f, animationSpec = tween(ms)) { v, _ ->
+                scale = s0 + (1f - s0) * v
+                offset = o0 * (1f - v)
+            }
+        }
+        scale = 1f
+        offset = Offset.Zero
+        active = false
+    }
+}
+
+private const val MAX_PEEK = 8f
+
+/**
+ * Two fingers on the picture bring it out ([PeekState]); one finger alone still scrolls what
+ * it's in, a tap still reaches what's under it. Following Weld's animation settings.
+ */
+fun Modifier.pinchToPeek(state: PeekState): Modifier = composed {
+    val context = LocalContext.current
+    val ms = remember { if (WeldSettings.isAnimationsEnabled(context)) (220 * WeldSettings.animationScale(context)).toInt() else 0 }
+    val scope = rememberCoroutineScope()
+    this
+        .onGloballyPositioned {
+            val at = it.positionInRoot()
+            state.bounds = androidx.compose.ui.geometry.Rect(at, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+        }
+        .pointerInput(state) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var peeking = false
+                do {
+                    val event = awaitPointerEvent()
+                    val fingers = event.changes.count { it.pressed }
+                    // Once out, it follows what fingers are left until the last lifts.
+                    if (fingers >= 2 || (peeking && fingers > 0)) {
+                        if (!peeking) {
+                            peeking = true
+                            state.start()
+                        }
+                        state.transform(event.calculateCentroid(useCurrent = true), event.calculatePan(), event.calculateZoom())
+                        event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
+                    }
+                } while (event.changes.any { it.pressed })
+                if (peeking) scope.launch { state.settle(ms) }
+            }
+        }
+        .graphicsLayer { alpha = if (state.active) 0f else 1f }
+}
+
+/** The picture out ([PeekState]): over a darkening screen, from its place, zoomed and moved. */
+@Composable
+fun PeekOverlay(state: PeekState, bitmap: ImageBitmap) {
+    if (!state.active) return
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = ((state.scale - 1f) / 1.5f).coerceIn(0f, 1f) }
+                .background(Color.Black.copy(alpha = 0.85f)),
+        )
+        val b = state.bounds
+        Image(
+            bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(b.left.toInt(), b.top.toInt()) }
+                .size(with(density) { b.width.toDp() }, with(density) { b.height.toDp() })
+                .graphicsLayer {
+                    scaleX = state.scale
+                    scaleY = state.scale
+                    translationX = state.offset.x
+                    translationY = state.offset.y
+                },
+        )
     }
 }

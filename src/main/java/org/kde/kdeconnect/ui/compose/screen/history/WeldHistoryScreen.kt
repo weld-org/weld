@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,7 +92,7 @@ import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
 import org.kde.kdeconnect.ui.compose.components.weldShadow
 import org.kde.kdeconnect_tp.R
-import org.kde.kdeconnect.ui.compose.components.zoomable
+import org.kde.kdeconnect.ui.compose.components.pinchToPeek
 import java.util.Calendar
 
 /**
@@ -492,7 +493,8 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The name whole (what's after it gives way first).
                     DeviceChip(line.device)
-                    line.label?.let { label ->
+                    // "Image" only when there's no picture saying it already.
+                    line.label?.takeUnless { entry.media != null && line.isImage }?.let { label ->
                         Text(
                             label,
                             style = MaterialTheme.typography.bodyMedium,
@@ -680,14 +682,18 @@ private fun EntryMark(entry: WeldMessageLog.Entry, line: EntryLine, selecting: B
 /** How big (longest side, px) a row's picture is read. */
 private const val THUMB_PX = 160
 
-/** The picture [entry] keeps, read off the main thread: at most [maxPx] on its longest side
- * (read at a fraction of its size, never whole then shrunk), or whole with 0. */
+/**
+ * The picture [entry] keeps, read off the main thread. [maxPx] > 0: its small one, read at no
+ * more than about that (never whole then shrunk) - for rows. 0: the whole one, as it was shared
+ * (older entries, without one, their small one).
+ */
 @Composable
 private fun rememberPicture(entry: WeldMessageLog.Entry, maxPx: Int): androidx.compose.ui.graphics.ImageBitmap? {
     val context = LocalContext.current
     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media, maxPx) {
         if (entry.media == null) return@produceState
-        val file = WeldMessageLog.mediaFile(context, entry) ?: return@produceState
+        val file = (if (maxPx > 0) null else WeldMessageLog.fullMediaFile(context, entry))
+            ?: WeldMessageLog.mediaFile(context, entry) ?: return@produceState
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 var sample = 1
@@ -723,7 +729,11 @@ private fun FullScreenButton(onClick: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
-/** An entry opened: all of what was shared (or of its line), the picture, copy again. */
+/**
+ * An entry opened: all of what was shared (or of its line), the picture, copy again. Laid out as
+ * the app's other pop-ups, in a window over the whole screen of its own, so a picture pinched in
+ * it comes out over everything - to the whole screen - and goes back in its place once let go.
+ */
 @Composable
 private fun EntryDialog(
     entry: WeldMessageLog.Entry,
@@ -741,94 +751,122 @@ private fun EntryDialog(
     if (fullScreen && picture != null) {
         org.kde.kdeconnect.ui.compose.components.WeldImageViewer(picture, onDismiss = { fullScreen = false })
     }
-    androidx.compose.material3.AlertDialog(
+    val peek = remember { org.kde.kdeconnect.ui.compose.components.PeekState() }
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        // A tap anywhere in it closes it too (its buttons still do their own; a long press still
-        // selects the text, a drag still scrolls).
-        modifier = Modifier.clickable(interactionSource = null, indication = null, onClick = onDismiss),
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (line.device != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        line.incoming?.let { incoming ->
-                            Icon(
-                                painterResource(if (incoming) R.drawable.ic_weld_arrow_in_24dp else R.drawable.ic_weld_arrow_out_24dp),
-                                contentDescription = stringResource(if (incoming) R.string.weld_history_received else R.string.weld_history_sent),
-                                tint = colors.secondary,
-                                modifier = Modifier.padding(end = 8.dp).size(18.dp),
-                            )
-                        }
-                        DeviceChip(line.device, Modifier.weight(1f, fill = false))
-                        line.count?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 8.dp)) }
-                    }
-                } else {
-                    Text(entry.text, style = MaterialTheme.typography.titleMedium)
-                }
-                Text(
-                    remember(entry.time) {
-                        DateUtils.formatDateTime(context, entry.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
-                    } + (if (line.device != null) line.label?.let { "  ·  $it" } ?: "" else ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        text = {
-            val scroll = rememberScrollState()
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .scrollHint(scroll, colors.onSurfaceVariant)
-                    .scrollEdgeFade(scroll)
-                    .verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        // A tap anywhere closes it - outside, or in it (its buttons still do their own; a long
+        // press still selects the text, a drag still scrolls).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = null, indication = null, onClick = onDismiss)
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = colors.surfaceContainerHigh,
+                modifier = Modifier.widthIn(min = 280.dp, max = 560.dp),
             ) {
-                picture?.let {
-                    // The pop-up's width, at the picture's own proportions; pinch it right there to
-                    // zoom, or open it on the whole screen.
-                    Box(
+                Column(Modifier.padding(24.dp)) {
+                    EntryDialogTitle(entry, line)
+                    val scroll = rememberScrollState()
+                    Column(
                         Modifier
+                            .padding(top = 16.dp)
+                            .weight(1f, fill = false)
                             .fillMaxWidth()
-                            .aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1))
-                            .clip(RoundedCornerShape(8.dp)),
+                            .scrollHint(scroll, colors.onSurfaceVariant)
+                            .scrollEdgeFade(scroll)
+                            .verticalScroll(scroll),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        val zoom = remember { org.kde.kdeconnect.ui.compose.components.ZoomState() }
-                        Image(
-                            it, contentDescription = null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().zoomable(zoom, onTap = onDismiss),
-                        )
-                        FullScreenButton(onClick = { fullScreen = true }, modifier = Modifier.align(Alignment.TopEnd))
+                        picture?.let {
+                            // The pop-up's width, at the picture's own proportions: pinched, it
+                            // comes out over everything; or open it on the whole screen.
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1)),
+                            ) {
+                                Image(
+                                    it, contentDescription = null, contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).pinchToPeek(peek),
+                                )
+                                FullScreenButton(onClick = { fullScreen = true }, modifier = Modifier.align(Alignment.TopEnd))
+                            }
+                        }
+                        val body = entry.detail ?: entry.text.takeIf { line.device == null && entry.media == null }
+                        body?.let {
+                            SelectionContainer {
+                                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(end = 10.dp))
+                            }
+                        }
                     }
-                }
-                val body = entry.detail ?: entry.text.takeIf { line.device == null && entry.media == null }
-                body?.let {
-                    SelectionContainer {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(end = 10.dp))
+                    Row(
+                        Modifier.align(Alignment.End).padding(top = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.weld_history_close)) }
+                        if (canCopy) {
+                            TextButton(onClick = {
+                                copyEntry(context, entry)
+                                tick.copy()
+                            }) {
+                                org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
+                                    copied = tick.copied,
+                                    size = 18.dp,
+                                    tint = colors.primary,
+                                    copyDescription = null,
+                                    copiedDescription = null,
+                                )
+                                Text(stringResource(R.string.weld_history_copy), modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
                     }
                 }
             }
-        },
-        confirmButton = {
-            if (canCopy) {
-                TextButton(onClick = {
-                    copyEntry(context, entry)
-                    tick.copy()
-                }) {
-                    org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
-                        copied = tick.copied,
-                        size = 18.dp,
-                        tint = colors.primary,
-                        copyDescription = null,
-                        copiedDescription = null,
+        }
+        // Over all of it, while a picture is pinched.
+        picture?.let { org.kde.kdeconnect.ui.compose.components.PeekOverlay(peek, it) }
+    }
+}
+
+/** Who (an arrow in or out, the device), how many times; when, and what in a word. */
+@Composable
+private fun EntryDialogTitle(entry: WeldMessageLog.Entry, line: EntryLine) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (line.device != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                line.incoming?.let { incoming ->
+                    Icon(
+                        painterResource(if (incoming) R.drawable.ic_weld_arrow_in_24dp else R.drawable.ic_weld_arrow_out_24dp),
+                        contentDescription = stringResource(if (incoming) R.string.weld_history_received else R.string.weld_history_sent),
+                        tint = colors.secondary,
+                        modifier = Modifier.padding(end = 8.dp).size(18.dp),
                     )
-                    Text(stringResource(R.string.weld_history_copy), modifier = Modifier.padding(start = 8.dp))
                 }
+                DeviceChip(line.device, Modifier.weight(1f, fill = false))
+                line.count?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 8.dp)) }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.weld_history_close)) } },
-    )
+        } else {
+            Text(entry.text, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        }
+        Text(
+            remember(entry.time) {
+                DateUtils.formatDateTime(context, entry.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+            } + (if (line.device != null) line.label?.takeUnless { entry.media != null && line.isImage }?.let { "  ·  $it" } ?: "" else ""),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /**
@@ -837,7 +875,7 @@ private fun EntryDialog(
  * "connected"), [incoming] for what was received (false: sent; null: not shared), and how many
  * times ([count], "3×"). [device] null: a line it doesn't know, shown as it is.
  */
-private class EntryLine(val device: String?, val label: String?, val incoming: Boolean?, val count: String?) {
+private class EntryLine(val device: String?, val label: String?, val incoming: Boolean?, val count: String?, val isImage: Boolean = false) {
     private class Form(val regex: Regex, val args: List<Int>, val incoming: Boolean?, val take: (List<String>) -> Pair<String, String?>)
 
     companion object {
@@ -855,7 +893,8 @@ private class EntryLine(val device: String?, val label: String?, val incoming: B
                 val values = MutableList(form.args.maxOrNull() ?: 0) { "" }
                 form.args.forEachIndexed { group, arg -> values[arg - 1] = match.groupValues[group + 1] }
                 val (device, label) = form.take(values)
-                return EntryLine(device, label, form.incoming, times)
+                val image = label != null && label == context.getString(R.string.weld_history_line_image)
+                return EntryLine(device, label, form.incoming, times, image)
             }
             return EntryLine(null, null, null, null)
         }
@@ -882,8 +921,8 @@ private class EntryLine(val device: String?, val label: String?, val incoming: B
             }
             forms = listOf(
                 // Images before files: "Image received from X" also reads as "a file received from X".
-                form(R.string.weld_log_image_sent, false) { it[0] to null },
-                form(R.string.weld_log_image_received, true) { it[0] to null },
+                form(R.string.weld_log_image_sent, false) { it[0] to s(R.string.weld_history_line_image) },
+                form(R.string.weld_log_image_received, true) { it[0] to s(R.string.weld_history_line_image) },
                 form(R.string.weld_log_clipboard_sent, false) { it[0] to null },
                 form(R.string.weld_log_clipboard_received, true) { it[0] to null },
                 form(R.string.weld_log_file_sent, false) { it[1] to it[0] },
@@ -981,7 +1020,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCodeBackgrounds
 private fun copyEntry(context: android.content.Context, entry: WeldMessageLog.Entry) {
     val detail = entry.detail
     if (detail != null) return copyAgain(context, detail)
-    val picture = WeldMessageLog.mediaFile(context, entry)?.takeIf { it.exists() }
+    // The whole picture, as it was shared (older entries: their small one).
+    val picture = WeldMessageLog.fullMediaFile(context, entry) ?: WeldMessageLog.mediaFile(context, entry)?.takeIf { it.exists() }
     if (picture != null) {
         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
         runCatching {

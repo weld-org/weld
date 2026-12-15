@@ -52,17 +52,27 @@ object WeldMessageLog {
         (androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_KEEP_DAYS, null)?.toIntOrNull() ?: 7)
     private const val MEDIA_DIR = "weld_history_media"
     private const val MAX_DETAIL_CHARS = 20_000
-    /** Big enough to zoom into (a screenshot's text stays readable), small enough to keep a week of. */
-    private const val MEDIA_MAX_PX = 1600
+    /** The small picture's longest side: what the list (and a pop-up, while opening) shows. */
+    private const val MEDIA_MAX_PX = 256
+    /** The whole picture's longest side at most - the image's own size, unless huge: opened or
+     * zoomed into, its text must read as in the original. */
+    private const val FULL_MAX_PX = 4096
+    private const val FULL_SUFFIX = "-full.webp"
     const val KEY_KEEP_CONTENT = "weld_history_keep_content"
 
     /** Whether clipboard events keep what was shared (the text, a picture of an image). */
     fun isContentKept(context: Context): Boolean =
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_KEEP_CONTENT, true)
 
-    /** The picture of [entry]'s image, if it has one. */
+    /** The small picture of [entry]'s image, if it has one. */
     fun mediaFile(context: Context, entry: Entry): File? =
         entry.media?.let { File(File(context.applicationContext.filesDir, MEDIA_DIR), it) }
+
+    /** The whole picture of [entry]'s image: kept next to the small one (older entries have none). */
+    fun fullMediaFile(context: Context, entry: Entry): File? =
+        mediaFile(context, entry)?.let { File(it.parentFile, fullName(it.name)) }?.takeIf { it.exists() }
+
+    private fun fullName(media: String) = media.substringBeforeLast('.') + FULL_SUFFIX
 
     /** Clipboard events from one device closer together than this are one entry, its count
      * going up ("3 times") - a burst of copies isn't a page of identical lines. */
@@ -117,7 +127,7 @@ object WeldMessageLog {
         entries.addAll(0, read.filter { it.time >= cutoff }.take(MAX_ENTRIES))
         // Pictures whose entries are gone (aged out while the app wasn't running, or a crash
         // between the two) go too.
-        val kept = entries.mapNotNull { it.media }.toSet()
+        val kept = entries.mapNotNull { it.media }.flatMap { listOf(it, fullName(it)) }.toSet()
         val dir = File(context.applicationContext.filesDir, MEDIA_DIR)
         io.execute { dir.listFiles()?.filter { it.name !in kept }?.forEach { it.delete() } }
     }
@@ -188,6 +198,25 @@ object WeldMessageLog {
 
     /** A small picture of the image [open] reads, saved in [MEDIA_DIR]: its name, or null when
      * it isn't an image. Without [store], only whether it is one ("" when it is). Off the main thread. */
+    /** The whole picture, as WebP (much smaller than PNG for screenshots, their text still
+     * sharp), into [out]: at the image's own size, only huge ones read at a fraction of it. */
+    private fun full(open: () -> java.io.InputStream?, bounds: android.graphics.BitmapFactory.Options, out: File) {
+        runCatching {
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > FULL_MAX_PX) sample *= 2
+            val bitmap = open()?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return
+            @Suppress("DEPRECATION")
+            val format = if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSY else android.graphics.Bitmap.CompressFormat.WEBP
+            out.outputStream().use { bitmap.compress(format, 85, it) }
+            bitmap.recycle()
+        }.onFailure {
+            out.delete()
+            Log.w("KdeClipBridge", "History: couldn't keep the whole image", it)
+        }
+    }
+
     private fun picture(context: Context, open: () -> java.io.InputStream?, store: Boolean): String? = try {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
@@ -211,8 +240,11 @@ object WeldMessageLog {
                 val dir = File(context.filesDir, MEDIA_DIR).apply { mkdirs() }
                 val out = File(dir, "${System.currentTimeMillis()}-${(0..9999).random()}.${if (png) "png" else "jpg"}")
                 out.outputStream().use {
-                    small.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+                    small.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 80, it)
                 }
+                if (small !== bitmap) small.recycle()
+                bitmap.recycle()
+                full(open, bounds, File(dir, fullName(out.name)))
                 out.name
             }
         }
@@ -316,7 +348,7 @@ object WeldMessageLog {
     }
 
     private fun deleteMedia(context: Context, gone: List<Entry>) {
-        val files = gone.mapNotNull { mediaFile(context, it) }
+        val files = gone.mapNotNull { mediaFile(context, it) }.flatMap { listOf(it, File(it.parentFile, fullName(it.name))) }
         if (files.isNotEmpty()) io.execute { files.forEach { it.delete() } }
     }
 
