@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
@@ -83,6 +85,9 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     private var showingAddByIp by mutableStateOf(false)
     /** The app's history (the toolbar's History button), shown in place like Add by IP. */
     private var showingHistory by mutableStateOf(false)
+    /** The history's page is built (asked open, or still going away): built first, unseen under
+     * the list, and only then shown - see [historyReady]. */
+    private var historyMounted by mutableStateOf(false)
     private var confirmClearHistory by mutableStateOf(false)
     /** Add by IP or the history: the page shows that instead of the list (and device). */
     private val inSubPage: Boolean get() = showingAddByIp || showingHistory
@@ -229,22 +234,13 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 KdeTheme(requireContext()) { androidx.compose.runtime.CompositionLocalProvider(org.kde.kdeconnect.ui.compose.components.LocalAddByIp provides { setAddByIp(true) }) { org.kde.kdeconnect.ui.compose.components.UnderToolbar {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     AnimatedContent(
-                        targetState = when { showingAddByIp -> 1; showingHistory -> 2; else -> 0 },
+                        targetState = if (showingAddByIp) 1 else 0,
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "devices",
                     ) { subPage ->
-                        if (subPage == 2) {
-                            androidx.compose.foundation.layout.Box(
-                                androidx.compose.ui.Modifier.fillMaxSize(),
-                                contentAlignment = androidx.compose.ui.Alignment.TopCenter,
-                            ) {
-                                // Short screens (landscape) use more of their width: the filters
-                                // then fit beside the search, leaving more height for the list.
-                                val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
-                                org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(androidx.compose.ui.Modifier.widthIn(max = if (short) 900.dp else 640.dp))
-                            }
-                        } else if (subPage == 1) {
+                        if (subPage == 1) {
                             // Capped and centred on wide screens, rather than a button stretched edge to edge.
                             androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier.fillMaxSize(),
@@ -267,6 +263,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                                 header = { isEmpty -> Header(isEmpty) },
                             )
                         }
+                    }
+                    if (historyMounted) {
+                        HistoryLayer(shown = showingHistory, onReady = ::historyReady, onGone = { historyMounted = false })
+                    }
                     }
                     if (confirmClearHistory) {
                         androidx.compose.material3.AlertDialog(
@@ -370,8 +370,30 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         return true
     }
 
+    /** Opens (or closes) the history. Opening builds its page first and shows it once built
+     * ([historyReady]), so that building - the page's heaviest moment - isn't inside its opening:
+     * the page and the toolbar title then fade over in full rather than jumping to the end. */
     internal fun setHistory(show: Boolean) {
-        showingHistory = show
+        if (show) {
+            historyMounted = true
+            return
+        }
+        if (!showingHistory) {
+            historyMounted = false
+            return
+        }
+        showingHistory = false
+        historyChanged()
+    }
+
+    /** The history's page is built and has been drawn once (unseen): now it shows. */
+    private fun historyReady() {
+        if (!historyMounted || showingHistory || view == null) return
+        showingHistory = true
+        historyChanged()
+    }
+
+    private fun historyChanged() {
         updatePanes()
         addByIpBackCallback.isEnabled = inSubPage
         updateTitle()
@@ -483,6 +505,57 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         when (permission) {
             Manifest.permission.POST_NOTIFICATIONS -> notificationsPermissionLauncher.launch(permission)
             else -> localNetworkPermissionLauncher.launch(permission)
+        }
+    }
+
+    /**
+     * The history over the list: built at once but unseen; [onReady] once it has been drawn, after
+     * which [shown] fades it in while it settles from a little to the right - as other pages
+     * open - and back out when [shown] goes false ([onGone] then). Weld's animation setting and
+     * speed apply.
+     */
+    @androidx.compose.runtime.Composable
+    private fun HistoryLayer(shown: Boolean, onReady: () -> Unit, onGone: () -> Unit) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val animate = androidx.compose.runtime.remember { WeldSettings.isAnimationsEnabled(context) }
+        val scale = androidx.compose.runtime.remember { WeldSettings.animationScale(context) }
+        val reveal = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+        val wasShown = androidx.compose.runtime.remember { booleanArrayOf(false) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            // The frame that builds it, then one more: anything started now plays in full.
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            onReady()
+        }
+        androidx.compose.runtime.LaunchedEffect(shown) {
+            if (shown) {
+                wasShown[0] = true
+                if (animate) {
+                    reveal.animateTo(1f, androidx.compose.animation.core.tween((220 * scale).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                } else {
+                    reveal.snapTo(1f)
+                }
+            } else if (wasShown[0]) {
+                if (animate) {
+                    reveal.animateTo(0f, androidx.compose.animation.core.tween((140 * scale).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                }
+                onGone()
+            }
+        }
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = reveal.value
+                    translationX = (1f - reveal.value) * 0.06f * size.width
+                }
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.background),
+            contentAlignment = androidx.compose.ui.Alignment.TopCenter,
+        ) {
+            // Short screens (landscape) use more of their width: the filters then fit beside the
+            // search, leaving more height for the list.
+            val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
+            org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(androidx.compose.ui.Modifier.widthIn(max = if (short) 900.dp else 640.dp))
         }
     }
 

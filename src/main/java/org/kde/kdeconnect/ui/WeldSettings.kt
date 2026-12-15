@@ -23,6 +23,7 @@ object WeldSettings {
     private const val KEY_DEVICES_FROM_BOTTOM = "weld_devices_from_bottom"
     private const val KEY_ANIMATIONS = "weld_animations"
     private const val KEY_ANIMATION_SPEED = "weld_animation_speed"
+    private const val KEY_MESSAGE_TIME = "weld_message_time"
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"
     private const val KEY_SECTIONS = "weld_devices_sections"
@@ -103,6 +104,14 @@ object WeldSettings {
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_ANIMATION_SPEED, null)
             ?.let { value -> AnimationSpeed.entries.firstOrNull { it.name == value } }
             ?: AnimationSpeed.VERY_FAST
+
+    /** How long the app's messages (snackbars) stay on screen. */
+    enum class MessageTime(val ms: Long) { SHORT(3000), NORMAL(5000), LONG(8000), VERY_LONG(12000) }
+
+    fun messageTime(context: Context): MessageTime =
+        PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_MESSAGE_TIME, null)
+            ?.let { value -> MessageTime.entries.firstOrNull { it.name == value } }
+            ?: MessageTime.NORMAL
 
     /** How much longer than at Fast a Weld animation takes at the chosen speed - for animations
      * timed in place rather than through the page transitions. */
@@ -405,6 +414,16 @@ object WeldSettings {
                     WeldHaptics.perform(context, WeldHaptics.Kind.TOGGLE_ON, level)
                     true
                 }
+            })
+            // How long messages stay (one with a button, eg. Undo, a little longer).
+            add(Group.APPEARANCE to androidx.preference.ListPreference(context).apply {
+                key = KEY_MESSAGE_TIME
+                setDefaultValue(MessageTime.NORMAL.name)
+                setTitle(R.string.settings_message_time_title)
+                setDialogTitle(R.string.settings_message_time_title)
+                entries = context.resources.getStringArray(R.array.settings_message_time_entries)
+                entryValues = MessageTime.entries.map { it.name }.toTypedArray()
+                summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
             })
             // Depth (shadows under cards, buttons and the toolbar), or a flat, lighter look.
             add(Group.APPEARANCE to SwitchPreference(context).apply {

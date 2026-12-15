@@ -125,6 +125,9 @@ fun WeldDeviceScreen(
     listTop: androidx.compose.ui.unit.Dp = 8.dp,
     refreshTick: Int,
     statusLine: String,
+    // The status line is the device's name, copied with a tap (beside the Devices list, where the
+    // toolbar doesn't name the device).
+    statusIsName: Boolean = false,
     address: String?,
     detailExtra: String?,
     onAddressCopied: () -> Unit,
@@ -177,7 +180,7 @@ fun WeldDeviceScreen(
                         )
                     }
                     Column(Modifier.weight(1f)) {
-                        StatusTitle(statusLine, device.deviceType, typeAt)
+                        StatusTitle(statusLine, device.deviceType, typeAt, copyable = statusIsName)
                         DeviceDetailLine(address, lastSeen = false, extra = detailExtra, onCopied = onAddressCopied, modifier = Modifier.padding(top = 2.dp))
                     }
                     if (typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.LINED_UP) DeviceTypeGlyph(device.deviceType, 20.dp, Modifier.padding(end = 4.dp))
@@ -765,10 +768,37 @@ private const val LOCKED_PREVIEW_ROWS = 5
 /** A device page's status line, with the device's kind before or after it when Settings put it
  * by the name (the name itself is the page's title). */
 @Composable
-internal fun StatusTitle(text: String, type: org.kde.kdeconnect.DeviceType?, typeAt: org.kde.kdeconnect.ui.WeldSettings.TypeIcon) {
+internal fun StatusTitle(text: String, type: org.kde.kdeconnect.DeviceType?, typeAt: org.kde.kdeconnect.ui.WeldSettings.TypeIcon, copyable: Boolean = false) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (type != null && typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.BEFORE_NAME) DeviceTypeGlyph(type, 18.dp, Modifier.padding(end = 8.dp))
-        Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // Copyable: the text and a copy mark after it, together one tap target.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false).then(
+                if (!copyable) Modifier else Modifier.clip(MaterialTheme.shapes.extraSmall).clickable {
+                    context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(text, text))
+                    // Android 13 and later say it themselves.
+                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                        android.widget.Toast.makeText(context, R.string.weld_device_name_copied, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    tick.copy()
+                },
+            ),
+        ) {
+            Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (copyable) {
+                org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
+                    copied = tick.copied,
+                    size = 16.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    copyDescription = stringResource(R.string.weld_device_copy_name),
+                    copiedDescription = stringResource(R.string.weld_device_name_copied),
+                    modifier = Modifier.padding(start = 6.dp, end = 2.dp),
+                )
+            }
+        }
         if (type != null && typeAt == org.kde.kdeconnect.ui.WeldSettings.TypeIcon.AFTER_NAME) DeviceTypeGlyph(type, 18.dp, Modifier.padding(start = 8.dp))
     }
 }

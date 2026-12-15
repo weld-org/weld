@@ -81,6 +81,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import org.kde.kdeconnect.WeldMessageLog
 import org.kde.kdeconnect.WeldMessageLog.Kind
 import org.kde.kdeconnect.WeldMessageLog.Topic
@@ -249,7 +250,7 @@ private fun HistoryPage(modifier: Modifier) {
     // above the list, where height is short.
     val wide = pageWidth >= WIDE_HEADER
     val filters: @Composable () -> Unit = {
-        FilterChips(kind) { value ->
+        FilterChips(kind, fill = !wide) { value ->
             kind = value
             prefs.edit().putString(KEY_KIND, value).apply()
             if (compact.value > 0f) keepSmall = true
@@ -341,26 +342,66 @@ private fun HistoryPage(modifier: Modifier) {
     }
 }
 
-/** All, then the rest in alphabetical order - which puts Clipboard, the one most looked for,
- * first. Each with the symbol its entries carry. Scrolls sideways when they don't all fit (large
- * text, narrow screens). */
+/**
+ * All, then the rest in alphabetical order - which puts Clipboard, the one most looked for,
+ * first. Each with the symbol its entries carry. Always all in sight: when they don't fit as they
+ * are, closer together; then only the chosen one with its symbol; then none (only for very large
+ * text does the row still scroll sideways). [fill]: spread over the whole width, edge to edge.
+ */
 @Composable
-private fun FilterChips(kind: String?, onPick: (String?) -> Unit) {
+private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit) {
     val context = LocalContext.current
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val filters = remember {
         listOf(
             Triple(null, R.string.weld_history_all, R.drawable.ic_weld_history_all_24dp),
             Triple(CLIPBOARD, R.string.weld_history_clipboard, R.drawable.ic_baseline_content_paste_24),
             Triple(Kind.EVENT.name, R.string.weld_history_events, R.drawable.ic_weld_power_24dp),
             Triple(Kind.MESSAGE.name, R.string.weld_history_messages, R.drawable.ic_baseline_info_24),
         ).sortedBy { (value, label, _) -> if (value == null) "" else context.getString(label) }
-            .forEach { (value, label, icon) ->
-                FilterChip(
-                    selected = kind == value,
-                    onClick = { onPick(value) },
-                    leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                    label = { Text(stringResource(label)) })
+    }
+    // Symbols: 2 all, 1 the chosen one's, 0 none.
+    val chips: @Composable (symbols: Int) -> Unit = { symbols ->
+        filters.forEach { (value, label, icon) ->
+            val chosen = kind == value
+            FilterChip(
+                selected = chosen,
+                onClick = { onPick(value) },
+                leadingIcon = if (symbols == 2 || (symbols == 1 && chosen)) {
+                    { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+                label = { Text(stringResource(label), maxLines = 1) },
+            )
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier)) {
+        val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        Box(Modifier.horizontalScroll(rememberScrollState())) {
+            androidx.compose.ui.layout.SubcomposeLayout { _ ->
+                // Tried in turn until one fits: (symbols, gap).
+                val tries = listOf(2 to 8.dp, 2 to 4.dp, 1 to 4.dp, 0 to 4.dp)
+                var placeables = emptyList<androidx.compose.ui.layout.Placeable>()
+                var gap = 0
+                var total = 0
+                for ((index, attempt) in tries.withIndex()) {
+                    val (symbols, spacing) = attempt
+                    gap = spacing.roundToPx()
+                    placeables = subcompose("chips$index") { chips(symbols) }.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+                    total = placeables.sumOf { it.width } + gap * (placeables.size - 1)
+                    if (total <= room) break
+                }
+                val width = if (fill && total < room) room else total
+                val spread = if (placeables.size > 1) (width - total) / (placeables.size - 1) else 0
+                layout(width, placeables.maxOfOrNull { it.height } ?: 0) {
+                    var x = 0
+                    placeables.forEach {
+                        it.placeRelative(x, 0)
+                        x += it.width + gap + spread
+                    }
+                }
             }
+        }
     }
 }
 
@@ -463,7 +504,7 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text(
-                    withDeviceNames(entry.text, colors.onSurface),
+                    withDeviceNames(entry.text, colors.onSurface, colors.secondaryContainer.copy(alpha = 0.7f)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
                     // Open, all of it.
@@ -472,8 +513,11 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                     onTextLayout = { if (!open) cut = it.hasVisualOverflow },
                 )
                 if (!open && entry.detail != null) {
+                    // Only its start: the line shows a few dozen characters, and laying out (or
+                    // tidying) all of a long copied text for it made opening the page stutter.
+                    val preview = remember(entry.detail) { entry.detail.take(PREVIEW_CHARS).replace(WHITESPACE, " ").trim() }
                     Text(
-                        entry.detail.replace(Regex("""\s+"""), " ").trim(),
+                        preview,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurface,
                         maxLines = 1,
@@ -492,7 +536,7 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
             }
             Column(Modifier.widthIn(min = 40.dp), horizontalAlignment = Alignment.End) {
                 Text(
-                    DateFormat.getTimeFormat(context).format(entry.time),
+                    remember(entry.time) { LocalTimeFormat.format(context, entry.time) },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.End,
@@ -565,31 +609,48 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
     }
 }
 
-/** [text] with the names of known devices in it set apart (a little bolder, in [color]). */
+/** [text] with the names of known devices in it set apart as code is: in a fixed-width font, on
+ * a soft [background], a hair of room either side - in [color]. */
 @Composable
-private fun withDeviceNames(text: String, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
+private fun withDeviceNames(text: String, color: androidx.compose.ui.graphics.Color, background: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
     val names = remember {
         runCatching { org.kde.kdeconnect.KdeConnect.getInstance().devices.values.map { it.name } }.getOrDefault(emptyList())
             .filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
     }
-    return remember(text, names, color) {
-        androidx.compose.ui.text.buildAnnotatedString {
-            append(text)
-            val style = androidx.compose.ui.text.SpanStyle(color = color, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-            val taken = BooleanArray(text.length)
-            for (name in names) {
-                var at = text.indexOf(name)
-                while (at >= 0) {
-                    if ((at until at + name.length).none { taken[it] }) {
-                        addStyle(style, at, at + name.length)
-                        for (i in at until at + name.length) taken[i] = true
-                    }
-                    at = text.indexOf(name, at + name.length)
-                }
+    return remember(text, names, color, background) {
+        // Where each name is (longer names first, so one inside another isn't marked twice).
+        val found = mutableListOf<IntRange>()
+        for (name in names) {
+            var at = text.indexOf(name)
+            while (at >= 0) {
+                val range = at until at + name.length
+                if (found.none { it.first <= range.last && range.first <= it.last }) found += range
+                at = text.indexOf(name, at + name.length)
             }
+        }
+        if (found.isEmpty()) return@remember androidx.compose.ui.text.AnnotatedString(text)
+        val code = androidx.compose.ui.text.SpanStyle(
+            color = color,
+            background = background,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            fontSize = 0.88.em,
+        )
+        androidx.compose.ui.text.buildAnnotatedString {
+            var from = 0
+            for (range in found.sortedBy { it.first }) {
+                append(text.substring(from, range.first))
+                pushStyle(code)
+                append(HAIR + text.substring(range) + HAIR)
+                pop()
+                from = range.last + 1
+            }
+            append(text.substring(from))
         }
     }
 }
+
+/** Room either side of a device name on its background (a hair space). */
+private const val HAIR = "\u200A"
 
 /** Puts [text] on the clipboard again (and so, with sync on, on the devices too). */
 private fun copyAgain(context: android.content.Context, text: String) {
@@ -602,6 +663,25 @@ private fun copyAgain(context: android.content.Context, text: String) {
 }
 
 private const val KEY_KIND = "weld_history_kind"
+
+/** How much of a shared text its one-line preview is made from. */
+private const val PREVIEW_CHARS = 300
+private val WHITESPACE = Regex("""\s+""")
+
+/** The phone's time format (12 or 24 hours), made once - not for every row. */
+private object LocalTimeFormat {
+    private var format: java.text.DateFormat? = null
+    private var is24: Boolean? = null
+
+    fun format(context: android.content.Context, time: Long): String {
+        val now24 = DateFormat.is24HourFormat(context)
+        val f = format?.takeIf { is24 == now24 } ?: DateFormat.getTimeFormat(context).also {
+            format = it
+            is24 = now24
+        }
+        return f.format(time)
+    }
+}
 
 /** The kind filter's value for clipboard events only (sent and received). */
 private const val CLIPBOARD = "CLIPBOARD"

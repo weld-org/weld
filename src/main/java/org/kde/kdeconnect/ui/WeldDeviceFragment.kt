@@ -495,7 +495,10 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             highlightAction = (highlight as? WeldSearch.Target.DeviceAction)?.name,
             highlightFeature = (highlight as? WeldSearch.Target.DeviceFeature)?.pluginKey,
             refreshTick = tick,
-            statusLine = state,
+            // Beside the list the toolbar says "Devices": the device's name goes here instead of its
+            // state (which the list's row and the power button already show), to copy with a tap.
+            statusLine = if (embedded) device.name else state,
+            statusIsName = embedded,
             address = address,
             detailExtra = batteryAndNetwork(device),
             onAddressCopied = { showMessage(getString(R.string.weld_device_address_copied)) },

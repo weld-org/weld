@@ -46,8 +46,8 @@ import kotlin.math.sign
 
 /**
  * The app's one way of showing a short message: the latest replaces any still showing rather
- * than queueing behind it; it stays [SHOWN_MS] ([SHOWN_WITH_ACTION_MS] with an action, eg. Undo),
- * not counting while a finger holds it; a tap or a swipe sideways closes it at once. Each message
+ * than queueing behind it; it stays as long as Settings say (a little longer with an action, eg.
+ * Undo), not counting while a finger holds it; its X, a tap or a swipe sideways closes it at once. Each message
  * also goes into the app's history ([WeldMessageLog]), to read again later.
  */
 @Stable
@@ -71,22 +71,23 @@ class WeldSnackbarState internal constructor(
         atTop = top
         job = scope.launch {
             val timer = launch {
-                var left = if (actionLabel != null) SHOWN_WITH_ACTION_MS else SHOWN_MS
+                val shown = org.kde.kdeconnect.ui.WeldSettings.messageTime(context).ms
+                var left = if (actionLabel != null) shown + ACTION_EXTRA_MS else shown
                 while (left > 0) {
                     delay(TICK_MS)
                     if (!held) left -= TICK_MS
                 }
                 host.currentSnackbarData?.dismiss()
             }
-            val result = host.showSnackbar(message, actionLabel, withDismissAction = false, duration = SnackbarDuration.Indefinite)
+            val result = host.showSnackbar(message, actionLabel, withDismissAction = true, duration = SnackbarDuration.Indefinite)
             timer.cancel()
             if (result == SnackbarResult.ActionPerformed) onAction?.invoke()
         }
     }
 
     private companion object {
-        const val SHOWN_MS = 3000L
-        const val SHOWN_WITH_ACTION_MS = 6000L
+        /** More time for a message with a button, to read it and decide. */
+        const val ACTION_EXTRA_MS = 3000L
         const val TICK_MS = 100L
     }
 }
