@@ -1,4 +1,3 @@
-import java.util.Properties
 import com.android.build.api.instrumentation.AsmClassVisitorFactory
 import com.android.build.api.instrumentation.ClassContext
 import com.android.build.api.instrumentation.ClassData
@@ -36,53 +35,25 @@ kotlin {
     }
 }
 
-// Weld: the release key never lives in the repo. Read from ~/.config/weld/keystore.properties
-// (storeFile, storePassword, keyAlias, keyPassword) or, for CI, from WELD_KEYSTORE_FILE,
-// WELD_KEYSTORE_PASSWORD, WELD_KEY_ALIAS, WELD_KEY_PASSWORD. Without either, release builds
-// stay unsigned, as upstream's do.
-val weldSigning = Properties().apply {
-    val file = File(System.getProperty("user.home"), ".config/weld/keystore.properties")
-    if (file.isFile) file.inputStream().use { load(it) }
-    System.getenv("WELD_KEYSTORE_FILE")?.let { setProperty("storeFile", it) }
-    System.getenv("WELD_KEYSTORE_PASSWORD")?.let { setProperty("storePassword", it) }
-    System.getenv("WELD_KEY_ALIAS")?.let { setProperty("keyAlias", it) }
-    System.getenv("WELD_KEY_PASSWORD")?.let { setProperty("keyPassword", it) }
-}
-
 android {
     namespace = "org.kde.kdeconnect_tp"
     compileSdk = 37
     defaultConfig {
-        applicationId = "dev.weld.app"
-        minSdk = 24 // dev.rikka.shizuku:api requires 24; see ClipboardMonitorUserService/ClipboardListener
+        applicationId = "org.kde.kdeconnect_tp"
+        minSdk = 23
         targetSdk = 37
-        // Weld's own version: upstream base + a Weld release counter, e.g. 1.37.6-weld.1 / 1370601.
-        // Bump weldRelease for every published release (Android and Obtainium only update when
-        // versionCode grows) and on any ClipboardMonitorUserService change: UserServiceArgs.version()
-        // (see ClipboardListener.userServiceArgs) uses versionCode to tell Shizuku's server to
-        // replace its cached copy of that service. When rebasing onto a new upstream tag, set
-        // weldUpstreamCode/Name to upstream's values and reset weldRelease to 1.
-        val weldUpstreamCode = 13706 // upstream v1.37.6
-        val weldUpstreamName = "1.37.6"
-        val weldRelease = 2
-        versionCode = weldUpstreamCode * 100 + weldRelease
-        versionName = "$weldUpstreamName-weld.$weldRelease"
+        versionCode = 13706
+        versionName = "1.37.6"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     buildFeatures {
         viewBinding = true
         compose = true
         buildConfig = true
-        aidl = true // For the Shizuku clipboard monitor's IClipboardMonitorService/-Callback
     }
 
     sourceSets.getByName("main") {
         res.directories += licenseResDir
-    }
-    // Weld: its wording of upstream's texts (all languages), laid over main's so upstream's own
-    // strings.xml files stay as upstream ships them - see scripts/weld-branding.py.
-    listOf("debug", "release").forEach { buildType ->
-        sourceSets.getByName(buildType) { res.directories += "$projectDir/src/weld/res" }
     }
 
     compileOptions {
@@ -102,31 +73,12 @@ android {
             merges += listOf("META-INF/DEPENDENCIES", "META-INF/LICENSE", "META-INF/LICENSE.md", "META-INF/NOTICE")
         }
     }
-    // Weld: one APK per processor type, plus a universal one. The built-in starter's TLS library
-    // (Conscrypt) is native code, ~3 MB per type, so a single APK carrying all four is ~11 MB
-    // bigger than it needs to be for any one phone. Obtainium picks the matching APK by name.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-            isUniversalApk = true
-        }
-    }
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
-        }
-        if (weldSigning.getProperty("storeFile") != null) {
-            create("weldRelease") {
-                storeFile = file(weldSigning.getProperty("storeFile"))
-                storePassword = weldSigning.getProperty("storePassword")
-                keyAlias = weldSigning.getProperty("keyAlias")
-                keyPassword = weldSigning.getProperty("keyPassword")
-            }
         }
     }
     buildTypes {
@@ -140,18 +92,11 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfigs.findByName("weldRelease")?.let { signingConfig = it } // Weld
         }
     }
     lint {
         abortOnError = false
         checkReleaseBuilds = false
-    }
-    // Weld: Conscrypt is bundled for the built-in pairing, and Robolectric installs it whenever it's
-    // on the classpath - but its native part exists for Android only, so on the PC every test
-    // failed to start. The tests use the JVM's own TLS, as before it was bundled.
-    testOptions {
-        unitTests.all { it.systemProperty("robolectric.conscryptMode", "OFF") }
     }
 }
 
@@ -381,23 +326,6 @@ dependencies {
     // For device controls
     implementation(libs.reactive.streams)
     implementation(libs.rxjava)
-
-    // Shizuku: runs ClipboardMonitorUserService as the shell user (uid 2000), which already
-    // has unrestricted log access, instead of requiring the user to grant the app itself the
-    // restricted READ_LOGS permission over adb.
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
-
-    // Weld's built-in starter: talks to the phone's own Wireless debugging (pairing, then a TLS
-    // connection) to start ClipboardMonitorUserService as the shell user without Shizuku.
-    // Conscrypt provides the TLS 1.3 the pairing needs without reaching into hidden APIs, and
-    // sun-security-android creates the self-signed certificate Weld presents to it.
-    implementation(libs.libadb.android) {
-        // Same classes as the newer bcprov-jdk18on KDE Connect already ships.
-        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
-    }
-    implementation(libs.sun.security.android)
-    implementation(libs.conscrypt.android)
 }
 
 licenseReport {
@@ -428,4 +356,100 @@ tasks.withType<Test>().configureEach {
     testLogging {
         exceptionFormat = TestExceptionFormat.FULL
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Weld. Everything Weld changes in the build is here, after upstream's own configuration, which
+// above stays exactly as upstream ships it - so an upstream update merges without touching it.
+// Later settings override earlier ones: what's set here wins over upstream's values above.
+// ---------------------------------------------------------------------------------------------
+
+// Weld's release counter on top of upstream's version: 1.37.6 -> 1.37.6-weld.N, versionCode
+// 13706 -> 1370600 + N. Bump it for every published release (Android and Obtainium only update
+// when versionCode grows) and on any ClipboardMonitorUserService change: UserServiceArgs.version()
+// (see ClipboardListener.userServiceArgs) uses versionCode to tell Shizuku's server to replace its
+// cached copy of that service. Upstream's version itself is read from its settings above, so
+// rebasing onto a new upstream release only needs this reset to 1.
+val weldRelease = 3
+
+// The release key never lives in the repo. Read from ~/.config/weld/keystore.properties
+// (storeFile, storePassword, keyAlias, keyPassword) or, for CI, from WELD_KEYSTORE_FILE,
+// WELD_KEYSTORE_PASSWORD, WELD_KEY_ALIAS, WELD_KEY_PASSWORD. Without either, release builds
+// stay unsigned, as upstream's do.
+val weldSigning: Map<String, String> = buildMap {
+    val file = File(System.getProperty("user.home"), ".config/weld/keystore.properties")
+    // key=value lines (# comments), as a .properties file.
+    if (file.isFile) file.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
+        .forEach { put(it.substringBefore("=").trim(), it.substringAfter("=").trim()) }
+    System.getenv("WELD_KEYSTORE_FILE")?.let { put("storeFile", it) }
+    System.getenv("WELD_KEYSTORE_PASSWORD")?.let { put("storePassword", it) }
+    System.getenv("WELD_KEY_ALIAS")?.let { put("keyAlias", it) }
+    System.getenv("WELD_KEY_PASSWORD")?.let { put("keyPassword", it) }
+}
+
+android {
+    defaultConfig {
+        // Its own app, beside KDE Connect (the namespace, ie. the code's R/BuildConfig package,
+        // stays upstream's: nothing in the code had to move).
+        applicationId = "dev.weld.app"
+        // dev.rikka.shizuku:api requires 24; see ClipboardMonitorUserService/ClipboardListener.
+        minSdk = maxOf(24, minSdk ?: 24)
+        val upstreamCode = versionCode ?: error("upstream versionCode not set")
+        val upstreamName = versionName ?: error("upstream versionName not set")
+        versionCode = upstreamCode * 100 + weldRelease
+        versionName = "$upstreamName-weld.$weldRelease"
+    }
+    buildFeatures {
+        aidl = true // For the Shizuku clipboard monitor's IClipboardMonitorService/-Callback
+    }
+    // Weld's wording of upstream's texts (all languages), laid over main's so upstream's own
+    // strings.xml files stay as upstream ships them - see scripts/weld-branding.py.
+    listOf("debug", "release").forEach { buildType ->
+        sourceSets.getByName(buildType) { res.directories += "$projectDir/src/weld/res" }
+    }
+    // One APK per processor type, plus a universal one. The built-in starter's TLS library
+    // (Conscrypt) is native code, ~3 MB per type, so a single APK carrying all four is ~11 MB
+    // bigger than it needs to be for any one phone. Obtainium picks the matching APK by name.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
+    }
+    if (weldSigning["storeFile"] != null) {
+        signingConfigs.create("weldRelease") {
+            storeFile = file(weldSigning.getValue("storeFile"))
+            storePassword = weldSigning.getValue("storePassword")
+            keyAlias = weldSigning.getValue("keyAlias")
+            keyPassword = weldSigning.getValue("keyPassword")
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("weldRelease")
+    }
+    // Conscrypt is bundled for the built-in pairing, and Robolectric installs it whenever it's on
+    // the classpath - but its native part exists for Android only, so on the PC every test failed
+    // to start. The tests use the JVM's own TLS, as before it was bundled.
+    testOptions {
+        unitTests.all { it.systemProperty("robolectric.conscryptMode", "OFF") }
+    }
+}
+
+dependencies {
+    // Shizuku: runs ClipboardMonitorUserService as the shell user (uid 2000), which already
+    // has unrestricted log access, instead of requiring the user to grant the app itself the
+    // restricted READ_LOGS permission over adb.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+
+    // Weld's built-in starter: talks to the phone's own Wireless debugging (pairing, then a TLS
+    // connection) to start ClipboardMonitorUserService as the shell user without Shizuku.
+    // Conscrypt provides the TLS 1.3 the pairing needs without reaching into hidden APIs, and
+    // sun-security-android creates the self-signed certificate Weld presents to it.
+    implementation(libs.libadb.android) {
+        // Same classes as the newer bcprov-jdk18on KDE Connect already ships.
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    }
+    implementation(libs.sun.security.android)
+    implementation(libs.conscrypt.android)
 }
