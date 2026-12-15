@@ -43,6 +43,7 @@ object WeldMessageLog {
     )
 
     private const val FILE = "weld_message_log.json"
+    private const val KEY_EMPTY_CLEANED = "weld_history_empty_received_cleaned"
     private const val MAX_ENTRIES = 1000
     private const val DAY_MS = 24L * 60 * 60 * 1000
     const val KEY_KEEP_DAYS = "weld_history_days"
@@ -127,12 +128,34 @@ object WeldMessageLog {
             emptyList()
         }
         val cutoff = System.currentTimeMillis() - maxAgeMs(context)
-        entries.addAll(0, read.filter { it.time >= cutoff }.take(MAX_ENTRIES))
+        entries.addAll(0, withoutEmptyReceived(context, read).filter { it.time >= cutoff }.take(MAX_ENTRIES))
         // Pictures whose entries are gone (aged out while the app wasn't running, or a crash
         // between the two) go too.
         val kept = entries.mapNotNull { it.media }.flatMap { listOf(it, fullName(it)) }.toSet()
         val dir = File(context.applicationContext.filesDir, MEDIA_DIR)
         io.execute { dir.listFiles()?.filter { it.name !in kept }?.forEach { it.delete() } }
+    }
+
+    /**
+     * Once: out with the entries recorded for the empty text a PC sends when copying a picture
+     * (no longer recorded) - received text with nothing kept, while content is kept (a PC's text
+     * is never marked sensitive, so that's the only way one has none). The rest stay as they are.
+     */
+    private fun withoutEmptyReceived(context: Context, read: List<Entry>): List<Entry> {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        if (prefs.getBoolean(KEY_EMPTY_CLEANED, false)) return read
+        prefs.edit().putBoolean(KEY_EMPTY_CLEANED, true).apply()
+        if (!isContentKept(context)) return read
+        val template = context.getString(R.string.weld_log_clipboard_received)
+        val form = Regex(Regex.escape(template).replace("%s", "\\E.+\\Q").let { "^$it( \\(\\d+×\\))?$" })
+        val empty = read.filter { it.topic == Topic.CLIPBOARD_RECEIVED && it.detail == null && it.media == null && form.matches(it.text) }
+        if (empty.isEmpty()) return read
+        Log.d("KdeClipBridge", "History: ${empty.size} empty received entries taken out")
+        val kept = read - empty.toSet()
+        // Written back as it now is.
+        val app = context.applicationContext
+        main.post { save(app) }
+        return kept
     }
 
     fun message(context: Context, text: String) = safely("a message") { add(context, Kind.MESSAGE, Topic.NONE, text) }
