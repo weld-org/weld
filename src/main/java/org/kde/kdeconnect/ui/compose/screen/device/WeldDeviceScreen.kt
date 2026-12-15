@@ -158,10 +158,12 @@ fun WeldDeviceScreen(
 
     val status: LazyListScope.() -> Unit = {
         item(key = "status") {
+            // A little more room under it than between the sections: the device itself, then
+            // what's done with it.
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 tonalElevation = 3.dp,
-                modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
+                modifier = Modifier.padding(bottom = 8.dp).fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
