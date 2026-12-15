@@ -64,7 +64,7 @@ android {
         // weldUpstreamCode/Name to upstream's values and reset weldRelease to 1.
         val weldUpstreamCode = 13706 // upstream v1.37.6
         val weldUpstreamName = "1.37.6"
-        val weldRelease = 1
+        val weldRelease = 2
         versionCode = weldUpstreamCode * 100 + weldRelease
         versionName = "$weldUpstreamName-weld.$weldRelease"
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

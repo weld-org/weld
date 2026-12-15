@@ -1,46 +1,102 @@
+<div align="center">
+
+<img src="fastlane/metadata/android/en-US/images/icon.png" alt="Weld" width="128" height="128">
+
 # Weld
 
-Weld is an unofficial, independently-named fork of [KDE Connect](https://invent.kde.org/network/kdeconnect-android) for Android. It is **not affiliated with, endorsed by, or supported by KDE e.V.**; all credit for the underlying app goes to the KDE Connect project and its contributors.
+**Copy on your phone. Paste on your PC. And back.**
 
-Everything KDE Connect does, Weld does too — it's the same app under the hood. The one thing Weld adds: **clipboard sync that actually runs automatically in the background**, with no manual "Send clipboard" tap required, using [Shizuku](https://shizuku.rikka.app/) instead of root.
+Weld keeps your Android phone and your computer in step: the clipboard syncs by itself, both ways, in the background. No root, no cloud, no tapping "Send". Files, notifications, media and remote control come along too.
 
-## Why this exists
+[![Get it on Obtainium](https://github.com/ImranR98/Obtainium/blob/main/assets/graphics/badge_obtainium.png?raw=true)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld)
+[![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-24292f?style=for-the-badge&logo=github)](https://github.com/weld-org/weld/releases/latest)
 
-Android blocks background apps from reading the clipboard (since Android 10). KDE Connect's upstream workaround for this requires the user to manually grant the `READ_LOGS` permission over `adb` — a one-time terminal command, not something most people want to do, and something that doesn't survive every device/ROM combination well.
+[![Latest release](https://img.shields.io/github/v/release/weld-org/weld?style=flat-square&label=release&color=f57c00)](https://github.com/weld-org/weld/releases/latest)
+![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
+[![License: GPL](https://img.shields.io/badge/license-GPL--2.0%20%7C%20GPL--3.0-607d8b?style=flat-square)](COPYING)
 
-Weld adds a small [Shizuku](https://shizuku.rikka.app/) user service that runs as the shell user, which doesn't have that restriction. Turn on one toggle in Weld's Clipboard plugin settings, grant Shizuku permission once, and clipboard sync just works from then on — with a live status indicator in the settings screen so you can see at a glance whether it's actually connected.
+[🌐 Website][website] · [⬇️ Download](https://github.com/weld-org/weld/releases/latest) · [📝 Changelog](CHANGELOG.md)
 
-Everything else — the manual "Send clipboard" button, the original `READ_LOGS` fallback, file sharing, notification sync, remote input, media control — is untouched, unofficial-fork-of-an-unofficial-fork caveats aside.
+</div>
 
-## Features
+---
 
-- **Automatic clipboard sync** via Shizuku (Weld's addition) — or the original manual button / `READ_LOGS` fallback if you'd rather not use Shizuku.
-- **Shared clipboard**, **notification sync**, **file and URL sharing**, **multimedia remote control**, **virtual touchpad/keyboard** — everything from upstream KDE Connect.
+## ✨ Why Weld
 
-All of this works over your existing Wi-Fi network, with TLS encryption, no cloud service involved.
+Android doesn't let apps read the clipboard in the background, so phone-to-PC clipboard sharing usually means opening an app and pressing a button every time. Weld gets past that with a **one-time setup inside the app** and then simply works: copy something, and it's already on the other device.
 
-## Requirements
+Around that, Weld is a carefully designed app of its own: a Devices page built around one-tap actions, a searchable history of everything that happened, and motion, haptics and layouts you can tune to taste.
 
-- A desktop counterpart: [KDE Connect](https://invent.kde.org/network/kdeconnect-kde) (Linux/BSD) or [KDE Connect for Windows](https://community.kde.org/KDEConnect#Windows). Weld only changes the Android side; the protocol is unchanged, so it pairs with the same desktop apps as upstream.
-- [Shizuku](https://shizuku.rikka.app/) installed and running, if you want automatic clipboard sync. Not required for anything else in the app.
+## 📋 Clipboard that just syncs
 
-## Building
+- **Automatic, both ways, in the background.** Copy on the phone, paste on the PC, and the other way round, with no taps.
+- **No root, no extra apps.** Weld sets itself up once through Android's Wireless debugging, from a guided screen in the app.
+- **Text, images and files.** Copy a picture or a file and it arrives as one (optional, per device).
+- **No keyboard flicker.** Copies are read without Weld stealing focus, so your keyboard stays put.
+- **Your passwords stay put.** Copies marked sensitive (password managers) can be left out.
+- **Per-device control.** Turn sharing on or off per computer, or for everything at once from the **Quick Settings tile**.
+- **No surprises on reconnect.** A computer that reconnects doesn't overwrite your clipboard (unless you want it to).
 
-JDK 21, the Android SDK command-line tools, and `adb` — no Android Studio required:
+## 🕘 History
+
+Every message Weld showed and everything that happened (connections, pairings, each copy sent or received) in one searchable place.
+
+- **See what was copied.** Clipboard entries keep the text, or a preview of the image; tap to open, select or **copy it again**.
+- **Copy from history without sharing it.** A toggle keeps what you copy there on the phone only.
+- **Filter and search** by clipboard, events or messages; search looks inside copied text too.
+- **Tidy up your way.** Swipe an entry away, long-press to select several, undo either. Keep a day, a week or a month.
+
+## 📱 Devices, at a glance
+
+- **One button per device** that does the right thing: pair, pause or resume everything, or look for it on the network, with clear feedback when it works, fails or is cancelled.
+- **Know what's what.** Device-type icons (phone, laptop, desktop, tablet, TV), sections, pinning, sorting and filtering, compact or spacious lists.
+- **Find devices that went quiet.** Reachability checks, last known address, and Add by IP right in the list.
+- **A page for every device**, with its actions, features and settings, even while it's away.
+
+## 🔎 Search everything
+
+One search across your devices, your settings and every device's features. Put it in the toolbar, or as a round button in the bottom bar that you can **drag up** to bring the tabs closer together.
+
+## 🎨 Made to feel right
+
+- Floating bottom bar on phones; a side rail (left or right) in landscape and on tablets, with the device open beside the list.
+- Animations you can speed up, slow down or switch off.
+- Haptic feedback on every tap, from off to strong.
+- Soft shadows and depth, or a flat look.
+- Messages that stay up as you move between pages, and close with a tap or a swipe.
+
+## 🔒 Private by design
+
+Everything travels directly between your devices over your own network, end-to-end encrypted with TLS. No account, no cloud, no tracking.
+
+## 🧰 And everything else you'd expect
+
+Share files and links, sync notifications and reply from the computer, control media, use your phone as a touchpad and keyboard, run commands, find your phone, and more.
+
+## 💻 On your computer
+
+Weld speaks the KDE Connect protocol, so on the computer you use the **KDE Connect** desktop app, available for [Linux, Windows and macOS](https://kdeconnect.kde.org/download.html). Pair once and you're set.
+
+## ⬇️ Install
+
+- **[Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld)** (recommended): installs Weld from GitHub and keeps it up to date.
+- **[GitHub releases](https://github.com/weld-org/weld/releases/latest)**: download the APK for your phone (`arm64-v8a` for almost every recent phone) or the `universal` one.
+
+Weld installs next to KDE Connect without touching it, so you can try it side by side.
+
+## 🛠️ Building
+
+JDK 21 and the Android SDK command-line tools; no Android Studio needed.
 
 ```sh
-./gradlew assembleDebug    # build/outputs/apk/debug/*.apk
-./gradlew assembleRelease  # needs your own signing config
+./gradlew assembleDebug     # build/outputs/apk/debug/
+./gradlew assembleRelease   # needs your own signing key
 ```
 
-## License
+## 🙏 Credits and license
 
-Same as upstream KDE Connect: [GNU GPL v2](https://www.gnu.org/licenses/gpl-2.0.html) and [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) (see `COPYING`). Weld is a derivative work redistributed under those same terms.
+Weld is built on [KDE Connect](https://invent.kde.org/network/kdeconnect-android) and owes its foundations to the KDE Connect project and contributors. It's an independent project, **not affiliated with or endorsed by KDE e.V.**; please report Weld issues [here](https://github.com/weld-org/weld/issues), not to KDE.
 
-## Upstream
+Licensed, like KDE Connect, under the [GNU GPL v2 or v3](COPYING).
 
-- KDE Connect Android: https://invent.kde.org/network/kdeconnect-android
-- KDE Connect desktop: https://invent.kde.org/network/kdeconnect-kde
-- KDE Connect community wiki: https://community.kde.org/KDEConnect
-
-If you hit a bug that isn't related to the Shizuku clipboard bridge, it's almost certainly an upstream KDE Connect issue — please report it to [KDE's Bugzilla](https://bugs.kde.org) rather than here.
+[website]: https://WEBSITE-PLACEHOLDER
