@@ -1019,6 +1019,10 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_events">Events</string>
     <string name="settings_history_content_title">Keep what was shared</string>
     <string name="settings_history_content_summary">To read or copy again</string>
+    <string name="settings_search_history_title">Search the history too</string>
+    <string name="settings_search_history_summary">What was shared, in the app\'s search</string>
+    <string name="settings_search_history_info">The search button also finds what\'s in the history: texts shared, events and messages. A result opens it there.</string>
+    <string name="weld_search_group_history">History</string>
     <string name="settings_history_content_info">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) are never kept. Turning this off erases what was kept.</string>
     <string name="weld_log_image_sent">Image sent to %1$s</string>
     <string name="weld_log_image_received">Image received from %1$s</string>

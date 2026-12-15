@@ -29,6 +29,8 @@ import org.kde.kdeconnect.plugins.PluginFactory
 import org.kde.kdeconnect_tp.R
 import org.xmlpull.v1.XmlPullParser
 import java.text.Normalizer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * Weld: one search over the whole app - devices, the app's settings, and each connected device's
@@ -51,9 +53,11 @@ object WeldSearch {
         data class DeviceAction(val deviceId: String, val name: String) : Target
         data class DeviceFeature(val deviceId: String, val pluginKey: String) : Target
         data class FeatureSetting(val deviceId: String, val pluginKey: String, val key: String?, val title: String) : Target
+        /** An entry of the history, by its time and what it's about. */
+        data class HistoryEntry(val time: Long, val topic: String) : Target
     }
 
-    enum class Kind { DEVICE, SETTING, ACTION, FEATURE, FEATURE_SETTING }
+    enum class Kind { DEVICE, SETTING, ACTION, FEATURE, FEATURE_SETTING, HISTORY }
 
     /**
      * One searchable entry. [group] is the heading it's listed under (Devices, Settings, or a
@@ -173,7 +177,22 @@ object WeldSearch {
             is Target.AppSetting -> if (WeldBottomNav.of(main)?.backToSettings(fresh = true) != true) pending = null
             is Target.FeatureSetting ->
                 main.startActivity(PluginSettingsActivity.createIntent(main, target.deviceId, target.pluginKey))
+            is Target.HistoryEntry -> {
+                historyRequests++
+                ClipboardDevicesFragment.openHistory(main)
+            }
         }
+    }
+
+    /** Goes up with each history result opened: the history, even already open, looks again. */
+    var historyRequests by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    /** For the history, as it shows: the entry a result asked to open. Taken once. */
+    fun takeHistoryEntry(): Target.HistoryEntry? {
+        val target = pending as? Target.HistoryEntry ?: return null
+        pending = null
+        return target
     }
 
     /** Whether a result asked to show an action or feature of [deviceId], not yet taken. */
@@ -273,8 +292,40 @@ object WeldSearch {
         devices.filter { it.isPaired && it.isReachable }.sortedBy { it.name.lowercase() }.forEachIndexed { i, device ->
             addDevice(activity, device, 2 + i, items)
         }
+        if (WeldSettings.isHistorySearched(context)) addHistory(context, items)
         return items
     }
+
+    /**
+     * The history's entries, after everything else: what was shared as the title (else the
+     * entry's line), the line and when under it. Only the start of a long text is searched -
+     * enough to find it by, without going through pages of it on every key typed.
+     */
+    private fun addHistory(context: Context, out: MutableList<Item>) {
+        val log = org.kde.kdeconnect.WeldMessageLog
+        log.ensureLoaded(context)
+        val group = context.getString(R.string.weld_search_group_history)
+        val whitespace = Regex("\\s+")
+        log.entries.toList().forEach { entry ->
+            val shared = entry.detail?.take(HISTORY_SEARCHED_CHARS)?.replace(whitespace, " ")?.trim()
+            val time = android.text.format.DateUtils.formatDateTime(
+                context, entry.time,
+                android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH,
+            )
+            out += Item(
+                title = shared?.take(80) ?: entry.text,
+                detail = if (shared != null) "${entry.text} · $time" else time,
+                group = group,
+                groupOrder = Int.MAX_VALUE,
+                kind = Kind.HISTORY,
+                iconRes = R.drawable.ic_weld_history_24dp,
+                target = Target.HistoryEntry(entry.time, entry.topic.name),
+                extra = shared.orEmpty(),
+            )
+        }
+    }
+
+    private const val HISTORY_SEARCHED_CHARS = 2000
 
     private fun addSettings(group: PreferenceGroup, category: String?, groupName: String, out: MutableList<Item>) {
         for (i in 0 until group.preferenceCount) {

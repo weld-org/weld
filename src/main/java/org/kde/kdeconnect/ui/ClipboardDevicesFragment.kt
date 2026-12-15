@@ -617,16 +617,21 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                 setIcon(R.drawable.ic_weld_history_24dp)
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 setOnMenuItemClickListener {
-                    val list = activity.supportFragmentManager.fragments
-                        .firstOrNull { it is ClipboardDevicesFragment && it.isResumed } as? ClipboardDevicesFragment
-                    if (list != null) {
-                        list.setHistory(true)
-                    } else {
-                        historyWhenShown = true
-                        WeldBottomNav.of(activity)?.openDevicesList()
-                    }
+                    openHistory(activity)
                     true
                 }
+            }
+        }
+
+        /** Opens the history, from wherever: on the Devices page, where it lives. */
+        fun openHistory(activity: androidx.fragment.app.FragmentActivity) {
+            val list = activity.supportFragmentManager.fragments
+                .firstOrNull { it is ClipboardDevicesFragment && it.isResumed } as? ClipboardDevicesFragment
+            if (list != null) {
+                list.setHistory(true)
+            } else {
+                historyWhenShown = true
+                WeldBottomNav.of(activity)?.openDevicesList()
             }
         }
 

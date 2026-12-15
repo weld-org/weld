@@ -178,6 +178,18 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         listState.scrollToItem(0)
     }
 
+    // An entry the app's search asked for: opened as a tap on its row would.
+    var fromSearch by remember { androidx.compose.runtime.mutableStateOf<WeldMessageLog.Entry?>(null) }
+    androidx.compose.runtime.LaunchedEffect(onScreen, org.kde.kdeconnect.ui.WeldSearch.historyRequests) {
+        if (!onScreen) return@LaunchedEffect
+        val wanted = org.kde.kdeconnect.ui.WeldSearch.takeHistoryEntry() ?: return@LaunchedEffect
+        fromSearch = WeldMessageLog.entries.firstOrNull { it.time == wanted.time && it.topic.name == wanted.topic }
+    }
+    fromSearch?.let { entry ->
+        val line = remember(entry) { EntryLine.of(context, entry) }
+        EntryDialog(entry, line, thumb = null, onDismiss = { fromSearch = null })
+    }
+
     run {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
     val pageWidth = maxWidth

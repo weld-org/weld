@@ -68,6 +68,12 @@ object WeldSettings {
     fun isSearchInBar(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SEARCH_IN_BAR, false)
 
+    private const val KEY_SEARCH_HISTORY = "weld_search_history"
+
+    /** The app's search also finds what's in the history (what was shared, events, messages). */
+    fun isHistorySearched(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SEARCH_HISTORY, true)
+
     private const val KEY_SEARCH_DRAGGABLE = "weld_search_draggable"
     private const val KEY_SEARCH_LIFT = "weld_search_lift"
 
@@ -119,7 +125,7 @@ object WeldSettings {
             ?: AnimationSpeed.VERY_FAST
 
     /** How long the app's messages (snackbars) stay on screen. */
-    enum class MessageTime(val ms: Long) { SHORT(3000), NORMAL(5000), LONG(8000), VERY_LONG(12000) }
+    enum class MessageTime(val ms: Long) { SHORT(3000), NORMAL(4000), LONG(8000), VERY_LONG(12000) }
 
     fun messageTime(context: Context): MessageTime =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_MESSAGE_TIME, null)
@@ -362,6 +368,14 @@ object WeldSettings {
                     if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetContent(context)
                     true
                 }
+            })
+            // The app's search going through the history too.
+            add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
+                key = KEY_SEARCH_HISTORY
+                setDefaultValue(true)
+                setTitle(R.string.settings_search_history_title)
+                setSummary(R.string.settings_search_history_summary)
+                fullDescription = context.getString(R.string.settings_search_history_info)
             })
             addAll(devicesPage)
             // Both only exist with the bottom bar, not in the classic design.
