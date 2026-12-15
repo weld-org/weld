@@ -69,7 +69,8 @@ object ClipboardGlobalSettings {
         return listOf(autoSync, files, onConnect, popup)
     }
 
-    private const val KEY_SHARE_ON_CONNECT = "weld_clipboard_share_on_connect"
+    @androidx.annotation.VisibleForTesting
+    const val KEY_SHARE_ON_CONNECT = "weld_clipboard_share_on_connect"
 
     /**
      * Whether a device connecting sends its clipboard and takes the other's when newer - KDE

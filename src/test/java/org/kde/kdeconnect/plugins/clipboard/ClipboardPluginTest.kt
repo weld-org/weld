@@ -63,6 +63,14 @@ class ClipboardPluginTest {
     fun cleanup() {
         packet = null // Remove old capture packet
         preferences.edit().clear().apply()
+        shareOnConnect(false)
+    }
+
+    /** Weld: sharing the clipboard on (re)connecting is a setting, off by default; the tests of
+     * upstream's on-connect logic turn it on first. */
+    private fun shareOnConnect(on: Boolean) {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putBoolean(ClipboardGlobalSettings.KEY_SHARE_ON_CONNECT, on).commit()
     }
 
     // REMOTE -> LOCAL
@@ -90,6 +98,7 @@ class ClipboardPluginTest {
         }
 
         every { clipboardListener.updateTimestamp } returns 0L // Existing timestamp is invalid
+        shareOnConnect(true)
 
         Assert.assertTrue(clipboardPlugin.onPacketReceived(packet))
 
@@ -107,11 +116,36 @@ class ClipboardPluginTest {
         }
 
         every { clipboardListener.updateTimestamp } returns timestamp + 1000
+        shareOnConnect(true)
 
         Assert.assertFalse(clipboardPlugin.onPacketReceived(packet))
 
         // Verify that the clipboard content is NOT updated
         verify(exactly = 0) { clipboardListener.setText(content) }
+    }
+
+    @Test
+    fun testConnectPacketIgnoredWhenShareOnConnectOff() {
+        val content = "kept-local"
+        val packet = NetworkPacket("kdeconnect.clipboard.connect").apply {
+            set("content", content)
+            set("timestamp", System.currentTimeMillis())
+        }
+        every { clipboardListener.updateTimestamp } returns 0L
+
+        // Weld's default: what a device had on its clipboard when it connected isn't taken.
+        Assert.assertTrue(clipboardPlugin.onPacketReceived(packet))
+        verify(exactly = 0) { clipboardListener.setText(content) }
+    }
+
+    @Test
+    fun testNoConnectPacketSentWhenShareOnConnectOff() {
+        every { clipboardListener.currentContent } returns "not-sent"
+        every { clipboardListener.currentContentType } returns ClipboardListener.ClipboardContentType.Text
+
+        clipboardPlugin.onCreate()
+
+        Assert.assertNull(packet)
     }
 
     @Test(expected = UnsupportedOperationException::class)
@@ -127,6 +161,7 @@ class ClipboardPluginTest {
         val content = "B7n30xe0NNO6Y1J7PXOFj6pGd"
         every { clipboardListener.currentContent } returns content
         every { clipboardListener.currentContentType } returns ClipboardListener.ClipboardContentType.Text
+        shareOnConnect(true)
 
         clipboardPlugin.onCreate()
 
@@ -158,6 +193,7 @@ class ClipboardPluginTest {
         every { clipboardListener.currentContent } returns content
         every { clipboardListener.currentContentType } returns ClipboardListener.ClipboardContentType.Password
         every { clipboardListener.updateTimestamp } returns 999L
+        shareOnConnect(true)
 
         clipboardPlugin.onCreate()
 

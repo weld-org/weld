@@ -67,7 +67,23 @@ object WeldMessageLog {
      * going up ("3 times") - a burst of copies isn't a page of identical lines. */
     private const val MERGE_WINDOW_MS = 60_000L
 
-    private val main = Handler(Looper.getMainLooper())
+    // Made on first use: the history is optional; nothing it does may stop what it records
+    // (eg. pairing) from happening - nor where there's no main thread at all (unit tests).
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+
+    /** Runs [block], logging rather than passing on anything it throws (logging included: in
+     * unit tests even [Log] may be missing). For the code that records into the history, so a
+     * failure there never stops what it records from happening. */
+    inline fun safely(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            try {
+                Log.w("KdeClipBridge", "History: couldn't record $what", t)
+            } catch (_: Throwable) {
+            }
+        }
+    }
     private val io = Executors.newSingleThreadExecutor()
 
     /** Newest first. Read on the main thread (Compose); changed only there. */
@@ -105,9 +121,9 @@ object WeldMessageLog {
         io.execute { dir.listFiles()?.filter { it.name !in kept }?.forEach { it.delete() } }
     }
 
-    fun message(context: Context, text: String) = add(context, Kind.MESSAGE, Topic.NONE, text)
+    fun message(context: Context, text: String) = safely("a message") { add(context, Kind.MESSAGE, Topic.NONE, text) }
 
-    fun event(context: Context, topic: Topic, text: String) = add(context, Kind.EVENT, topic, text)
+    fun event(context: Context, topic: Topic, text: String) = safely("an event") { add(context, Kind.EVENT, topic, text) }
 
     /**
      * Clipboard shared with [device], [sent] or received: [file] the name of a file shared, or
@@ -121,7 +137,7 @@ object WeldMessageLog {
         file: String? = null,
         content: String? = null,
         image: (() -> java.io.InputStream?)? = null,
-    ) {
+    ) = safely("a clipboard event") {
         val app = context.applicationContext
         val topic = if (sent) Topic.CLIPBOARD_SENT else Topic.CLIPBOARD_RECEIVED
         val text = when {
@@ -135,7 +151,7 @@ object WeldMessageLog {
             if (it.length > MAX_DETAIL_CHARS) it.take(MAX_DETAIL_CHARS) + "…" else it
         }
         if (file != null) {
-            if (image == null) { event(app, topic, text); return }
+            if (image == null) { event(app, topic, text); return@safely }
             io.execute {
                 // An image is said to be one, by name only when it has a name of its own: the
                 // desktop app names an image it copies after the moment (eg. 1797277735783.PNG).
@@ -145,7 +161,7 @@ object WeldMessageLog {
                 } else text
                 main.post { insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, topic, said, media = media?.takeIf { keep })) }
             }
-            return
+            return@safely
         }
         main.post {
             ensureLoaded(app)
@@ -206,7 +222,7 @@ object WeldMessageLog {
 
     /** [device] connected or disconnected. A connection after one already recorded, without a
      * disconnection between (the app was restarted, so its end went unrecorded), isn't repeated. */
-    fun connection(context: Context, device: Device, connected: Boolean) {
+    fun connection(context: Context, device: Device, connected: Boolean) = safely("a connection") {
         val app = context.applicationContext
         val on = app.getString(R.string.weld_log_connected, device.name)
         val off = app.getString(R.string.weld_log_disconnected, device.name)

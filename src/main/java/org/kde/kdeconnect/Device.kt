@@ -210,14 +210,14 @@ class Device : PacketReceiver {
     private fun createDefaultPairingCallback(): PairingCallback {
         return object : PairingCallback {
             override fun incomingPairRequest() {
-                WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_request, name)) // Weld
+                WeldMessageLog.safely("pair request") { WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_request, name)) } // Weld
                 displayPairingNotification()
                 pairingCallbacks.forEach(PairingCallback::incomingPairRequest)
             }
 
             override fun pairingSuccessful() {
                 Log.i("Device", "pairing successful, adding to trusted devices list")
-                WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRED, context.getString(R.string.weld_log_paired, name)) // Weld
+                WeldMessageLog.safely("paired") { WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRED, context.getString(R.string.weld_log_paired, name)) } // Weld
 
                 hidePairingNotification()
 
@@ -239,8 +239,10 @@ class Device : PacketReceiver {
             override fun pairingFailed(error: String) {
                 // Weld: a request withdrawn on this phone is already in the history as its own
                 // message ("... canceled"), not a failure besides.
-                if (error != context.getString(R.string.error_canceled_by_user)) {
-                    WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_failed, name, error))
+                WeldMessageLog.safely("pairing failed") {
+                    if (error != context.getString(R.string.error_canceled_by_user)) {
+                        WeldMessageLog.event(context, WeldMessageLog.Topic.PAIRING, context.getString(R.string.weld_log_pair_failed, name, error))
+                    }
                 }
                 hidePairingNotification()
                 pairingCallbacks.forEach { it.pairingFailed(error) }
@@ -251,8 +253,10 @@ class Device : PacketReceiver {
                 Log.i("Device", "unpaired, removing from trusted devices list")
                 // Weld: only a device that was paired. Upstream also comes here when a device never
                 // paired asks to pair the wrong way (eg. without a timestamp): nothing was unpaired.
-                if (TrustedDevices.isTrustedDevice(context, deviceInfo.id)) {
-                    WeldMessageLog.event(context, WeldMessageLog.Topic.UNPAIRED, context.getString(R.string.weld_log_unpaired, name))
+                WeldMessageLog.safely("unpaired") {
+                    if (TrustedDevices.isTrustedDevice(context, deviceInfo.id)) {
+                        WeldMessageLog.event(context, WeldMessageLog.Topic.UNPAIRED, context.getString(R.string.weld_log_unpaired, name))
+                    }
                 }
                 TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
 

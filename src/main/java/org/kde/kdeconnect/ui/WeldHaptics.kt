@@ -12,6 +12,7 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.preference.PreferenceManager
@@ -56,6 +57,13 @@ object WeldHaptics {
         if (level == Level.OFF) return
         val vibrator = vibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            // Android 7: no vibration effects yet, only a plain pulse, its strength from its length.
+            val (millis, _) = pulse(kind)
+            @Suppress("DEPRECATION")
+            vibrator.vibrate((millis * level.scale).toLong().coerceAtLeast(4L))
+            return
+        }
         val effect = effect(vibrator, kind, level.scale) ?: return
         if (Build.VERSION.SDK_INT >= 33) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
@@ -102,6 +110,7 @@ object WeldHaptics {
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun effect(vibrator: Vibrator, kind: Kind, scale: Float): VibrationEffect? {
         if (Build.VERSION.SDK_INT >= 30 && primitivesSupported(vibrator)) {
             val tick = VibrationEffect.Composition.PRIMITIVE_TICK
@@ -126,20 +135,23 @@ object WeldHaptics {
             }.compose()
         }
         // Without primitives: short pulses, their strength from the amplitude where it can be set.
-        val (millis, amplitude) = when (kind) {
-            Kind.TAP -> 8L to 0.5f
-            Kind.CLICK -> 12L to 0.6f
-            Kind.TOGGLE_ON -> 16L to 0.8f
-            Kind.TOGGLE_OFF -> 10L to 0.7f
-            Kind.CONFIRM, Kind.REJECT -> 22L to 0.8f
-            Kind.LONG_PRESS -> 25L to 1f
-        }
+        val (millis, amplitude) = pulse(kind)
         return if (vibrator.hasAmplitudeControl()) {
             VibrationEffect.createOneShot(millis, (255 * amplitude * scale).toInt().coerceIn(1, 255))
         } else {
             // On/off motors only: the strength has to come from the length instead.
             VibrationEffect.createOneShot((millis * scale).toLong().coerceAtLeast(4L), VibrationEffect.DEFAULT_AMPLITUDE)
         }
+    }
+
+    /** A plain pulse for [kind]: its length, and its strength where the amplitude can be set. */
+    private fun pulse(kind: Kind): Pair<Long, Float> = when (kind) {
+        Kind.TAP -> 8L to 0.5f
+        Kind.CLICK -> 12L to 0.6f
+        Kind.TOGGLE_ON -> 16L to 0.8f
+        Kind.TOGGLE_OFF -> 10L to 0.7f
+        Kind.CONFIRM, Kind.REJECT -> 22L to 0.8f
+        Kind.LONG_PRESS -> 25L to 1f
     }
 
     private var primitivesChecked: Boolean? = null

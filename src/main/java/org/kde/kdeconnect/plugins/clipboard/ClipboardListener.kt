@@ -787,7 +787,7 @@ class ClipboardListener {
 
     /** Whether auto sync runs through Weld's built-in method rather than Shizuku. */
     fun usesBuiltIn(): Boolean {
-        if (!WeldAdb.isSupported()) return false
+        if (!isWeldAdbSupported()) return false
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         if (prefs.contains(PREF_KEY_USE_SHIZUKU)) return !prefs.getBoolean(PREF_KEY_USE_SHIZUKU, false)
         // No choice made: built-in once paired; Shizuku while it's already set up; else built-in.

@@ -171,7 +171,7 @@ class WeldAdb private constructor(context: Context) : AbsAdbConnectionManager() 
             File(context.noBackupFilesDir, "weld_adb").apply { mkdirs() }
 
         /** Whether this phone can use the built-in method at all (Wireless debugging is Android 11+). */
-        fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        fun isSupported(): Boolean = isWeldAdbSupported()
 
         /**
          * Switches Wireless debugging on, as the user would in Developer options (a no-op when
@@ -190,3 +190,9 @@ class WeldAdb private constructor(context: Context) : AbsAdbConnectionManager() 
         private const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
     }
 }
+
+/**
+ * Whether this phone can use Weld's built-in method at all (Wireless debugging is Android 11+).
+ * Outside [WeldAdb], which is Android 11+ only: asking doesn't load that class on older phones.
+ */
+fun isWeldAdbSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R

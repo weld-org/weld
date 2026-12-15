@@ -272,7 +272,13 @@ class ClipboardDevicesOverlayService : Service() {
 
     private fun hasUsageAccess(): Boolean {
         val appOps = getSystemService<AppOpsManager>() ?: return false
-        val mode = appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        // unsafeCheckOpNoThrow is Android 10+; before, the same check under its older name.
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        }
         return mode == AppOpsManager.MODE_ALLOWED
     }
 

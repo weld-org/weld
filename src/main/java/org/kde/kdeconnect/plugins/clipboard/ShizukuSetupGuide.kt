@@ -118,10 +118,10 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
         SectionLabel(stringResource(R.string.weld_autosync_method_heading))
         MethodCard(
             selected = state.builtIn,
-            enabled = WeldAdb.isSupported(),
+            enabled = isWeldAdbSupported(),
             title = stringResource(R.string.weld_method_builtin_title),
             badge = stringResource(R.string.weld_method_builtin_badge),
-            text = stringResource(if (WeldAdb.isSupported()) R.string.weld_method_builtin_text else R.string.weld_method_builtin_unsupported),
+            text = stringResource(if (isWeldAdbSupported()) R.string.weld_method_builtin_text else R.string.weld_method_builtin_unsupported),
             info = stringResource(R.string.weld_method_builtin_info),
             onSelect = { useShizuku(false) },
         )

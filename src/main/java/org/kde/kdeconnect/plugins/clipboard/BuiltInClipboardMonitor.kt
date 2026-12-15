@@ -155,7 +155,7 @@ class BuiltInClipboardMonitor private constructor(
                 connect(storedPort, storedSecret)?.let { return Result.Ready(it) }
             }
 
-            if (!WeldAdb.isSupported()) return Result.Failed(Failure.UNSUPPORTED)
+            if (!isWeldAdbSupported()) return Result.Failed(Failure.UNSUPPORTED)
             if (!WeldPairing.isPaired(context)) return Result.Failed(Failure.NOT_PAIRED)
 
             // Wireless debugging only runs on Wi-Fi. It's switched on, never back off: whether it
