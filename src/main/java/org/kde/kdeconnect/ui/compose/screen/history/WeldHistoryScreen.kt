@@ -11,6 +11,7 @@ import android.text.format.DateUtils
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -801,8 +802,17 @@ private fun EntryDialog(
                         }
                         val body = entry.detail ?: entry.text.takeIf { line.device == null && entry.media == null }
                         body?.let {
-                            SelectionContainer {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(end = 10.dp))
+                            // What was shared, in a box of its own: where it starts and ends is
+                            // plain to see (an address, a stray space), apart from the pop-up's words.
+                            SelectionContainer(
+                                Modifier
+                                    .padding(end = 10.dp)
+                                    .fillMaxWidth()
+                                    .background(colors.surfaceContainerHighest, RoundedCornerShape(8.dp))
+                                    .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                             }
                         }
                     }
@@ -1026,8 +1036,7 @@ private fun copyEntry(context: android.content.Context, entry: WeldMessageLog.En
         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
         runCatching {
             // Shared through the app's own file provider, from its clipboard folder.
-            val dir = java.io.File(context.cacheDir, "clipboard/history").apply { mkdirs() }
-            val copy = java.io.File(dir, picture.name).also { picture.copyTo(it, overwrite = true) }
+            val copy = WeldMessageLog.copiedFile(context, picture.name).also { picture.copyTo(it, overwrite = true) }
             val uri = androidx.core.content.FileProvider.getUriForFile(context, org.kde.kdeconnect_tp.BuildConfig.APPLICATION_ID + ".fileprovider", copy)
             clipboard.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, copy.name, uri))
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {

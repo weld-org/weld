@@ -78,6 +78,9 @@ object WeldMessageLog {
      * going up ("3 times") - a burst of copies isn't a page of identical lines. */
     private const val MERGE_WINDOW_MS = 60_000L
 
+    /** How long a deleted entry's pictures stay, for Undo (offered for a few seconds). */
+    private const val UNDO_GRACE_MS = 60_000L
+
     // Made on first use: the history is optional; nothing it does may stop what it records
     // (eg. pairing) from happening - nor where there's no main thread at all (unit tests).
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -288,6 +291,19 @@ object WeldMessageLog {
         deleteMedia(app, entries.toList())
         entries.clear()
         save(app)
+        // And the pictures copied from it again.
+        io.execute { copiedDir(app).deleteRecursively() }
+    }
+
+    /** Where a picture copied again from the history is put for the clipboard to hand out: one
+     * at a time (see [copiedFile]), gone with the history. */
+    private fun copiedDir(context: Context) = File(context.cacheDir, "clipboard/history")
+
+    /** A place for [name], copied again: the one copied before it goes. */
+    fun copiedFile(context: Context, name: String): File {
+        val dir = copiedDir(context.applicationContext).apply { mkdirs() }
+        dir.listFiles()?.forEach { if (it.name != name) it.delete() }
+        return File(dir, name)
     }
 
     /** Takes out what's older than [days] (the history now keeping that long). */
@@ -306,9 +322,16 @@ object WeldMessageLog {
     var restored: Set<Entry> = emptySet()
         private set
 
-    /** Takes [gone] out at once (their pictures stay until the history is next loaded, for [restoreAll]). */
+    /** Takes [gone] out at once (their pictures stay a little longer, for [restoreAll]). */
     fun removeAll(context: Context, gone: Collection<Entry>) {
         if (entries.removeAll(gone.toSet())) save(context.applicationContext)
+        deleteLater(context.applicationContext, gone.toList())
+    }
+
+    /** Once Undo is no longer offered, the pictures of [gone] go - unless put back meanwhile. */
+    private fun deleteLater(context: Context, gone: List<Entry>) {
+        if (gone.none { it.media != null }) return
+        main.postDelayed({ deleteMedia(context, gone.filter { it !in entries }) }, UNDO_GRACE_MS)
     }
 
     /** Puts [removeAll]ed entries back, each in its place by time. */
@@ -322,10 +345,11 @@ object WeldMessageLog {
         save(app)
     }
 
-    /** Takes [entry] out (its picture stays until the history is next loaded, for [restore]). */
+    /** Takes [entry] out (its picture stays a little longer, for [restore]). */
     fun remove(context: Context, entry: Entry) {
         val app = context.applicationContext
         if (entries.remove(entry)) save(app)
+        deleteLater(app, listOf(entry))
     }
 
     /** Puts a [remove]d [entry] back, in its place by time. */
@@ -343,6 +367,7 @@ object WeldMessageLog {
         val app = context.applicationContext
         ensureLoaded(app)
         deleteMedia(app, entries.toList())
+        io.execute { copiedDir(app).deleteRecursively() }
         entries.indices.forEach { i -> entries[i].let { if (it.detail != null || it.media != null) entries[i] = it.copy(detail = null, media = null) } }
         save(app)
     }

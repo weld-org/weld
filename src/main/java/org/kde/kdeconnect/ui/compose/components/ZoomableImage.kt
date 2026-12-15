@@ -58,9 +58,8 @@ import kotlinx.coroutines.launch
 import org.kde.kdeconnect.ui.WeldSettings
 import org.kde.kdeconnect_tp.R
 
-/** How far in a picture can be zoomed, and where a double tap takes it. */
+/** How far in a picture can be zoomed. */
 private const val MAX_ZOOM = 5f
-private const val DOUBLE_TAP_ZOOM = 2.5f
 
 /** A picture's zoom: how much, and where it's moved to (from its centre). */
 class ZoomState {
@@ -92,40 +91,33 @@ class ZoomState {
         scale = next
     }
 
-    internal suspend fun animateTo(s: Float, o: Offset, ms: Int) {
-        val target = clamped(o, s)
+    /** How far the picture, not zoomed, is pulled down to be closed. */
+    var pull by mutableFloatStateOf(0f)
+        internal set
+
+    internal suspend fun release(ms: Int) {
         if (ms <= 0) {
-            scale = s
-            offset = target
+            pull = 0f
             return
         }
-        val s0 = scale
-        val o0 = offset
-        animate(0f, 1f, animationSpec = tween(ms)) { v, _ ->
-            scale = s0 + (s - s0) * v
-            offset = o0 + (target - o0) * v
-        }
-    }
-
-    /** Zoomed in on [point] (from the top-left), or back to the whole picture. */
-    internal suspend fun toggle(point: Offset, ms: Int) {
-        if (scale > 1.05f) {
-            animateTo(1f, Offset.Zero, ms)
-        } else {
-            val q = point - Offset(size.width / 2f, size.height / 2f)
-            animateTo(DOUBLE_TAP_ZOOM, -q * (DOUBLE_TAP_ZOOM - 1f), ms)
-        }
+        val from = pull
+        animate(from, 0f, animationSpec = tween(ms)) { v, _ -> pull = v }
     }
 }
 
 /**
- * Pinch to zoom, right where the picture is - no need to open it first: two fingers zoom it in
- * its own frame, and once zoomed one finger moves it around (a drag on a picture not zoomed still
- * scrolls what it's in). [aspect]: the picture's width over its height, when it's fitted inside
- * (not filling) the frame. A double tap zooms in there, or back out; [onTap], a single tap.
+ * Pinch to zoom, in the picture's own frame; once zoomed, one finger moves it around. Not zoomed,
+ * a drag down pulls it away ([ZoomState.pull]): far or fast enough, [onPulledAway]; else it
+ * goes back. [onTap]: a single tap, at once (no waiting to see whether a second follows).
+ * [aspect]: the picture's width over its height, when it's fitted inside (not filling) the frame.
  * Following Weld's animation settings.
  */
-fun Modifier.zoomable(state: ZoomState, aspect: Float = 0f, onTap: (() -> Unit)? = null): Modifier = composed {
+fun Modifier.zoomable(
+    state: ZoomState,
+    aspect: Float = 0f,
+    onTap: (() -> Unit)? = null,
+    onPulledAway: (() -> Unit)? = null,
+): Modifier = composed {
     state.aspect = aspect
     val context = LocalContext.current
     val ms = remember { if (WeldSettings.isAnimationsEnabled(context)) (240 * WeldSettings.animationScale(context)).toInt() else 0 }
@@ -134,49 +126,64 @@ fun Modifier.zoomable(state: ZoomState, aspect: Float = 0f, onTap: (() -> Unit)?
         .onSizeChanged { state.size = it }
         .clipToBounds()
         .pointerInput(state) {
-            detectTapGestures(
-                onTap = onTap?.let { tap -> { tap() } },
-                onDoubleTap = { point -> scope.launch { state.toggle(point, ms) } },
-            )
+            if (onTap != null) detectTapGestures(onTap = { onTap() })
         }
         .pointerInput(state) {
             val slop = viewConfiguration.touchSlop
+            val away = 90.dp.toPx()
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                var moved = 0f
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                velocity.addPosition(down.uptimeMillis, down.position)
+                var moved = Offset.Zero
                 var panning = false
+                var pulling = false
                 do {
                     val event = awaitPointerEvent()
                     val fingers = event.changes.count { it.pressed }
-                    // The last finger lifting: nothing left to follow (and no centre to zoom on).
-                    if (fingers > 0 && (fingers >= 2 || state.scale > 1f)) {
-                        val zoom = event.calculateZoom()
-                        val pan = event.calculatePan()
-                        if (fingers < 2 && !panning) {
-                            moved += pan.getDistance()
-                            panning = moved > slop
-                        }
-                        if (fingers >= 2 || panning) {
-                            state.transform(event.calculateCentroid(useCurrent = true), pan, zoom)
-                            event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
+                    if (fingers == 0) break
+                    event.changes.firstOrNull { it.id == down.id }?.let { velocity.addPosition(it.uptimeMillis, it.position) }
+                    val zoom = event.calculateZoom()
+                    val pan = event.calculatePan()
+                    if (fingers >= 2) {
+                        pulling = false
+                        state.pull = 0f
+                        state.transform(event.calculateCentroid(useCurrent = true), pan, zoom)
+                        event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
+                        continue
+                    }
+                    if (!panning && !pulling) {
+                        moved += pan
+                        if (moved.getDistance() > slop) {
+                            if (state.scale > 1f) panning = true
+                            else if (onPulledAway != null && moved.y > kotlin.math.abs(moved.x)) pulling = true
                         }
                     }
+                    if (panning) {
+                        state.transform(event.calculateCentroid(useCurrent = true), pan, 1f)
+                        event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
+                    } else if (pulling) {
+                        state.pull = (state.pull + pan.y).coerceAtLeast(0f)
+                        event.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() }
+                    }
                 } while (event.changes.any { it.pressed })
-                // Hardly zoomed: back to the whole picture.
-                if (state.scale in 1f..1.05f && state.scale != 1f) scope.launch { state.animateTo(1f, Offset.Zero, ms) }
+                if (pulling) {
+                    val fast = velocity.calculateVelocity().y > 1500f
+                    if (state.pull > away || fast) onPulledAway?.invoke() else scope.launch { state.release(ms) }
+                }
             }
         }
         .graphicsLayer {
             scaleX = state.scale
             scaleY = state.scale
             translationX = state.offset.x
-            translationY = state.offset.y
+            translationY = state.offset.y + state.pull
         }
 }
 
 /**
- * A picture on the whole screen, on black: pinch or double tap to zoom, one finger to move it
- * once zoomed; a tap, back or the close button leave.
+ * A picture on the whole screen, on black: pinch to zoom, one finger to move it once zoomed; a
+ * tap, a pull down, back or the close button leave.
  */
 @Composable
 fun WeldImageViewer(bitmap: ImageBitmap, onDismiss: () -> Unit) {
@@ -185,12 +192,24 @@ fun WeldImageViewer(bitmap: ImageBitmap, onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val state = remember { ZoomState() }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Pulled down, the black thins out as the picture goes.
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = (1f - state.pull / (size.height * 0.5f)).coerceIn(0.2f, 1f) }
+                    .background(Color.Black),
+            )
             Image(
                 bitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().zoomable(state, aspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1), onTap = onDismiss),
+                modifier = Modifier.fillMaxSize().zoomable(
+                    state,
+                    aspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1),
+                    onTap = onDismiss,
+                    onPulledAway = onDismiss,
+                ),
             )
             IconButton(
                 onClick = onDismiss,
