@@ -162,6 +162,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_add_by_ip">Add by IP</string>
     <string name="weld_add_by_ip_edit_title">Edit device</string>
     <string name="weld_add_by_ip_remove">Remove</string>
+    <string name="weld_add_by_ip_intro">Not found by itself? Add its IP address or hostname.</string>
+    <string name="weld_add_by_ip_empty">Nothing added yet</string>
     <string name="weld_about_version">Version %1$s</string>
     <string name="weld_about_tagline">Your phone and your PC, welded together: clipboard, files and more, wire-compatible with KDE Connect.</string>
     <string name="weld_about_developer_label">Developed by</string>

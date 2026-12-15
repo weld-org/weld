@@ -8,6 +8,7 @@ package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import androidx.compose.foundation.background
 import org.kde.kdeconnect.ui.compose.components.weldShadow
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -94,8 +102,8 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
         ) {
             item(key = "help") {
                 Text(
-                    stringResource(R.string.custom_device_list_help),
-                    style = MaterialTheme.typography.bodyMedium,
+                    stringResource(R.string.weld_add_by_ip_intro),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -110,7 +118,9 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
                     Text(stringResource(R.string.add_device_dialog_title), modifier = Modifier.padding(start = 8.dp))
                 }
             }
-            if (uiState.devices.isNotEmpty()) {
+            if (uiState.devices.isEmpty()) {
+                item(key = "empty") { EmptyHosts(onAdd = viewModel::openAddDialog) }
+            } else {
                 item(key = "list") {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
@@ -164,7 +174,13 @@ private fun HostRow(model: DeviceHostUiModel, onClick: () -> Unit, onDelete: () 
     ) {
         Box(Modifier.size(10.dp).background(dotColor, CircleShape))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(model.host.toString(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                model.host.toString(),
+                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 statusText,
                 style = MaterialTheme.typography.bodySmall,
@@ -178,6 +194,117 @@ private fun HostRow(model: DeviceHostUiModel, onClick: () -> Unit, onDelete: () 
         }
     }
 }
+
+/**
+ * Nothing added yet: where the list will be, a glimpse of it - a few example rows, blurred and
+ * fading out, their dots pulsing one after another as pings do - under a pill saying it's empty
+ * (a tap on it adds one). As the locked features of a device not paired yet.
+ */
+@Composable
+private fun EmptyHosts(onAdd: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val animate = org.kde.kdeconnect.ui.WeldSettings.isAnimationsEnabled(context)
+    val scale = org.kde.kdeconnect.ui.WeldSettings.animationScale(context)
+    val pulse = if (animate) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "hostPings")
+        transition.animateFloat(
+            0f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween((2400 * scale).toInt(), easing = androidx.compose.animation.core.LinearEasing),
+            ),
+            label = "hostPing",
+        )
+    } else {
+        null
+    }
+    val examples = listOf("192.168.1.20", "laptop.local", "10.0.0.5")
+    val label = stringResource(R.string.weld_add_by_ip_empty)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .emptyDescription(label),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fadeDown(),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth().weldShadow(MaterialTheme.shapes.medium, 2.dp),
+            ) {
+                Column(
+                    Modifier
+                        .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(2.5.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded) else Modifier)
+                        .alpha(0.7f),
+                ) {
+                    examples.forEachIndexed { index, host ->
+                        if (index > 0) {
+                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // Each dot lights up in turn, then dims back.
+                            Box(
+                                Modifier
+                                    .size(10.dp)
+                                    .graphicsLayer {
+                                        val p = pulse?.value ?: return@graphicsLayer
+                                        val phase = ((p - index / examples.size.toFloat()) % 1f + 1f) % 1f
+                                        val glow = if (phase < 0.3f) kotlin.math.sin(phase / 0.3f * Math.PI).toFloat() else 0f
+                                        alpha = 0.35f + 0.65f * glow
+                                        scaleX = 1f + 0.35f * glow
+                                        scaleY = scaleX
+                                    }
+                                    .background(Color(0xFF4CAF50), CircleShape),
+                            )
+                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                Text(host, style = MaterialTheme.typography.bodyLarge, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = colors.onSurfaceVariant)
+                                Box(Modifier.padding(top = 6.dp).size(width = 72.dp, height = 8.dp).background(colors.onSurfaceVariant.copy(alpha = 0.18f), CircleShape))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Surface(
+            shape = CircleShape,
+            color = colors.secondaryContainer,
+            contentColor = colors.onSecondaryContainer,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 40.dp)
+                .weldShadow(CircleShape, 4.dp)
+                .clip(CircleShape)
+                .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onAdd),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+        }
+    }
+}
+
+/** Fades what's under it out towards its bottom (the card and its shadow together). */
+private fun Modifier.fadeDown(): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to Color.Black,
+                0.35f to Color.Black.copy(alpha = 0.85f),
+                1f to Color.Transparent,
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
+
+private fun Modifier.emptyDescription(label: String): Modifier =
+    this.clearAndSetSemantics { contentDescription = label }
 
 /** Same behaviour as upstream's add/edit dialog (it's private there), titled for what it does. */
 @Composable
