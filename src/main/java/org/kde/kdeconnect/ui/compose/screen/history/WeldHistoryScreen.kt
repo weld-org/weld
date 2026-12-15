@@ -91,6 +91,7 @@ import org.kde.kdeconnect.extensions.safeDrawingBottomPadding
 import org.kde.kdeconnect.ui.compose.components.scrollEdgeFade
 import org.kde.kdeconnect.ui.compose.components.weldShadow
 import org.kde.kdeconnect_tp.R
+import org.kde.kdeconnect.ui.compose.components.zoomable
 import java.util.Calendar
 
 /**
@@ -117,7 +118,12 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     // Which kind is shown (all, messages, events) stays as it was left - leaving the history,
     // and the app, included.
     val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
-    var kind by remember { androidx.compose.runtime.mutableStateOf(prefs.getString(KEY_KIND, null)) }
+    // Never chosen yet: Clipboard, the one most looked for. ALL_KINDS stands for All once chosen.
+    var kind by remember {
+        androidx.compose.runtime.mutableStateOf(
+            if (!prefs.contains(KEY_KIND)) CLIPBOARD else prefs.getString(KEY_KIND, null).takeUnless { it == ALL_KINDS },
+        )
+    }
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
     // What was there on opening shows at once; what comes after (new, or put back with Undo)
     // unfolds into its place.
@@ -242,7 +248,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val filters: @Composable () -> Unit = {
         FilterChips(kind, fill = !wide) { value ->
             kind = value
-            prefs.edit().putString(KEY_KIND, value).apply()
+            prefs.edit().putString(KEY_KIND, value ?: ALL_KINDS).apply()
             // The newest of what's now shown first.
             scope.launch { listState.scrollToItem(0) }
         }
@@ -462,13 +468,9 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
     // Opened in a window of its own over the page, not unfolding in the list: the rows stay
     // plain and the list never moves.
     var showing by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media) {
-        if (entry.media == null) return@produceState
-        val file = WeldMessageLog.mediaFile(context, entry) ?: return@produceState
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
-        }
-    }
+    var fullPicture by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Only as big as the row shows it: the whole picture is read when it's opened.
+    val picture = rememberPicture(entry, maxPx = THUMB_PX)
     Row(
         // A tap opens it (or, while choosing, chooses it); a long press starts choosing.
         Modifier
@@ -543,9 +545,14 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
             }
         }
         picture?.let {
+            // A tap on the picture shows it on the whole screen.
             Image(
-                it, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.padding(end = 12.dp).size(36.dp).clip(RoundedCornerShape(6.dp)),
+                it, contentDescription = stringResource(R.string.weld_image_full_screen), contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = !selecting) { fullPicture = true },
             )
         }
         Text(
@@ -557,6 +564,10 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
         )
     }
     if (showing) EntryDialog(entry, line, picture, onDismiss = { showing = false })
+    if (fullPicture) {
+        val whole = rememberPicture(entry, maxPx = 0) ?: picture
+        whole?.let { org.kde.kdeconnect.ui.compose.components.WeldImageViewer(it, onDismiss = { fullPicture = false }) }
+    }
 }
 
 /** A device's name as code is shown: in a fixed-width font on a soft rounded background, the
@@ -666,18 +677,70 @@ private fun EntryMark(entry: WeldMessageLog.Entry, line: EntryLine, selecting: B
     }
 }
 
+/** How big (longest side, px) a row's picture is read. */
+private const val THUMB_PX = 160
+
+/** The picture [entry] keeps, read off the main thread: at most [maxPx] on its longest side
+ * (read at a fraction of its size, never whole then shrunk), or whole with 0. */
+@Composable
+private fun rememberPicture(entry: WeldMessageLog.Entry, maxPx: Int): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = LocalContext.current
+    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media, maxPx) {
+        if (entry.media == null) return@produceState
+        val file = WeldMessageLog.mediaFile(context, entry) ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                var sample = 1
+                if (maxPx > 0) {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+                }
+                android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    return picture
+}
+
+/** Over a picture's corner: shows it on the whole screen. */
+@Composable
+private fun FullScreenButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .padding(6.dp)
+            .size(36.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_open_in_full_24dp),
+            contentDescription = stringResource(R.string.weld_image_full_screen),
+            tint = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
 /** An entry opened: all of what was shared (or of its line), the picture, copy again. */
 @Composable
 private fun EntryDialog(
     entry: WeldMessageLog.Entry,
     line: EntryLine,
-    picture: androidx.compose.ui.graphics.ImageBitmap?,
+    thumb: androidx.compose.ui.graphics.ImageBitmap?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
     val canCopy = entry.detail != null || entry.media != null || entry.kind == Kind.MESSAGE
+    var fullScreen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // The whole picture, read now; the row's small one meanwhile.
+    val picture = rememberPicture(entry, maxPx = 0) ?: thumb
+    if (fullScreen && picture != null) {
+        org.kde.kdeconnect.ui.compose.components.WeldImageViewer(picture, onDismiss = { fullScreen = false })
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         // A tap anywhere in it closes it too (its buttons still do their own; a long press still
@@ -723,14 +786,21 @@ private fun EntryDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 picture?.let {
-                    Image(
-                        it, contentDescription = null, contentScale = ContentScale.Fit,
-                        // The pop-up's width, at the picture's own proportions.
-                        modifier = Modifier
+                    // The pop-up's width, at the picture's own proportions; pinch it right there to
+                    // zoom, or open it on the whole screen.
+                    Box(
+                        Modifier
                             .fillMaxWidth()
                             .aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1))
                             .clip(RoundedCornerShape(8.dp)),
-                    )
+                    ) {
+                        val zoom = remember { org.kde.kdeconnect.ui.compose.components.ZoomState() }
+                        Image(
+                            it, contentDescription = null, contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().zoomable(zoom, onTap = onDismiss),
+                        )
+                        FullScreenButton(onClick = { fullScreen = true }, modifier = Modifier.align(Alignment.TopEnd))
+                    }
                 }
                 val body = entry.detail ?: entry.text.takeIf { line.device == null && entry.media == null }
                 body?.let {
@@ -940,6 +1010,7 @@ private fun copyAgain(context: android.content.Context, text: String) {
 }
 
 private const val KEY_KIND = "weld_history_kind"
+private const val ALL_KINDS = "all"
 
 
 /** How much of a shared text its one-line preview is made from. */

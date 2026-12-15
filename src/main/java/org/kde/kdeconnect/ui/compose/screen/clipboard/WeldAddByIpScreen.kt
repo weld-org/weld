@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -157,41 +159,105 @@ fun WeldAddByIpScreen(viewModel: CustomDevicesViewModel) {
     }
 }
 
+/**
+ * One address: a network mark with its ping state as a dot on its corner; the nickname, if it
+ * has one, over the address (in code style, as addresses are shown everywhere in Weld) and the
+ * ping time; copy and remove at the end. A tap edits it.
+ */
 @Composable
 private fun HostRow(model: DeviceHostUiModel, onClick: () -> Unit, onDelete: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val address = model.host.toString()
+    val nickname = WeldHostNames.get(context, address)
     val (statusText, dotColor) = when (val ping = model.pingState) {
-        is PingState.InProgress -> stringResource(R.string.ping_in_progress) to MaterialTheme.colorScheme.outline
+        is PingState.InProgress -> stringResource(R.string.ping_in_progress) to colors.outline
         is PingState.Success -> stringResource(R.string.ping_result, ping.latencyMs) to Color(0xFF4CAF50)
-        is PingState.Failed -> stringResource(R.string.ping_failed) to MaterialTheme.colorScheme.error
+        is PingState.Failed -> stringResource(R.string.ping_failed) to colors.error
     }
+    val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            .heightIn(min = 68.dp)
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).background(dotColor, CircleShape))
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(
-                model.host.toString(),
-                style = MaterialTheme.typography.bodyLarge,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Box {
+            Box(
+                Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_weld_lan_24dp), contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .size(13.dp)
+                    .background(colors.surfaceContainerHigh, CircleShape)
+                    .padding(2.dp)
+                    .background(dotColor, CircleShape),
             )
-            Text(
-                statusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        }
+        Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (nickname != null) {
+                Text(nickname, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AddressChip(address, Modifier.weight(1f, fill = false))
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+        IconButton(onClick = {
+            copyAddress(context, address)
+            tick.copy()
+        }) {
+            org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
+                copied = tick.copied,
+                size = 20.dp,
+                tint = colors.onSurfaceVariant,
+                copyDescription = stringResource(R.string.weld_add_by_ip_copy),
+                copiedDescription = null,
             )
         }
         IconButton(onClick = onDelete) {
-            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.weld_add_by_ip_remove), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.weld_add_by_ip_remove), tint = colors.onSurfaceVariant)
         }
+    }
+}
+
+/** An address as code is shown in Weld: fixed-width, on a soft rounded background. */
+@Composable
+private fun AddressChip(address: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        address,
+        style = MaterialTheme.typography.bodyMedium,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        fontSize = MaterialTheme.typography.bodyMedium.fontSize * 0.88f,
+        color = colors.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(colors.secondaryContainer.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+private fun copyAddress(context: android.content.Context, address: String) {
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, address))
+    // Android 13 and later say it themselves.
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+        android.widget.Toast.makeText(context, R.string.weld_history_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -245,24 +311,37 @@ private fun EmptyHosts(onAdd: () -> Unit) {
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
                         }
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // Each dot lights up in turn, then dims back.
-                            Box(
-                                Modifier
-                                    .size(10.dp)
-                                    .graphicsLayer {
-                                        val p = pulse?.value ?: return@graphicsLayer
-                                        val phase = ((p - index / examples.size.toFloat()) % 1f + 1f) % 1f
-                                        val glow = if (phase < 0.3f) kotlin.math.sin(phase / 0.3f * Math.PI).toFloat() else 0f
-                                        alpha = 0.35f + 0.65f * glow
-                                        scaleX = 1f + 0.35f * glow
-                                        scaleY = scaleX
-                                    }
-                                    .background(Color(0xFF4CAF50), CircleShape),
-                            )
-                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            // As a real row: the network mark, its ping dot on the corner -
+                            // each dot lighting up in turn, then dimming back.
+                            Box {
+                                Box(
+                                    Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_weld_lan_24dp), contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                                }
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .offset(x = 2.dp, y = 2.dp)
+                                        .size(13.dp)
+                                        .background(colors.surfaceContainerHigh, CircleShape)
+                                        .padding(2.dp)
+                                        .graphicsLayer {
+                                            val p = pulse?.value ?: return@graphicsLayer
+                                            val phase = ((p - index / examples.size.toFloat()) % 1f + 1f) % 1f
+                                            val glow = if (phase < 0.3f) kotlin.math.sin(phase / 0.3f * Math.PI).toFloat() else 0f
+                                            alpha = 0.35f + 0.65f * glow
+                                            scaleX = 1f + 0.35f * glow
+                                            scaleY = scaleX
+                                        }
+                                        .background(Color(0xFF4CAF50), CircleShape),
+                                )
+                            }
+                            Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                 Text(host, style = MaterialTheme.typography.bodyLarge, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = colors.onSurfaceVariant)
                                 Box(Modifier.padding(top = 6.dp).size(width = 72.dp, height = 8.dp).background(colors.onSurfaceVariant.copy(alpha = 0.18f), CircleShape))
                             }
@@ -306,17 +385,26 @@ private fun Modifier.fadeDown(): Modifier = this
 private fun Modifier.emptyDescription(label: String): Modifier =
     this.clearAndSetSemantics { contentDescription = label }
 
-/** Same behaviour as upstream's add/edit dialog (it's private there), titled for what it does. */
+/**
+ * Same behaviour as upstream's add/edit dialog (it's private there), titled for what it does -
+ * with a nickname besides, optional, Weld's own (see [WeldHostNames]).
+ */
 @Composable
 private fun HostDialog(dialogState: DialogState, onConfirm: (String) -> SaveResult, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val initialText = (dialogState as? DialogState.Editing)?.initialText ?: ""
     var text by rememberSaveable(dialogState) { mutableStateOf(initialText) }
+    var name by rememberSaveable(dialogState) { mutableStateOf(if (initialText.isEmpty()) "" else WeldHostNames.get(context, initialText).orEmpty()) }
     var errorMessage by remember(dialogState) { mutableStateOf<String?>(null) }
     val invalidLabel = stringResource(R.string.device_host_invalid)
     val duplicateLabel = stringResource(R.string.device_host_duplicate)
     val confirm = {
         when (onConfirm(text)) {
-            SaveResult.Success -> Unit
+            SaveResult.Success -> {
+                // Under the address as it's saved (tidied up by upstream's check).
+                val saved = org.kde.kdeconnect.DeviceHost.toDeviceHostOrNull(text.trim())?.toString()
+                if (saved != null) WeldHostNames.set(context, saved, name, old = initialText.ifEmpty { null })
+            }
             SaveResult.InvalidHost -> errorMessage = invalidLabel
             SaveResult.Duplicate -> errorMessage = duplicateLabel
         }
@@ -327,20 +415,31 @@ private fun HostDialog(dialogState: DialogState, onConfirm: (String) -> SaveResu
             Text(stringResource(if (dialogState is DialogState.Editing) R.string.weld_add_by_ip_edit_title else R.string.add_device_dialog_title))
         },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    errorMessage = null
-                },
-                label = { Text(stringResource(R.string.add_device_hint)) },
-                isError = errorMessage != null,
-                supportingText = errorMessage?.let { msg -> { Text(msg, color = MaterialTheme.colorScheme.error) } },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { confirm() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        errorMessage = null
+                    },
+                    label = { Text(stringResource(R.string.add_device_hint)) },
+                    isError = errorMessage != null,
+                    supportingText = errorMessage?.let { msg -> { Text(msg, color = MaterialTheme.colorScheme.error) } },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.weld_add_by_ip_nickname)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { confirm() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         },
         confirmButton = { TextButton(onClick = confirm) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

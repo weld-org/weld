@@ -52,7 +52,8 @@ object WeldMessageLog {
         (androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_KEEP_DAYS, null)?.toIntOrNull() ?: 7)
     private const val MEDIA_DIR = "weld_history_media"
     private const val MAX_DETAIL_CHARS = 20_000
-    private const val MEDIA_MAX_PX = 512
+    /** Big enough to zoom into (a screenshot's text stays readable), small enough to keep a week of. */
+    private const val MEDIA_MAX_PX = 1600
     const val KEY_KEEP_CONTENT = "weld_history_keep_content"
 
     /** Whether clipboard events keep what was shared (the text, a picture of an image). */
