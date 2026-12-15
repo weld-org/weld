@@ -44,7 +44,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_preference_title_shizuku_direct_read">Reduce clipboard flicker</string>
     <string name="clipboard_preference_category_experimental">Experimental</string>
     <string name="shizuku_settings_title">Auto sync</string>
-    <string name="clipboard_preference_summary_shizuku_direct_read">Reads copies directly, so the keyboard doesn\'t flicker</string>
+    <string name="clipboard_preference_summary_shizuku_direct_read">Reads copies directly</string>
     <string name="clipboard_preference_full_description_shizuku_direct_read">Weld\'s clipboard watcher reads each copy itself, instead of Weld briefly taking focus with an invisible window, which is what makes the keyboard close and reopen on copies.
 
 If a direct read ever fails, Weld falls back to the invisible window by itself. Works with both methods.</string>
@@ -113,10 +113,10 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_builtin_step_pair_info">1. Tap Pair: Weld opens Developer options at Wireless debugging.\n2. Turn on Wireless debugging.\n3. Tap \"Pair device with pairing code\".\n4. Type the code shown there into Weld\'s notification, which pops up on top.\n\nNo Wireless debugging in the list? Developer options are off: in About phone, tap Build number 7 times, then try again.\n\nThis is needed once. Weld can then start auto sync by itself, also after restarting the phone, whenever the phone is on Wi‑Fi.</string>
     <string name="weld_builtin_step_pair_waiting">Type the code into Weld\'s notification</string>
     <string name="weld_builtin_step_pair_notifications">Weld asks for the pairing code in a notification: allow Weld\'s notifications first</string>
-    <string name="weld_builtin_step_pair_done">Paired. Auto sync also starts by itself after restarting the phone (on Wi‑Fi).</string>
+    <string name="weld_builtin_step_pair_done">Paired. Starts by itself after a restart (on Wi‑Fi)</string>
     <string name="weld_builtin_step_pair_action">Pair</string>
     <string name="weld_builtin_step_pair_notifications_action">Allow notifications</string>
-    <string name="weld_autosync_intro">Copies on this phone reach your PC by themselves, and copies on the PC reach the phone. No root needed. Applies to every paired PC.</string>
+    <string name="weld_autosync_intro">Copies go both ways by themselves. No root needed.</string>
     <string name="weld_device_autosync_summary">Copies go to this device by themselves</string>
     <string name="weld_device_autosync_summary_all_off">Off for all devices: tap to set up</string>
     <string name="weld_device_files_summary">Copied images and files go to this device and back</string>
@@ -131,7 +131,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_autosync_method_heading">Method</string>
     <string name="weld_autosync_setup_heading">Setup</string>
     <string name="weld_info_more">More info</string>
-    <string name="weld_method_in_use">In use</string>
     <string name="weld_method_builtin_title">Built-in</string>
     <string name="weld_method_builtin_badge">Recommended</string>
     <string name="weld_method_builtin_text">Set up once, then starts by itself</string>

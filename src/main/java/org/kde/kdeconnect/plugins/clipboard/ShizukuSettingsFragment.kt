@@ -45,9 +45,9 @@ class ShizukuSettingsFragment : PreferenceFragmentCompat(), org.kde.kdeconnect.u
             androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 androidx.compose.material3.Text(
                     androidx.compose.ui.res.stringResource(R.string.weld_autosync_intro),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
                 ShizukuSetupGuide()
             }

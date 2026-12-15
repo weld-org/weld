@@ -112,10 +112,16 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             state = snapshot(context)
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusCard(state)
 
         SectionLabel(stringResource(R.string.weld_autosync_method_heading))
+        // Both ways in one card, as two rows - the one in use marked by its radio and a tint.
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Column {
         MethodCard(
             selected = state.builtIn,
             enabled = isWeldAdbSupported(),
@@ -125,6 +131,7 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             info = stringResource(R.string.weld_method_builtin_info),
             onSelect = { useShizuku(false) },
         )
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         MethodCard(
             selected = !state.builtIn,
             enabled = true,
@@ -134,6 +141,7 @@ fun ShizukuSetupGuide(modifier: Modifier = Modifier) {
             info = stringResource(R.string.weld_method_shizuku_info),
             onSelect = { useShizuku(true) },
         )
+        } }
 
         SectionLabel(stringResource(R.string.weld_autosync_setup_heading))
         InfoBox {
@@ -151,7 +159,7 @@ private fun SectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
     )
 }
 
@@ -174,7 +182,7 @@ private fun StatusCard(state: SetupSnapshot) {
         // Fixed height: just tall enough for the button, so the card doesn't jump when it comes
         // and goes - and no taller. "Auto sync" and how it is on one line, as on the Devices page.
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
-            Box(Modifier.size(12.dp).background(Color(state.status.second), CircleShape))
+            Box(Modifier.size(10.dp).background(Color(state.status.second), CircleShape))
             val label = stringResource(R.string.weld_autosync_status_label)
             val status = stringResource(state.status.first)
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -184,9 +192,9 @@ private fun StatusCard(state: SetupSnapshot) {
                     append("  ")
                     append(status)
                 },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f).padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.weight(1f).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
             )
             val retry = state.status.first == R.string.clipboard_shizuku_status_connecting ||
                 state.status.first == R.string.clipboard_shizuku_status_start_failed ||
@@ -200,7 +208,7 @@ private fun StatusCard(state: SetupSnapshot) {
     }
 }
 
-/** One way of running auto sync: highlighted and marked "In use" when it's the one in use. */
+/** One way of running auto sync, as a row of the methods card: tinted when it's the one in use. */
 @Composable
 private fun MethodCard(
     selected: Boolean,
@@ -215,41 +223,35 @@ private fun MethodCard(
     Surface(
         onClick = onSelect,
         enabled = enabled,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        color = if (selected) colors.secondaryContainer else Color.Transparent,
         contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
-        border = if (selected) BorderStroke(2.dp, colors.primary) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.heightIn(min = 64.dp).padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        ) {
             RadioButton(selected = selected, onClick = onSelect, enabled = enabled)
-            Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(title, style = MaterialTheme.typography.titleSmall)
                     if (badge != null) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = colors.primary,
                             contentColor = colors.onPrimary,
                             modifier = Modifier.padding(start = 8.dp),
                         ) {
-                            Text(badge, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                            Text(badge, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                         }
-                    }
-                    if (selected) {
-                        Text(
-                            stringResource(R.string.weld_method_in_use),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.primary,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                        )
                     }
                 }
                 Text(
                     text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (selected) colors.onSecondaryContainer.copy(alpha = 0.85f) else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
             InfoButton(title, info)
@@ -365,23 +367,23 @@ private fun Step(
     val done = number < current
     val active = number == current
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = if (active) Alignment.Top else Alignment.CenterVertically) {
         Surface(
             shape = CircleShape,
             color = if (done) colors.primary else Color.Transparent,
             contentColor = if (done) colors.onPrimary else if (active) colors.primary else colors.outline,
             border = if (done) null else BorderStroke(1.5.dp, if (active) colors.primary else colors.outlineVariant),
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(24.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (done) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                 } else {
-                    Text(number.toString(), style = MaterialTheme.typography.labelLarge)
+                    Text(number.toString(), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
@@ -389,7 +391,7 @@ private fun Step(
             )
             Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             if (active) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     FilledTonalButton(onClick = onAction, shape = RoundedCornerShape(28.dp)) { Text(action) }
                     if (secondaryAction != null) {
                         TextButton(onClick = onSecondaryAction, modifier = Modifier.padding(start = 4.dp)) { Text(secondaryAction) }
