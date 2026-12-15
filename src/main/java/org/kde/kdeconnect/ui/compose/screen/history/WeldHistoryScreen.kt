@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -107,8 +108,6 @@ fun WeldHistoryScreen(modifier: Modifier = Modifier, onScreen: Boolean = true) {
     androidx.compose.runtime.CompositionLocalProvider(LocalHistoryMotion provides motion) { HistoryPage(modifier, onScreen) }
 }
 
-/** The entries shown open: the page's, so leaving it closes them all (it's kept between visits). */
-private val LocalOpenEntries = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableStateMapOf<WeldMessageLog.Entry, Boolean>() }
 
 @Composable
 private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
@@ -127,7 +126,6 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     var selected by remember { androidx.compose.runtime.mutableStateOf(emptySet<WeldMessageLog.Entry>()) }
     var deleting by remember { androidx.compose.runtime.mutableStateOf(emptySet<WeldMessageLog.Entry>()) }
     val selecting = selected.isNotEmpty()
-    val openEntries = remember { androidx.compose.runtime.mutableStateMapOf<WeldMessageLog.Entry, Boolean>() }
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
 
     // Worked out again only when the entries, the filter or the search change - not on every
@@ -158,7 +156,6 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     // A filter tapped with the header small: it stays small (the list starting over from its top
     // doesn't make it big again) until the list is scrolled by hand.
     var keepSmall by remember { androidx.compose.runtime.mutableStateOf(false) }
-    val inner = remember { InnerScroll() }
     val tracker = remember(listState) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
@@ -166,10 +163,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                // Only the list's own scrolling: what an opened entry's text scrolled (and kept to
-                // itself) comes up here too, and isn't the page moving.
-                val own = consumed.y - inner.swallowedY
-                inner.swallowedY = 0f
+                val own = consumed.y
                 if (own == 0f) return androidx.compose.ui.geometry.Offset.Zero
                 if (keepSmall) keepSmall = false
                 scrolledPx = if (!listState.canScrollBackward) 0f else (scrolledPx - own).coerceIn(0f, shrinkSpanPx)
@@ -197,20 +191,19 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val headerHeight = with(density) { (if (keepSmall) headerNowPx else headerPx).toDp() }
 
     // Left, the page is kept (built, hidden) for next time: it comes back as a fresh one would -
-    // at the top, nothing open, searched or chosen.
+    // at the top, nothing searched or chosen.
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.runtime.LaunchedEffect(onScreen) {
         if (onScreen) return@LaunchedEffect
         focus.clearFocus()
         selected = emptySet()
         query = ""
-        openEntries.clear()
         keepSmall = false
         scrolledPx = 0f
         listState.scrollToItem(0)
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalInnerScroll provides inner, LocalOpenEntries provides openEntries) {
+    run {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
     val pageWidth = maxWidth
     LazyColumn(
@@ -373,28 +366,6 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     }
 }
 
-/** What an opened entry's own text scrolled, for the page not to take it as the list moving:
- * read and cleared by the page as the scroll comes up to it. */
-private class InnerScroll {
-    var swallowedY = 0f
-
-    /** On the opened text: what it doesn't scroll itself stays with it too (the page doesn't
-     * start moving at its ends), and all of it is noted for the page. */
-    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: androidx.compose.ui.geometry.Offset,
-            available: androidx.compose.ui.geometry.Offset,
-            source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-        ): androidx.compose.ui.geometry.Offset {
-            swallowedY += consumed.y + available.y
-            return available
-        }
-
-        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = available
-    }
-}
-
-private val LocalInnerScroll = androidx.compose.runtime.staticCompositionLocalOf { InnerScroll() }
 
 /**
  * All, then the rest in alphabetical order - which puts Clipboard, the one most looked for,
@@ -507,12 +478,16 @@ private fun SelectionBar(count: Int, allChosen: Boolean, onClose: () -> Unit, on
 private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: Boolean, onSelect: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val motion = rememberHistoryMotion()
+    // Who and what, the device first: names line up down the list whatever happened.
+    val line = remember(entry.text, entry.topic) { EntryLine.of(context, entry) }
     // Its line cut short (…): it opens to all of it too.
     var cut by remember(entry) { androidx.compose.runtime.mutableStateOf(false) }
     val opens = entry.detail != null || entry.media != null || cut
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val openEntries = LocalOpenEntries.current
-    val open = openEntries[entry] == true
+    // Opened in a window of its own over the page, not unfolding in the list: the rows stay
+    // plain and the list never moves.
+    var showing by remember { androidx.compose.runtime.mutableStateOf(false) }
     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media) {
         if (entry.media == null) return@produceState
         val file = WeldMessageLog.mediaFile(context, entry) ?: return@produceState
@@ -520,81 +495,48 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
             runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
         }
     }
-    Column(
+    Row(
         // A tap opens it (or, while choosing, chooses it); a long press starts choosing.
         Modifier
             .combinedClickable(
-                onClick = { if (selecting) onSelect() else if (opens) { if (open) openEntries.remove(entry) else openEntries[entry] = true } },
+                onClick = { if (selecting) onSelect() else if (opens) showing = true },
                 onLongClick = {
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     onSelect()
                 },
             )
             .fillMaxWidth()
-            .then(if (opens && rememberHistoryMotion().on) Modifier.animateContentSize() else Modifier)
+            .heightIn(min = 60.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Every row as tall as one with a line of what was shared under its title, and each line
-        // cut short (…) rather than wrapping: a list of even rows.
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            val (icon, tint) = when (entry.topic) {
-                Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
-                Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
-                Topic.DISCONNECTED -> R.drawable.ic_weld_power_24dp to colors.onSurfaceVariant
-                Topic.PAIRING, Topic.PAIRED -> R.drawable.ic_weld_pair_24dp to colors.primary
-                Topic.UNPAIRED -> R.drawable.ic_weld_link_off_24dp to colors.error
-                Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.drawable.ic_baseline_content_paste_24 to colors.secondary
-            }
-            // Chosen: its icon turns into a tick (crossfading - only while choosing, so rows that
-            // just scroll by stay light).
-            val motion = rememberHistoryMotion()
-            val mark: @Composable (Boolean) -> Unit = { chosen ->
-                Box(
-                    Modifier.size(32.dp).background(if (chosen) colors.primary else tint.copy(alpha = 0.14f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (chosen) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
-                    } else {
-                        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        EntryMark(entry, line, selecting, selected)
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            if (line.device != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The name whole (what's after it gives way first).
+                    DeviceChip(line.device)
+                    line.label?.let { label ->
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { cut = it.hasVisualOverflow },
+                            modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                        )
+                    }
+                    line.count?.let { count ->
+                        Text(
+                            count,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.primary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
                     }
                 }
-            }
-            if (selecting || selected) {
-                androidx.compose.animation.Crossfade(
-                    selected,
-                    animationSpec = if (motion.on) androidx.compose.animation.core.tween(motion.ms(180)) else androidx.compose.animation.core.snap(),
-                    label = "entryChosen",
-                ) { mark(it) }
-            } else if (entry.detail == null && entry.media == null && entry.kind != Kind.MESSAGE) {
-                // Nothing kept to copy (only the line saying what happened).
-                mark(false)
             } else {
-                // A tap on it copies what the entry holds (what was shared, or the line itself),
-                // the icon turning into a tick for a moment - without opening the entry.
-                val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
-                val copyLabel = stringResource(R.string.weld_history_copy)
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable(onClickLabel = copyLabel) {
-                            copyEntry(context, entry)
-                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-                            tick.copy()
-                        },
-                ) {
-                    // The tick pops in (a scale, not a crossfade container for every row).
-                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-                    androidx.compose.runtime.LaunchedEffect(tick.copied) {
-                        if (motion.on && tick.copied) {
-                            pop.snapTo(0.6f)
-                            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium))
-                        }
-                    }
-                    Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { mark(tick.copied) }
-                }
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 val title = withDeviceNames(entry.text, colors.onSurface)
                 var titleLayout by remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                 val codeBackground = colors.secondaryContainer.copy(alpha = 0.7f)
@@ -602,118 +544,311 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                     title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
-                    // Open, all of it.
-                    maxLines = if (open) Int.MAX_VALUE else 1,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = {
                         titleLayout = it
-                        if (!open) cut = it.hasVisualOverflow
+                        cut = it.hasVisualOverflow
                     },
                     modifier = Modifier.drawBehind { titleLayout?.let { drawCodeBackgrounds(it, title, codeBackground) } },
                 )
-                if (!open && entry.detail != null) {
-                    // Only its start: the line shows a few dozen characters, and laying out (or
-                    // tidying) all of a long copied text for it made opening the page stutter.
-                    val preview = remember(entry.detail) { entry.detail.take(PREVIEW_CHARS).replace(WHITESPACE, " ").trim() }
-                    Text(
-                        preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
             }
-            if (!open) {
-                picture?.let {
-                    Image(
-                        it, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.padding(end = 12.dp).size(36.dp).clip(RoundedCornerShape(6.dp)),
-                    )
-                }
-            }
-            Column(Modifier.widthIn(min = 40.dp), horizontalAlignment = Alignment.End) {
+            if (entry.detail != null) {
+                // Only its start: the line shows a few dozen characters, and laying out (or
+                // tidying) all of a long copied text for it made opening the page stutter.
+                val preview = remember(entry.detail) { entry.detail.take(PREVIEW_CHARS).replace(WHITESPACE, " ").trim() }
                 Text(
-                    remember(entry.time) { LocalTimeFormat.format(context, entry.time) },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.End,
+                    preview,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
-                // There's more to it: a chevron, turning up while it's open.
-                if (opens) {
-                    val motion = rememberHistoryMotion()
-                    val turn by androidx.compose.animation.core.animateFloatAsState(
-                        if (open) 180f else 0f,
-                        if (motion.on) androidx.compose.animation.core.tween(motion.ms(220)) else androidx.compose.animation.core.snap(),
-                        label = "chevron",
-                    )
-                    Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.padding(top = 2.dp).size(22.dp).graphicsLayer { rotationZ = turn },
-                    )
-                }
             }
         }
-        if (open) {
-            Column(Modifier.padding(start = 48.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        picture?.let {
+            Image(
+                it, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.padding(end = 12.dp).size(36.dp).clip(RoundedCornerShape(6.dp)),
+            )
+        }
+        Text(
+            remember(entry.time) { LocalTimeFormat.format(context, entry.time) },
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 40.dp),
+        )
+    }
+    if (showing) EntryDialog(entry, line, picture, onDismiss = { showing = false })
+}
+
+/** A device's name as code is shown: in a fixed-width font on a soft rounded background, the
+ * same room either side. */
+@Composable
+private fun DeviceChip(name: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        name,
+        style = MaterialTheme.typography.bodyMedium,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        fontSize = MaterialTheme.typography.bodyMedium.fontSize * 0.88f,
+        color = colors.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(colors.secondaryContainer.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+/**
+ * The row's icon, by what it's about - clipboard ones with a small arrow, in or out. A tap on it
+ * copies what the entry holds, the icon turning into a tick for a moment; while choosing, it's a
+ * tick when chosen.
+ */
+@Composable
+private fun EntryMark(entry: WeldMessageLog.Entry, line: EntryLine, selecting: Boolean, selected: Boolean) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val motion = rememberHistoryMotion()
+    val (icon, tint) = when (entry.topic) {
+        Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
+        Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
+        Topic.DISCONNECTED -> R.drawable.ic_weld_power_24dp to colors.onSurfaceVariant
+        Topic.PAIRING, Topic.PAIRED -> R.drawable.ic_weld_pair_24dp to colors.primary
+        Topic.UNPAIRED -> R.drawable.ic_weld_link_off_24dp to colors.error
+        Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.drawable.ic_baseline_content_paste_24 to colors.secondary
+    }
+    val mark: @Composable (Boolean) -> Unit = { chosen ->
+        Box(
+            Modifier.size(32.dp).background(if (chosen) colors.primary else tint.copy(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (chosen) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
+            } else {
+                Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+    Box {
+        if (selecting || selected) {
+            androidx.compose.animation.Crossfade(
+                selected,
+                animationSpec = if (motion.on) androidx.compose.animation.core.tween(motion.ms(180)) else androidx.compose.animation.core.snap(),
+                label = "entryChosen",
+            ) { mark(it) }
+        } else if (entry.detail == null && entry.media == null && entry.kind != Kind.MESSAGE) {
+            // Nothing kept to copy (only the line saying what happened).
+            mark(false)
+        } else {
+            val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
+            val copyLabel = stringResource(R.string.weld_history_copy)
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = copyLabel) {
+                        copyEntry(context, entry)
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                        tick.copy()
+                    },
+            ) {
+                // The tick pops in (a scale, not a crossfade container for every row).
+                val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                androidx.compose.runtime.LaunchedEffect(tick.copied) {
+                    if (motion.on && tick.copied) {
+                        pop.snapTo(0.6f)
+                        pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium))
+                    }
+                }
+                Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { mark(tick.copied) }
+            }
+        }
+        // In or out, on the clipboard's corner.
+        val incoming = line.incoming
+        if (incoming != null && !selected) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(4.dp, 4.dp)
+                    .size(17.dp)
+                    .background(colors.surfaceColorAtElevation(3.dp), CircleShape)
+                    .padding(2.dp)
+                    .background(colors.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(if (incoming) R.drawable.ic_weld_arrow_in_24dp else R.drawable.ic_weld_arrow_out_24dp),
+                    contentDescription = stringResource(if (incoming) R.string.weld_history_received else R.string.weld_history_sent),
+                    tint = colors.onSecondaryContainer,
+                    modifier = Modifier.size(10.dp),
+                )
+            }
+        }
+    }
+}
+
+/** An entry opened: all of what was shared (or of its line), the picture, copy again. */
+@Composable
+private fun EntryDialog(
+    entry: WeldMessageLog.Entry,
+    line: EntryLine,
+    picture: androidx.compose.ui.graphics.ImageBitmap?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
+    val canCopy = entry.detail != null || entry.media != null || entry.kind == Kind.MESSAGE
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (line.device != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        line.incoming?.let { incoming ->
+                            Icon(
+                                painterResource(if (incoming) R.drawable.ic_weld_arrow_in_24dp else R.drawable.ic_weld_arrow_out_24dp),
+                                contentDescription = stringResource(if (incoming) R.string.weld_history_received else R.string.weld_history_sent),
+                                tint = colors.secondary,
+                                modifier = Modifier.padding(end = 8.dp).size(18.dp),
+                            )
+                        }
+                        DeviceChip(line.device, Modifier.weight(1f, fill = false))
+                        line.count?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 8.dp)) }
+                    }
+                } else {
+                    Text(entry.text, style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    remember(entry.time) {
+                        DateUtils.formatDateTime(context, entry.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+                    } + (if (line.device != null) line.label?.let { "  ·  $it" } ?: "" else ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            val scroll = rememberScrollState()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .scrollHint(scroll, colors.onSurfaceVariant, top = 0.dp)
+                    .scrollEdgeFade(scroll)
+                    .verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 picture?.let {
                     Image(
                         it, contentDescription = null, contentScale = ContentScale.Fit,
-                        modifier = Modifier.heightIn(max = 280.dp).clip(RoundedCornerShape(8.dp)),
+                        // The pop-up's width, at the picture's own proportions.
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1))
+                            .clip(RoundedCornerShape(8.dp)),
                     )
                 }
-                entry.detail?.let { detail ->
-                    val scroll = rememberScrollState()
-                    // The text, and in its corner the button to copy it again.
-                    Surface(shape = RoundedCornerShape(8.dp), color = colors.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
-                        Box {
-                            SelectionContainer {
-                                Text(
-                                    detail,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 280.dp)
-                                        .scrollHint(scroll, MaterialTheme.colorScheme.onSurfaceVariant)
-                                        .scrollEdgeFade(scroll)
-                                        .nestedScroll(LocalInnerScroll.current.connection)
-                                        // Told as never scrolled from its top: the toolbar takes
-                                        // whatever under the finger is scrolled for the page being
-                                        // scrolled, and lifted over a page that wasn't.
-                                        .semantics {
-                                            verticalScrollAxisRange = androidx.compose.ui.semantics.ScrollAxisRange(
-                                                value = { 0f }, maxValue = { scroll.maxValue.toFloat() },
-                                            )
-                                        }
-                                        .verticalScroll(scroll)
-                                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 48.dp),
-                                )
-                            }
-                            // The copy mark turns into a tick for a moment once copied.
-                            val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
-                            IconButton(
-                                onClick = {
-                                    copyAgain(context, detail)
-                                    tick.copy()
-                                },
-                                modifier = Modifier.align(Alignment.TopEnd),
-                            ) {
-                                org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
-                                    copied = tick.copied,
-                                    size = 20.dp,
-                                    tint = colors.primary,
-                                    copyDescription = stringResource(R.string.weld_history_copy),
-                                    copiedDescription = stringResource(R.string.weld_history_copied),
-                                )
-                            }
-                        }
+                val body = entry.detail ?: entry.text.takeIf { line.device == null && entry.media == null }
+                body?.let {
+                    SelectionContainer {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(end = 10.dp))
                     }
                 }
             }
+        },
+        confirmButton = {
+            if (canCopy) {
+                TextButton(onClick = {
+                    copyEntry(context, entry)
+                    tick.copy()
+                }) {
+                    org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
+                        copied = tick.copied,
+                        size = 18.dp,
+                        tint = colors.primary,
+                        copyDescription = null,
+                        copiedDescription = null,
+                    )
+                    Text(stringResource(R.string.weld_history_copy), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.weld_history_close)) } },
+    )
+}
+
+/**
+ * An entry's line taken apart, from the words it was logged with (in this language): the
+ * [device] it's about, what happened in a word or two ([label]: "Image", a file's name,
+ * "connected"), [incoming] for what was received (false: sent; null: not shared), and how many
+ * times ([count], "3×"). [device] null: a line it doesn't know, shown as it is.
+ */
+private class EntryLine(val device: String?, val label: String?, val incoming: Boolean?, val count: String?) {
+    private class Form(val regex: Regex, val args: List<Int>, val incoming: Boolean?, val take: (List<String>) -> Pair<String, String?>)
+
+    companion object {
+        private val COUNT = Regex("""\s*\((\d+)×\)$""")
+        private var forms: List<Form> = emptyList()
+        private var formsLocale: java.util.Locale? = null
+
+        fun of(context: android.content.Context, entry: WeldMessageLog.Entry): EntryLine {
+            val count = COUNT.find(entry.text)
+            val text = if (count != null) entry.text.substring(0, count.range.first) else entry.text
+            val times = count?.groupValues?.get(1)?.let { "$it×" }
+            for (form in forms(context)) {
+                val match = form.regex.matchEntire(text) ?: continue
+                // The words in the order the template numbers them (%1$s, %2$s).
+                val values = MutableList(form.args.maxOrNull() ?: 0) { "" }
+                form.args.forEachIndexed { group, arg -> values[arg - 1] = match.groupValues[group + 1] }
+                val (device, label) = form.take(values)
+                return EntryLine(device, label, form.incoming, times)
+            }
+            return EntryLine(null, null, null, null)
+        }
+
+        private fun forms(context: android.content.Context): List<Form> {
+            val locale = context.resources.configuration.locales[0]
+            if (locale == formsLocale && forms.isNotEmpty()) return forms
+            fun s(id: Int) = context.getString(id)
+            fun form(id: Int, incoming: Boolean?, take: (List<String>) -> Pair<String, String?>): Form {
+                val template = s(id)
+                val placeholder = Regex("""%(?:(\d+)\$)?s""")
+                val pattern = StringBuilder()
+                val args = mutableListOf<Int>()
+                var from = 0
+                var next = 1
+                for (p in placeholder.findAll(template)) {
+                    pattern.append(Regex.escape(template.substring(from, p.range.first)))
+                    pattern.append("(.+?)")
+                    args += p.groupValues[1].toIntOrNull() ?: next++
+                    from = p.range.last + 1
+                }
+                pattern.append(Regex.escape(template.substring(from)))
+                return Form(Regex(pattern.toString(), RegexOption.DOT_MATCHES_ALL), args, incoming, take)
+            }
+            forms = listOf(
+                // Images before files: "Image received from X" also reads as "a file received from X".
+                form(R.string.weld_log_image_sent, false) { it[0] to s(R.string.weld_history_line_image) },
+                form(R.string.weld_log_image_received, true) { it[0] to s(R.string.weld_history_line_image) },
+                form(R.string.weld_log_clipboard_sent, false) { it[0] to null },
+                form(R.string.weld_log_clipboard_received, true) { it[0] to null },
+                form(R.string.weld_log_file_sent, false) { it[1] to it[0] },
+                form(R.string.weld_log_file_received, true) { it[1] to it[0] },
+                form(R.string.weld_log_connected, null) { it[0] to s(R.string.weld_history_line_connected) },
+                form(R.string.weld_log_disconnected, null) { it[0] to s(R.string.weld_history_line_disconnected) },
+                form(R.string.weld_log_pair_request, null) { it[0] to s(R.string.weld_history_line_pair_request) },
+                form(R.string.weld_log_paired, null) { it[0] to s(R.string.weld_history_line_paired) },
+                form(R.string.weld_log_pair_failed, null) { it[0] to context.getString(R.string.weld_history_line_pair_failed, it[1]) },
+                form(R.string.weld_log_unpaired, null) { it[0] to s(R.string.weld_history_line_unpaired) },
+            )
+            formsLocale = locale
+            return forms
         }
     }
 }
@@ -830,17 +965,17 @@ private const val KEY_KIND = "weld_history_kind"
 
 /** While [scroll] has more than fits: a slim thumb along the right edge, under the copy button,
  * saying there's more and where in it this is. */
-private fun Modifier.scrollHint(scroll: androidx.compose.foundation.ScrollState, color: androidx.compose.ui.graphics.Color): Modifier =
+private fun Modifier.scrollHint(scroll: androidx.compose.foundation.ScrollState, color: androidx.compose.ui.graphics.Color, top: androidx.compose.ui.unit.Dp = 48.dp): Modifier =
     drawWithContent {
         drawContent()
         val max = scroll.maxValue
         if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
-        val top = 48.dp.toPx()
+        val topPx = top.toPx()
         val bottom = size.height - 8.dp.toPx()
-        val track = bottom - top
+        val track = bottom - topPx
         if (track <= 0f) return@drawWithContent
         val thumb = (track * size.height / (size.height + max)).coerceAtLeast(18.dp.toPx())
-        val y = top + (track - thumb) * scroll.value / max
+        val y = topPx + (track - thumb) * scroll.value / max
         val width = 3.dp.toPx()
         drawRoundRect(
             color.copy(alpha = 0.45f),
@@ -896,7 +1031,9 @@ private fun SwipeAway(
     // The red behind is only built while a row is moved.
     val anim = rememberHistoryMotion()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Moved by the finger directly (not a coroutine per move: one landing after the release
+    // stopped the way back, leaving the row where it was let go); animated only once let go.
+    var swipeX by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val fold = remember { androidx.compose.animation.core.Animatable(if (appears && anim.on) 0f else 1f) }
     var leaving by remember { androidx.compose.runtime.mutableStateOf(false) }
     if (deleting) leaving = true
@@ -917,10 +1054,8 @@ private fun SwipeAway(
         }
     }
     var width by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val moved by remember { androidx.compose.runtime.derivedStateOf { swipe.value != 0f } }
-    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { delta ->
-        scope.launch { swipe.snapTo(swipe.value + delta) }
-    }
+    val moved by remember { androidx.compose.runtime.derivedStateOf { swipeX != 0f } }
+    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { delta -> swipeX += delta }
     Column(
         Modifier
             .layout { measurable, constraints ->
@@ -949,20 +1084,29 @@ private fun SwipeAway(
                     androidx.compose.foundation.gestures.Orientation.Horizontal,
                     enabled = swipeable && !leaving,
                     onDragStopped = { velocity ->
-                    val far = kotlin.math.abs(swipe.value) > width * 0.4f
-                    val flung = kotlin.math.abs(velocity) > 2500f && kotlin.math.sign(velocity) == kotlin.math.sign(swipe.value)
+                    val far = kotlin.math.abs(swipeX) > width * 0.4f
+                    val flung = kotlin.math.abs(velocity) > 2500f && kotlin.math.sign(velocity) == kotlin.math.sign(swipeX)
                     if (width > 0 && (far || flung)) {
-                        val end = if (swipe.value > 0) width.toFloat() else -width.toFloat()
-                        if (anim.on) swipe.animateTo(end, androidx.compose.animation.core.tween(anim.ms(180))) else swipe.snapTo(end)
+                        val end = if (swipeX > 0) width.toFloat() else -width.toFloat()
+                        if (anim.on) {
+                            androidx.compose.animation.core.animate(swipeX, end, animationSpec = androidx.compose.animation.core.tween(anim.ms(180))) { v, _ -> swipeX = v }
+                        } else {
+                            swipeX = end
+                        }
                         leaving = true
+                    } else if (anim.on) {
+                        androidx.compose.animation.core.animate(
+                            swipeX, 0f,
+                            animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                        ) { v, _ -> swipeX = v }
                     } else {
-                        swipe.animateTo(0f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                        swipeX = 0f
                     }
                     },
                 ),
         ) {
             if (moved) {
-                val toStart = swipe.value < 0
+                val toStart = swipeX < 0
                 Box(
                     Modifier.matchParentSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
                     contentAlignment = if (toStart) Alignment.CenterEnd else Alignment.CenterStart,
@@ -983,7 +1127,7 @@ private fun SwipeAway(
             )
             Surface(
                 color = tone,
-                modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) },
+                modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(swipeX.roundToInt(), 0) },
             ) { content() }
         }
     }

@@ -989,6 +989,16 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
 
     <string name="pref_notification_screen_off_key" translatable="false">pref_notification_screen_off</string>
     <!-- Weld: the app's history (messages and events) -->
+    <string name="weld_history_line_image">Image</string>
+    <string name="weld_history_line_connected">connected</string>
+    <string name="weld_history_line_disconnected">disconnected</string>
+    <string name="weld_history_line_pair_request">wants to pair</string>
+    <string name="weld_history_line_paired">paired</string>
+    <string name="weld_history_line_unpaired">unpaired</string>
+    <string name="weld_history_line_pair_failed">pairing failed: %s</string>
+    <string name="weld_history_received">Received</string>
+    <string name="weld_history_sent">Sent</string>
+    <string name="weld_history_close">Close</string>
     <string name="weld_log_connected">Connected to %s</string>
     <string name="weld_log_disconnected">%s disconnected</string>
     <string name="weld_log_pair_request">Pairing request from %s</string>
