@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -47,7 +48,12 @@ fun WeldInfoDialog(
         text = {
             val scroll = rememberScrollState()
             Column(
-                closeOnTap.scrollEdgeFade(scroll).verticalScroll(scroll),
+                closeOnTap
+                    .scrollHint(scroll, MaterialTheme.colorScheme.onSurfaceVariant)
+                    .scrollEdgeFade(scroll)
+                    .verticalScroll(scroll)
+                    // Clear of the thumb at the right edge.
+                    .padding(end = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
             )

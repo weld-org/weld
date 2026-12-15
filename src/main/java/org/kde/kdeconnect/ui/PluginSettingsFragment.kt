@@ -46,6 +46,15 @@ open class PluginSettingsFragment : PreferenceFragmentCompat() {
         super.onCreate(savedInstanceState)
     }
 
+    /** Choice lists in Weld's own dialog (see [WeldDialogs.showChoices]) rather than the stock grey one. */
+    override fun onDisplayPreferenceDialog(preference: androidx.preference.Preference) {
+        if (preference is androidx.preference.ListPreference) {
+            WeldDialogs.showChoices(preference)
+            return
+        }
+        super.onDisplayPreferenceDialog(preference)
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         // A null name means the app-wide default SharedPreferences, which PreferenceManager uses already
         plugin.sharedPreferencesName?.let { name ->

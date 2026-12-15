@@ -1066,5 +1066,5 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item quantity="one">%d device</item>
         <item quantity="other">%d devices</item>
     </plurals>
-    <string name="weld_default_choice">DEFAULT</string>
+    <string name="weld_default_choice">Default</string>
 </resources>

@@ -75,22 +75,7 @@ class InfoSwitchPreference(context: Context, attrs: AttributeSet?) : SwitchPrefe
     }
 
     private fun showDialog() {
-        val body = fullDescription ?: summary
-        val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle(title)
-            .setMessage(body)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-        // It only tells something: a tap anywhere on it closes it (as Weld's other info dialogs).
-        // Its text, when it scrolls, fades out towards an edge with more beyond it.
-        val close = View.OnClickListener { dialog.dismiss() }
-        dialog.window?.decorView?.findViewById<View>(androidx.appcompat.R.id.parentPanel)?.setOnClickListener(close)
-        dialog.findViewById<TextView>(android.R.id.message)?.setOnClickListener(close)
-        dialog.findViewById<View>(androidx.appcompat.R.id.scrollView)?.apply {
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength((28 * resources.displayMetrics.density).toInt())
-        }
-        dialog.findViewById<View>(androidx.appcompat.R.id.alertTitle)?.setOnClickListener(close)
+        org.kde.kdeconnect.ui.WeldDialogs.showInfo(context, title, fullDescription ?: summary)
     }
 
     private fun TextView?.isEllipsized(): Boolean {

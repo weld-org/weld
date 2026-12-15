@@ -24,31 +24,18 @@ object WeldSettings {
     private const val KEY_ANIMATIONS = "weld_animations"
     private const val KEY_ANIMATION_SPEED = "weld_animation_speed"
 
+    /** Where a choice list keeps the value it starts on, for [WeldDialogs.showChoices]. */
+    const val EXTRA_DEFAULT_CHOICE = "weld_default_choice"
+
     /**
-     * In [pref]'s list of choices, a small "Default" after the one it starts on - the summary
-     * under the row still says only the value.
+     * [pref]'s choices show which one it starts on ([default]): a small "Default" pill in its
+     * dialog ([WeldDialogs.showChoices]). The summary under the row says only the value.
      */
     fun markDefaultChoice(pref: androidx.preference.ListPreference, default: String) {
-        val plain = pref.entries?.copyOf() ?: return
-        val at = pref.entryValues?.indexOf(default) ?: return
-        if (at < 0) return
-        val context = pref.context
-        val tint = com.google.android.material.color.MaterialColors.getColor(
-            context, androidx.appcompat.R.attr.colorPrimary, android.graphics.Color.GRAY,
-        )
-        pref.entries = Array(plain.size) { i ->
-            if (i != at) plain[i] else android.text.SpannableStringBuilder(plain[i]).apply {
-                append("   ")
-                val start = length
-                append(context.getString(R.string.weld_default_choice))
-                setSpan(android.text.style.RelativeSizeSpan(0.78f), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(android.text.style.ForegroundColorSpan(tint), start, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-        pref.summaryProvider = androidx.preference.Preference.SummaryProvider<androidx.preference.ListPreference> { p ->
-            p.findIndexOfValue(p.value).let { if (it >= 0) plain[it] else null }
-        }
+        pref.extras.putString(EXTRA_DEFAULT_CHOICE, default)
+        pref.summaryProvider = androidx.preference.ListPreference.SimpleSummaryProvider.getInstance()
     }
+
     private const val KEY_MESSAGE_TIME = "weld_message_time"
     private const val KEY_SHOW_ADDRESS = "weld_devices_show_address"
     private const val KEY_ADDRESS_OWN_LINE = "weld_devices_address_own_line"

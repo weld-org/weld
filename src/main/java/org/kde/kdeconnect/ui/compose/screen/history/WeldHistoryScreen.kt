@@ -66,6 +66,7 @@ import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
+import org.kde.kdeconnect.ui.compose.components.scrollHint
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.ui.layout.layout
@@ -739,7 +740,7 @@ private fun EntryDialog(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .scrollHint(scroll, colors.onSurfaceVariant, top = 0.dp)
+                    .scrollHint(scroll, colors.onSurfaceVariant)
                     .scrollEdgeFade(scroll)
                     .verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -963,27 +964,6 @@ private fun copyAgain(context: android.content.Context, text: String) {
 
 private const val KEY_KIND = "weld_history_kind"
 
-/** While [scroll] has more than fits: a slim thumb along the right edge, under the copy button,
- * saying there's more and where in it this is. */
-private fun Modifier.scrollHint(scroll: androidx.compose.foundation.ScrollState, color: androidx.compose.ui.graphics.Color, top: androidx.compose.ui.unit.Dp = 48.dp): Modifier =
-    drawWithContent {
-        drawContent()
-        val max = scroll.maxValue
-        if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
-        val topPx = top.toPx()
-        val bottom = size.height - 8.dp.toPx()
-        val track = bottom - topPx
-        if (track <= 0f) return@drawWithContent
-        val thumb = (track * size.height / (size.height + max)).coerceAtLeast(18.dp.toPx())
-        val y = topPx + (track - thumb) * scroll.value / max
-        val width = 3.dp.toPx()
-        drawRoundRect(
-            color.copy(alpha = 0.45f),
-            topLeft = androidx.compose.ui.geometry.Offset(size.width - width - 5.dp.toPx(), y),
-            size = androidx.compose.ui.geometry.Size(width, thumb),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2),
-        )
-    }
 
 /** How much of a shared text its one-line preview is made from. */
 private const val PREVIEW_CHARS = 300

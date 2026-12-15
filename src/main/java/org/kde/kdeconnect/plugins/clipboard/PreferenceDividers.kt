@@ -120,11 +120,7 @@ fun RecyclerView.addCardGroups() {
                         }
                         if (cut) {
                             block.setOnClickListener {
-                                com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
-                                    .setTitle(preference.title)
-                                    .setMessage(preference.summary)
-                                    .setPositiveButton(android.R.string.ok, null)
-                                    .show()
+                                org.kde.kdeconnect.ui.WeldDialogs.showInfo(context, preference.title, preference.summary)
                             }
                         }
                     }

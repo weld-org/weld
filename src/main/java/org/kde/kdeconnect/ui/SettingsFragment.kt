@@ -58,6 +58,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
         return super.onCreateView(inflater, container, savedInstanceState)
     }
 
+    /** Choice lists in Weld's own dialog (see [WeldDialogs.showChoices]) rather than the stock grey one. */
+    override fun onDisplayPreferenceDialog(preference: androidx.preference.Preference) {
+        if (preference is androidx.preference.ListPreference) {
+            WeldDialogs.showChoices(preference)
+            return
+        }
+        super.onDisplayPreferenceDialog(preference)
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val context = preferenceManager.context
         val screen = preferenceManager.createPreferenceScreen(context)
