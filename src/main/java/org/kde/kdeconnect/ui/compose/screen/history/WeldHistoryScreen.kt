@@ -145,6 +145,9 @@ private fun HistoryPage(modifier: Modifier) {
     // header lies over the list, so its size never moves the list.
     val shrinkSpanPx = with(density) { HEADER_SHRINK_SPAN.toPx() }
     var scrolledPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // A filter tapped with the header small: it stays small (the list starting over from its top
+    // doesn't make it big again) until the list is scrolled by hand.
+    val keepSmall = remember { booleanArrayOf(false) }
     val tracker = remember(listState) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
@@ -152,14 +155,16 @@ private fun HistoryPage(modifier: Modifier) {
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
+                keepSmall[0] = false
                 scrolledPx = if (!listState.canScrollBackward) 0f else (scrolledPx - consumed.y).coerceIn(0f, shrinkSpanPx)
                 return androidx.compose.ui.geometry.Offset.Zero
             }
         }
     }
-    // Back at the top some other way (a filter, a search, new entries): full size again.
+    // Back at the top some other way (a search, new entries): full size again - but not for a
+    // filter tapped while small (see keepSmall).
     androidx.compose.runtime.LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { listState.canScrollBackward }.collect { if (!it) scrolledPx = 0f }
+        androidx.compose.runtime.snapshotFlow { listState.canScrollBackward }.collect { if (!it && !keepSmall[0]) scrolledPx = 0f }
     }
     // Read only while laying out and drawing the header (never by the page itself), so a scroll
     // redraws the header alone. Animations off: full or small, nothing between.
@@ -173,7 +178,8 @@ private fun HistoryPage(modifier: Modifier) {
     var headerNowPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val headerHeight = with(density) { headerPx.toDp() }
 
-    Box(modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+    val pageWidth = maxWidth
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().nestedScroll(tracker),
@@ -237,6 +243,18 @@ private fun HistoryPage(modifier: Modifier) {
     val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pageColor = MaterialTheme.colorScheme.background
+    // Wide (landscape, tablets): the filters beside the search rather than under it - a row less
+    // above the list, where height is short.
+    val wide = pageWidth >= WIDE_HEADER
+    val filters: @Composable () -> Unit = {
+        FilterChips(kind) { value ->
+            kind = value
+            prefs.edit().putString(KEY_KIND, value).apply()
+            if (compact.value > 0f) keepSmall[0] = true
+            // The newest of what's now shown first.
+            scope.launch { listState.scrollToItem(0) }
+        }
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -249,83 +267,67 @@ private fun HistoryPage(modifier: Modifier) {
             .shrink { compact.value },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        androidx.compose.animation.AnimatedContent(
-            selecting,
-            transitionSpec = {
-                if (!anim.on) {
-                    androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                } else {
-                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(anim.ms(200), delayMillis = anim.ms(60))) +
-                        androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(anim.ms(260))) { -it / 3 }) togetherWith
-                        (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(anim.ms(140))) +
-                            androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(anim.ms(260))) { it / 3 })
-                }
-            },
-            label = "historyHeaderMode",
-        ) { choosing ->
-            if (choosing) {
-                SelectionBar(
-                    count = selected.size,
-                    allChosen = selected.size == shown.size,
-                    onClose = { selected = emptySet() },
-                    onAll = { selected = if (selected.size == shown.size) emptySet() else shown.toSet() },
-                    onDelete = {
-                        val batch = selected.toList()
-                        selected = emptySet()
-                        deleting = batch.toSet()
-                        scope.launch {
-                            // Once they've folded away, out of the history - with Undo.
-                            kotlinx.coroutines.delay(if (anim.on) anim.ms(300).toLong() else 0L)
-                            WeldMessageLog.removeAll(context, batch)
-                            deleting = emptySet()
-                            snackbar.show(
-                                context.resources.getQuantityString(R.plurals.weld_history_removed_count, batch.size, batch.size),
-                                context.getString(R.string.weld_history_undo),
-                                onAction = { WeldMessageLog.restoreAll(context, batch) },
-                                log = false,
-                            )
-                        }
-                    },
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.weld_history_search)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_weld_search_24dp), contentDescription = null) },
-                        trailingIcon = if (query.isEmpty()) null else {
-                            { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = null) } }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.animation.AnimatedContent(
+                selecting,
+                transitionSpec = {
+                    if (!anim.on) {
+                        androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    } else {
+                        (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(anim.ms(200), delayMillis = anim.ms(60))) +
+                            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(anim.ms(260))) { -it / 3 }) togetherWith
+                            (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(anim.ms(140))) +
+                                androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(anim.ms(260))) { it / 3 })
+                    }
+                },
+                label = "historyHeaderMode",
+                modifier = Modifier.weight(1f),
+            ) { choosing ->
+                if (choosing) {
+                    SelectionBar(
+                        count = selected.size,
+                        allChosen = selected.size == shown.size,
+                        onClose = { selected = emptySet() },
+                        onAll = { selected = if (selected.size == shown.size) emptySet() else shown.toSet() },
+                        onDelete = {
+                            val batch = selected.toList()
+                            selected = emptySet()
+                            deleting = batch.toSet()
+                            scope.launch {
+                                // Once they've folded away, out of the history - with Undo.
+                                kotlinx.coroutines.delay(if (anim.on) anim.ms(300).toLong() else 0L)
+                                WeldMessageLog.removeAll(context, batch)
+                                deleting = emptySet()
+                                snackbar.show(
+                                    context.resources.getQuantityString(R.plurals.weld_history_removed_count, batch.size, batch.size),
+                                    context.getString(R.string.weld_history_undo),
+                                    onAction = { WeldMessageLog.restoreAll(context, batch) },
+                                    log = false,
+                                )
+                            }
                         },
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.weight(1f),
                     )
-                    HoldSendingToggle()
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text(stringResource(R.string.weld_history_search)) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_search_24dp), contentDescription = null) },
+                            trailingIcon = if (query.isEmpty()) null else {
+                                { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = null) } }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(28.dp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        HoldSendingToggle()
+                    }
                 }
             }
+            if (wide) filters()
         }
-        // Scrolls sideways when the chips don't all fit (large text, narrow screens).
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // All, then the rest in alphabetical order - which puts Clipboard, the one most looked
-            // for, first. Each with the symbol its entries carry.
-            listOf(
-                Triple(null, R.string.weld_history_all, R.drawable.ic_weld_history_all_24dp),
-                Triple(CLIPBOARD, R.string.weld_history_clipboard, R.drawable.ic_baseline_content_paste_24),
-                Triple(Kind.EVENT.name, R.string.weld_history_events, R.drawable.ic_weld_power_24dp),
-                Triple(Kind.MESSAGE.name, R.string.weld_history_messages, R.drawable.ic_baseline_info_24),
-            ).sortedBy { (value, label, _) -> if (value == null) "" else context.getString(label) }
-                .forEach { (value, label, icon) ->
-                    FilterChip(
-                        selected = kind == value,
-                        onClick = {
-                            kind = value
-                            prefs.edit().putString(KEY_KIND, value).apply()
-                        },
-                        leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
-                        label = { Text(stringResource(label)) })
-                }
-        }
+        if (!wide) filters()
     }
     // Where the list goes under the header: a faint line, coming in as it shrinks.
     HorizontalDivider(
@@ -336,6 +338,32 @@ private fun HistoryPage(modifier: Modifier) {
     )
     }
 }
+
+/** All, then the rest in alphabetical order - which puts Clipboard, the one most looked for,
+ * first. Each with the symbol its entries carry. Scrolls sideways when they don't all fit (large
+ * text, narrow screens). */
+@Composable
+private fun FilterChips(kind: String?, onPick: (String?) -> Unit) {
+    val context = LocalContext.current
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(null, R.string.weld_history_all, R.drawable.ic_weld_history_all_24dp),
+            Triple(CLIPBOARD, R.string.weld_history_clipboard, R.drawable.ic_baseline_content_paste_24),
+            Triple(Kind.EVENT.name, R.string.weld_history_events, R.drawable.ic_weld_power_24dp),
+            Triple(Kind.MESSAGE.name, R.string.weld_history_messages, R.drawable.ic_baseline_info_24),
+        ).sortedBy { (value, label, _) -> if (value == null) "" else context.getString(label) }
+            .forEach { (value, label, icon) ->
+                FilterChip(
+                    selected = kind == value,
+                    onClick = { onPick(value) },
+                    leadingIcon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                    label = { Text(stringResource(label)) })
+            }
+    }
+}
+
+/** From this page width the filters sit beside the search (leaving it room enough). */
+private val WIDE_HEADER = 680.dp
 
 /** While entries are chosen, in the search's place: how many, all of them, delete them. */
 @Composable
@@ -371,7 +399,9 @@ private fun SelectionBar(count: Int, allChosen: Boolean, onClose: () -> Unit, on
 private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: Boolean, onSelect: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val opens = entry.detail != null || entry.media != null
+    // Its line cut short (…): it opens to all of it too.
+    var cut by remember(entry) { androidx.compose.runtime.mutableStateOf(false) }
+    val opens = entry.detail != null || entry.media != null || cut
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     var open by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media) {
@@ -431,12 +461,13 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text(
-                    entry.text,
+                    withDeviceNames(entry.text, colors.onSurface),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (entry.kind == Kind.MESSAGE) colors.onSurface else colors.onSurfaceVariant,
                     // Open, all of it.
                     maxLines = if (open) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (!open) cut = it.hasVisualOverflow },
                 )
                 if (!open && entry.detail != null) {
                     Text(
@@ -507,16 +538,51 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                                         .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 48.dp),
                                 )
                             }
-                            IconButton(onClick = { copyAgain(context, detail) }, modifier = Modifier.align(Alignment.TopEnd)) {
-                                Icon(
-                                    painterResource(R.drawable.ic_weld_copy_24dp),
-                                    contentDescription = stringResource(R.string.weld_history_copy),
+                            // The copy mark turns into a tick for a moment once copied.
+                            val tick = org.kde.kdeconnect.ui.compose.components.rememberCopyTick()
+                            IconButton(
+                                onClick = {
+                                    copyAgain(context, detail)
+                                    tick.copy()
+                                },
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            ) {
+                                org.kde.kdeconnect.ui.compose.components.WeldCopyMark(
+                                    copied = tick.copied,
+                                    size = 20.dp,
                                     tint = colors.primary,
-                                    modifier = Modifier.size(20.dp),
+                                    copyDescription = stringResource(R.string.weld_history_copy),
+                                    copiedDescription = stringResource(R.string.weld_history_copied),
                                 )
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** [text] with the names of known devices in it set apart (a little bolder, in [color]). */
+@Composable
+private fun withDeviceNames(text: String, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString {
+    val names = remember {
+        runCatching { org.kde.kdeconnect.KdeConnect.getInstance().devices.values.map { it.name } }.getOrDefault(emptyList())
+            .filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+    }
+    return remember(text, names, color) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(text)
+            val style = androidx.compose.ui.text.SpanStyle(color = color, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+            val taken = BooleanArray(text.length)
+            for (name in names) {
+                var at = text.indexOf(name)
+                while (at >= 0) {
+                    if ((at until at + name.length).none { taken[it] }) {
+                        addStyle(style, at, at + name.length)
+                        for (i in at until at + name.length) taken[i] = true
+                    }
+                    at = text.indexOf(name, at + name.length)
                 }
             }
         }

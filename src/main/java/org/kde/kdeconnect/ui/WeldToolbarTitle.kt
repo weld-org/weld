@@ -58,6 +58,21 @@ object WeldToolbarTitle {
         current?.get()?.move()
     }
 
+    /** A title that can be copied (a device's name on its page): while the toolbar shows exactly
+     * this, a copy mark follows it, and a tap on it copies it. */
+    private var copyable: String? = null
+
+    /** Makes [text] the copyable title (see [copyable]); null: none. */
+    fun setCopyable(text: String?) {
+        copyable = text
+        current?.get()?.refreshMark()
+    }
+
+    /** No copyable title any more - if it's still [text] (a page leaving after the next set its own). */
+    fun clearCopyable(text: String?) {
+        if (copyable == text) setCopyable(null)
+    }
+
     private fun hook(toolbar: Toolbar): Boolean {
         val title = toolbar.title?.toString() ?: return false
         val view = (0 until toolbar.childCount).map(toolbar::getChildAt)
@@ -65,12 +80,14 @@ object WeldToolbarTitle {
             .firstOrNull { it.text?.toString() == title } ?: return false
         (view.getTag(TAG) as? Crossfade)?.let {
             current = java.lang.ref.WeakReference(it)
+            it.refreshMark()
             return true
         }
         val crossfade = Crossfade(toolbar, view)
         view.setTag(TAG, crossfade)
         view.addTextChangedListener(crossfade)
         current = java.lang.ref.WeakReference(crossfade)
+        crossfade.refreshMark()
         return true
     }
 
@@ -119,6 +136,7 @@ object WeldToolbarTitle {
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
 
         override fun afterTextChanged(s: Editable?) {
+            refreshMark()
             val now = s?.toString()
             ghost ?: return
             if (now == before && animator == null) {
@@ -168,6 +186,84 @@ object WeldToolbarTitle {
                         if (!cancelled) finish()
                     }
                 })
+                start()
+            }
+        }
+
+        // The copy mark after a copyable title (see [copyable]).
+        private var marked = false
+        private var ticked = false
+        private val untick = Runnable { showMark(copied = false) }
+
+        fun refreshMark() {
+            val want = copyable != null && view.text?.toString() == copyable
+            if (want == marked) return
+            marked = want
+            view.removeCallbacks(untick)
+            if (want) {
+                showMark(copied = false)
+                view.compoundDrawablePadding = (8 * view.resources.displayMetrics.density).toInt()
+                view.setOnClickListener { copy() }
+            } else {
+                view.setCompoundDrawablesRelative(null, null, null, null)
+                view.setOnClickListener(null)
+                view.isClickable = false
+                androidx.core.view.ViewCompat.setTooltipText(view, null)
+            }
+        }
+
+        private fun copy() {
+            val text = view.text?.toString() ?: return
+            val context = view.context
+            context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText(text, text))
+            // Android 13 and later say it themselves.
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                android.widget.Toast.makeText(context, org.kde.kdeconnect_tp.R.string.weld_device_name_copied, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            showMark(copied = true)
+            view.removeCallbacks(untick)
+            view.postDelayed(untick, org.kde.kdeconnect.ui.compose.components.COPIED_MARK_MS)
+        }
+
+        /** The mark: a copy symbol, or for a moment after copying a tick - popping in at Weld's
+         * animation speed (with animations off, it just changes). */
+        private fun showMark(copied: Boolean) {
+            if (!marked) return
+            val context = view.context
+            val size = (18 * view.resources.displayMetrics.density).toInt()
+            val drawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(
+                context,
+                if (copied) org.kde.kdeconnect_tp.R.drawable.ic_weld_check_24dp else org.kde.kdeconnect_tp.R.drawable.ic_weld_copy_24dp,
+            )?.mutate() ?: return
+            val color = if (copied) {
+                com.google.android.material.color.MaterialColors.getColor(view, androidx.appcompat.R.attr.colorPrimary)
+            } else {
+                androidx.core.graphics.ColorUtils.setAlphaComponent(view.currentTextColor, 0x99)
+            }
+            androidx.core.graphics.drawable.DrawableCompat.setTint(drawable, color)
+            drawable.setBounds(0, 0, size, size)
+            view.setCompoundDrawablesRelative(null, null, drawable, null)
+            view.contentDescription = null
+            androidx.core.view.ViewCompat.setTooltipText(view, context.getString(
+                if (copied) org.kde.kdeconnect_tp.R.string.weld_device_name_copied else org.kde.kdeconnect_tp.R.string.weld_device_copy_name,
+            ))
+            if (copied == ticked && !copied) return
+            ticked = copied
+            if (!WeldSettings.isAnimationsEnabled(context)) return
+            // Grows from small to full size, with a little overshoot, fading in.
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = (220 * WeldSettings.animationScale(context)).toLong()
+                interpolator = android.view.animation.OvershootInterpolator(2f)
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    val scale = 0.4f + 0.6f * t
+                    val inset = ((size - size * scale) / 2).toInt()
+                    drawable.setBounds(inset, inset, size - inset, size - inset)
+                    drawable.alpha = (255 * t.coerceIn(0f, 1f)).toInt()
+                    view.invalidate()
+                }
                 start()
             }
         }

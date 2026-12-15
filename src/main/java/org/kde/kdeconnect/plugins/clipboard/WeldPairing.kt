@@ -202,7 +202,6 @@ object WeldPairing {
         val action = NotificationCompat.Action.Builder(0, context.getString(R.string.weld_pair_enter_action), pending)
             .addRemoteInput(input)
             .build()
-        val text = context.getString(if (failed) R.string.weld_pair_failed_text else R.string.weld_pair_enter_text)
         // Not silent: this one pops up over the pairing dialog, to be answered right there. The
         // full-screen intent keeps the pop-up on screen until it's answered (without it, Android
         // folds it away after a few seconds); with the phone in use it never opens anything.
@@ -211,13 +210,14 @@ object WeldPairing {
             Intent(context, org.kde.kdeconnect.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // As small as it can be - a title and the one button, as Shizuku's is: typing the code,
+        // Android moves the pop-up up above the keyboard, and a taller one (a paragraph of text,
+        // a second button) went off the top of the screen, leaving only the notification shade -
+        // which covers the code it asks for. Cancel stays on the "searching" notification.
         notify(context, base(context)
             .setFullScreenIntent(keepShown, true)
-            .setContentTitle(context.getString(R.string.weld_pair_enter_title))
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .addAction(action)
-            .addAction(cancelAction(context)))
+            .setContentTitle(context.getString(if (failed) R.string.weld_pair_failed_title else R.string.weld_pair_enter_title))
+            .addAction(action))
     }
 
     @android.annotation.SuppressLint("MissingPermission") // Checked: areNotificationsEnabled.

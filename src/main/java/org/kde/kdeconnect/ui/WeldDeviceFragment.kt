@@ -304,6 +304,8 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 title = device.name
                 subtitle = null
             }
+            // The name in the toolbar copies with a tap (a copy mark after it says so).
+            WeldToolbarTitle.setCopyable(device.name)
         }
         // Once in-app, there is no point in keep displaying the notification if any
         device.hidePairingNotification()
@@ -333,6 +335,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         if (embedded && openFeature != null && activity?.isChangingConfigurations != true) {
             (activity as? AppCompatActivity)?.supportActionBar?.setTitle(R.string.clipboard_devices_title)
         }
+        if (!embedded) WeldToolbarTitle.clearCopyable(device?.name)
         KdeConnect.getInstance().removeDeviceListChangedCallback(listKey)
         listening = false
         lastSeen?.let(::stopListening)

@@ -81,7 +81,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     /** "Add by IP", opened in place from the toolbar's IP+ button so the bottom bar stays. */
     private var showingAddByIp by mutableStateOf(false)
-    /** The app's history (the toolbar's bell), shown in place like Add by IP. */
+    /** The app's history (the toolbar's History button), shown in place like Add by IP. */
     private var showingHistory by mutableStateOf(false)
     private var confirmClearHistory by mutableStateOf(false)
     /** Add by IP or the history: the page shows that instead of the list (and device). */
@@ -239,7 +239,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                                 androidx.compose.ui.Modifier.fillMaxSize(),
                                 contentAlignment = androidx.compose.ui.Alignment.TopCenter,
                             ) {
-                                org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(androidx.compose.ui.Modifier.widthIn(max = 640.dp))
+                                // Short screens (landscape) use more of their width: the filters
+                                // then fit beside the search, leaving more height for the list.
+                                val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
+                                org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(androidx.compose.ui.Modifier.widthIn(max = if (short) 900.dp else 640.dp))
                             }
                         } else if (subPage == 1) {
                             // Capped and centred on wide screens, rather than a button stretched edge to edge.
@@ -484,18 +487,18 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     }
 
     companion object {
-        /** The bell was tapped on another page: the history opens as the list shows. */
+        /** The history button was tapped on another page: the history opens as the list shows. */
         private var historyWhenShown = false
 
         /**
-         * The toolbar's bell, after search, on every Weld page (the same buttons in the same
+         * The toolbar's history button, after search, on every Weld page (the same buttons in the same
          * places whichever tab is shown): the app's history, which lives on the Devices page -
          * from elsewhere it goes there first.
          */
         fun addHistoryMenuItem(menu: Menu, activity: androidx.fragment.app.FragmentActivity) {
             if (!WeldBottomNav.isEnabled(activity) || menu.findItem(R.id.weld_menu_history) != null) return
             menu.add(Menu.NONE, R.id.weld_menu_history, Menu.NONE, R.string.weld_history).apply {
-                setIcon(R.drawable.ic_weld_bell_24dp)
+                setIcon(R.drawable.ic_weld_history_24dp)
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 setOnMenuItemClickListener {
                     val list = activity.supportFragmentManager.fragments

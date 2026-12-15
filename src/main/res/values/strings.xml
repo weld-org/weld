@@ -139,9 +139,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_pair_channel">Weld setup</string>
     <string name="weld_pair_searching_title">Pair Weld with Wireless debugging</string>
     <string name="weld_pair_searching_text">Turn on Wireless debugging, then tap \"Pair device with pairing code\".</string>
-    <string name="weld_pair_enter_title">Enter the pairing code</string>
-    <string name="weld_pair_enter_text">Type the 6-digit Wi‑Fi pairing code shown on screen.</string>
-    <string name="weld_pair_failed_text">That didn\'t work. Check the code and try again.</string>
+    <string name="weld_pair_enter_title">Pairing code found: tap Enter code</string>
+    <string name="weld_pair_failed_title">Wrong code? Enter it again</string>
     <string name="weld_pair_enter_action">Enter code</string>
     <string name="weld_pair_code_hint">Pairing code</string>
     <string name="weld_pair_working">Pairing…</string>
@@ -251,6 +250,8 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_device_last_seen">Last seen at %1$s</string>
     <string name="weld_device_address_copied">Address copied</string>
     <string name="weld_device_copy_address">Copy address</string>
+    <string name="weld_device_name_copied">Name copied</string>
+    <string name="weld_device_copy_name">Copy name</string>
     <string name="weld_sync_status_more">Show the whole status</string>
     <string name="weld_devices_group_connected">Connected</string>
     <string name="weld_devices_group_available">Available to pair</string>

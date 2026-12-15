@@ -468,7 +468,7 @@ class WeldBottomNav private constructor(
         navigationView.menu.performIdentifierAction(id, 0)
     }
 
-    /** Goes to the Devices list (the bell from another page: the history opens there). */
+    /** Goes to the Devices list (the History button from another page: the history opens there). */
     fun openDevicesList() = open(ids.devices)
 
     private fun fallBackToDrawer() {

@@ -171,8 +171,9 @@ private fun InfoBox(content: @Composable () -> Unit) {
 private fun StatusCard(state: SetupSnapshot) {
     val context = LocalContext.current
     InfoBox {
-        // Fixed height: tall enough for the button, so the card doesn't jump when it comes and goes.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+        // Fixed height: just tall enough for the button, so the card doesn't jump when it comes
+        // and goes - and no taller.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Box(Modifier.size(12.dp).background(Color(state.status.second), CircleShape))
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(
