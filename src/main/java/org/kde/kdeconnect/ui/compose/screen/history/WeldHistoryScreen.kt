@@ -147,7 +147,7 @@ private fun HistoryPage(modifier: Modifier) {
     var scrolledPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // A filter tapped with the header small: it stays small (the list starting over from its top
     // doesn't make it big again) until the list is scrolled by hand.
-    val keepSmall = remember { booleanArrayOf(false) }
+    var keepSmall by remember { androidx.compose.runtime.mutableStateOf(false) }
     val tracker = remember(listState) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
@@ -155,7 +155,7 @@ private fun HistoryPage(modifier: Modifier) {
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                keepSmall[0] = false
+                if (keepSmall) keepSmall = false
                 scrolledPx = if (!listState.canScrollBackward) 0f else (scrolledPx - consumed.y).coerceIn(0f, shrinkSpanPx)
                 return androidx.compose.ui.geometry.Offset.Zero
             }
@@ -164,7 +164,7 @@ private fun HistoryPage(modifier: Modifier) {
     // Back at the top some other way (a search, new entries): full size again - but not for a
     // filter tapped while small (see keepSmall).
     androidx.compose.runtime.LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { listState.canScrollBackward }.collect { if (!it && !keepSmall[0]) scrolledPx = 0f }
+        androidx.compose.runtime.snapshotFlow { listState.canScrollBackward }.collect { if (!it && !keepSmall) scrolledPx = 0f }
     }
     // Read only while laying out and drawing the header (never by the page itself), so a scroll
     // redraws the header alone. Animations off: full or small, nothing between.
@@ -176,7 +176,9 @@ private fun HistoryPage(modifier: Modifier) {
     }
     var headerPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var headerNowPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    val headerHeight = with(density) { headerPx.toDp() }
+    // Held small (keepSmall), the list starts right under the small header - not leaving the room
+    // of the full one empty.
+    val headerHeight = with(density) { (if (keepSmall) headerNowPx else headerPx).toDp() }
 
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
     val pageWidth = maxWidth
@@ -250,7 +252,7 @@ private fun HistoryPage(modifier: Modifier) {
         FilterChips(kind) { value ->
             kind = value
             prefs.edit().putString(KEY_KIND, value).apply()
-            if (compact.value > 0f) keepSmall[0] = true
+            if (compact.value > 0f) keepSmall = true
             // The newest of what's now shown first.
             scope.launch { listState.scrollToItem(0) }
         }

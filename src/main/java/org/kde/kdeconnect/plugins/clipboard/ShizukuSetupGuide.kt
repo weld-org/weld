@@ -172,21 +172,22 @@ private fun StatusCard(state: SetupSnapshot) {
     val context = LocalContext.current
     InfoBox {
         // Fixed height: just tall enough for the button, so the card doesn't jump when it comes
-        // and goes - and no taller.
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        // and goes - and no taller. "Auto sync" and how it is on one line, as on the Devices page.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)) {
             Box(Modifier.size(12.dp).background(Color(state.status.second), CircleShape))
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(
-                    stringResource(R.string.weld_autosync_status_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    stringResource(state.status.first),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            val label = stringResource(R.string.weld_autosync_status_label)
+            val status = stringResource(state.status.first)
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = muted)); append(label); pop()
+                    append("  ")
+                    append(status)
+                },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(start = 14.dp, top = 4.dp, bottom = 4.dp),
+            )
             val retry = state.status.first == R.string.clipboard_shizuku_status_connecting ||
                 state.status.first == R.string.clipboard_shizuku_status_start_failed ||
                 state.status.first == R.string.clipboard_shizuku_status_needs_wifi
