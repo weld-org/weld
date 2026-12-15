@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
@@ -88,6 +89,13 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     /** The history's page is built (asked open, or still going away): built first, unseen under
      * the list, and only then shown - see [historyReady]. */
     private var historyMounted by mutableStateOf(false)
+
+    /** The history's page has been built: from then on it stays, hidden while closed, so opening
+     * it again needn't build it again (a third of a second, every time). */
+    private var historyBuilt = false
+
+    /** Opening was asked for (and not since closed): the page shows once built. */
+    private var historyRequested = false
     private var confirmClearHistory by mutableStateOf(false)
     /** Add by IP or the history: the page shows that instead of the list (and device). */
     private val inSubPage: Boolean get() = showingAddByIp || showingHistory
@@ -265,7 +273,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                         }
                     }
                     if (historyMounted) {
-                        HistoryLayer(shown = showingHistory, onReady = ::historyReady, onGone = { historyMounted = false })
+                        HistoryLayer(shown = showingHistory, onReady = {
+                            historyBuilt = true
+                            historyReady()
+                        })
                     }
                     }
                     if (confirmClearHistory) {
@@ -375,20 +386,20 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
      * the page and the toolbar title then fade over in full rather than jumping to the end. */
     internal fun setHistory(show: Boolean) {
         if (show) {
-            historyMounted = true
+            historyRequested = true
+            // Built already (opened before): it's kept, hidden - it shows at once.
+            if (historyBuilt) historyReady() else historyMounted = true
             return
         }
-        if (!showingHistory) {
-            historyMounted = false
-            return
-        }
+        historyRequested = false
+        if (!showingHistory) return
         showingHistory = false
         historyChanged()
     }
 
     /** The history's page is built and has been drawn once (unseen): now it shows. */
     private fun historyReady() {
-        if (!historyMounted || showingHistory || view == null) return
+        if (!historyRequested || showingHistory || view == null) return
         showingHistory = true
         historyChanged()
     }
@@ -515,12 +526,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
      * speed apply.
      */
     @androidx.compose.runtime.Composable
-    private fun HistoryLayer(shown: Boolean, onReady: () -> Unit, onGone: () -> Unit) {
+    private fun HistoryLayer(shown: Boolean, onReady: () -> Unit) {
         val context = androidx.compose.ui.platform.LocalContext.current
-        val animate = androidx.compose.runtime.remember { WeldSettings.isAnimationsEnabled(context) }
-        val scale = androidx.compose.runtime.remember { WeldSettings.animationScale(context) }
+        // Read on each open (the layer is kept between visits): the setting may have changed.
+        val animate = WeldSettings.isAnimationsEnabled(context)
+        val scale = WeldSettings.animationScale(context)
         val reveal = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-        val wasShown = androidx.compose.runtime.remember { booleanArrayOf(false) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             // The frame that builds it, then one more: anything started now plays in full.
             androidx.compose.runtime.withFrameNanos { }
@@ -529,22 +540,27 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
         androidx.compose.runtime.LaunchedEffect(shown) {
             if (shown) {
-                wasShown[0] = true
                 if (animate) {
                     reveal.animateTo(1f, androidx.compose.animation.core.tween((220 * scale).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
                 } else {
                     reveal.snapTo(1f)
                 }
-            } else if (wasShown[0]) {
-                if (animate) {
-                    reveal.animateTo(0f, androidx.compose.animation.core.tween((140 * scale).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
-                }
-                onGone()
+            } else if (animate) {
+                reveal.animateTo(0f, androidx.compose.animation.core.tween((140 * scale).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            } else {
+                reveal.snapTo(0f)
             }
         }
         androidx.compose.foundation.layout.Box(
             androidx.compose.ui.Modifier
                 .fillMaxSize()
+                // Closed, it stays built (and up to date) but isn't placed: not seen, not touched.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        if (reveal.value > 0f || shown) placeable.place(0, 0)
+                    }
+                }
                 .graphicsLayer {
                     alpha = reveal.value
                     translationX = (1f - reveal.value) * 0.06f * size.width
@@ -555,7 +571,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             // Short screens (landscape) use more of their width: the filters then fit beside the
             // search, leaving more height for the list.
             val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 500
-            org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(androidx.compose.ui.Modifier.widthIn(max = if (short) 900.dp else 640.dp))
+            org.kde.kdeconnect.ui.compose.screen.history.WeldHistoryScreen(
+                androidx.compose.ui.Modifier.widthIn(max = if (short) 900.dp else 640.dp),
+                onScreen = shown,
+            )
         }
     }
 

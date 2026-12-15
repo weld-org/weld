@@ -34,10 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -68,9 +65,12 @@ import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,14 +97,21 @@ import java.util.Calendar
  * entries on one card under that day's heading. Searchable, and narrowed to messages or events.
  */
 @Composable
-fun WeldHistoryScreen(modifier: Modifier = Modifier) {
+fun WeldHistoryScreen(modifier: Modifier = Modifier, onScreen: Boolean = true) {
     val context = LocalContext.current
-    val motion = remember { HistoryMotion(org.kde.kdeconnect.ui.WeldSettings.isAnimationsEnabled(context), org.kde.kdeconnect.ui.WeldSettings.animationScale(context)) }
-    androidx.compose.runtime.CompositionLocalProvider(LocalHistoryMotion provides motion) { HistoryPage(modifier) }
+    // Read again as the page shows (kept between visits), but a new motion - which every row
+    // reads - only when the setting did change.
+    val on = org.kde.kdeconnect.ui.WeldSettings.isAnimationsEnabled(context)
+    val scale = org.kde.kdeconnect.ui.WeldSettings.animationScale(context)
+    val motion = remember(on, scale) { HistoryMotion(on, scale) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalHistoryMotion provides motion) { HistoryPage(modifier, onScreen) }
 }
 
+/** The entries shown open: the page's, so leaving it closes them all (it's kept between visits). */
+private val LocalOpenEntries = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.runtime.mutableStateMapOf<WeldMessageLog.Entry, Boolean>() }
+
 @Composable
-private fun HistoryPage(modifier: Modifier) {
+private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val context = LocalContext.current
     remember { WeldMessageLog.ensureLoaded(context) }
     var query by rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
@@ -120,6 +127,7 @@ private fun HistoryPage(modifier: Modifier) {
     var selected by remember { androidx.compose.runtime.mutableStateOf(emptySet<WeldMessageLog.Entry>()) }
     var deleting by remember { androidx.compose.runtime.mutableStateOf(emptySet<WeldMessageLog.Entry>()) }
     val selecting = selected.isNotEmpty()
+    val openEntries = remember { androidx.compose.runtime.mutableStateMapOf<WeldMessageLog.Entry, Boolean>() }
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
 
     // Worked out again only when the entries, the filter or the search change - not on every
@@ -150,6 +158,7 @@ private fun HistoryPage(modifier: Modifier) {
     // A filter tapped with the header small: it stays small (the list starting over from its top
     // doesn't make it big again) until the list is scrolled by hand.
     var keepSmall by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val inner = remember { InnerScroll() }
     val tracker = remember(listState) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
@@ -157,8 +166,13 @@ private fun HistoryPage(modifier: Modifier) {
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
+                // Only the list's own scrolling: what an opened entry's text scrolled (and kept to
+                // itself) comes up here too, and isn't the page moving.
+                val own = consumed.y - inner.swallowedY
+                inner.swallowedY = 0f
+                if (own == 0f) return androidx.compose.ui.geometry.Offset.Zero
                 if (keepSmall) keepSmall = false
-                scrolledPx = if (!listState.canScrollBackward) 0f else (scrolledPx - consumed.y).coerceIn(0f, shrinkSpanPx)
+                scrolledPx = if (!listState.canScrollBackward) 0f else (scrolledPx - own).coerceIn(0f, shrinkSpanPx)
                 return androidx.compose.ui.geometry.Offset.Zero
             }
         }
@@ -182,6 +196,21 @@ private fun HistoryPage(modifier: Modifier) {
     // of the full one empty.
     val headerHeight = with(density) { (if (keepSmall) headerNowPx else headerPx).toDp() }
 
+    // Left, the page is kept (built, hidden) for next time: it comes back as a fresh one would -
+    // at the top, nothing open, searched or chosen.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(onScreen) {
+        if (onScreen) return@LaunchedEffect
+        focus.clearFocus()
+        selected = emptySet()
+        query = ""
+        openEntries.clear()
+        keepSmall = false
+        scrolledPx = 0f
+        listState.scrollToItem(0)
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalInnerScroll provides inner, LocalOpenEntries provides openEntries) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
     val pageWidth = maxWidth
     LazyColumn(
@@ -341,7 +370,31 @@ private fun HistoryPage(modifier: Modifier) {
             .graphicsLayer { alpha = compact.value },
     )
     }
+    }
 }
+
+/** What an opened entry's own text scrolled, for the page not to take it as the list moving:
+ * read and cleared by the page as the scroll comes up to it. */
+private class InnerScroll {
+    var swallowedY = 0f
+
+    /** On the opened text: what it doesn't scroll itself stays with it too (the page doesn't
+     * start moving at its ends), and all of it is noted for the page. */
+    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: androidx.compose.ui.geometry.Offset,
+            available: androidx.compose.ui.geometry.Offset,
+            source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+        ): androidx.compose.ui.geometry.Offset {
+            swallowedY += consumed.y + available.y
+            return available
+        }
+
+        override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = available
+    }
+}
+
+private val LocalInnerScroll = androidx.compose.runtime.staticCompositionLocalOf { InnerScroll() }
 
 /**
  * All, then the rest in alphabetical order - which puts Clipboard, the one most looked for,
@@ -385,12 +438,20 @@ private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit)
                 var placeables = emptyList<androidx.compose.ui.layout.Placeable>()
                 var gap = 0
                 var total = 0
+                // What fit last time at this width starts the tries: building the chips again for
+                // each that doesn't fit cost the page's opening most of its time.
+                val fitKey = "$room:$kind:$fontScale:$density"
+                val from = chipFit[fitKey] ?: 0
                 for ((index, attempt) in tries.withIndex()) {
+                    if (index < from) continue
                     val (symbols, spacing) = attempt
                     gap = spacing.roundToPx()
                     placeables = subcompose("chips$index") { chips(symbols) }.map { it.measure(androidx.compose.ui.unit.Constraints()) }
                     total = placeables.sumOf { it.width } + gap * (placeables.size - 1)
-                    if (total <= room) break
+                    if (total <= room) {
+                        chipFit[fitKey] = index
+                        break
+                    }
                 }
                 val width = if (fill && total < room) room else total
                 val spread = if (placeables.size > 1) (width - total) / (placeables.size - 1) else 0
@@ -405,6 +466,9 @@ private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit)
         }
     }
 }
+
+/** Which of the filters' tries fit, by width, chosen filter and text size. */
+private val chipFit = HashMap<String, Int>()
 
 /** From this page width the filters sit beside the search (leaving it room enough). */
 private val WIDE_HEADER = 680.dp
@@ -447,8 +511,10 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
     var cut by remember(entry) { androidx.compose.runtime.mutableStateOf(false) }
     val opens = entry.detail != null || entry.media != null || cut
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    var open by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val openEntries = LocalOpenEntries.current
+    val open = openEntries[entry] == true
     val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, entry.media) {
+        if (entry.media == null) return@produceState
         val file = WeldMessageLog.mediaFile(context, entry) ?: return@produceState
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { android.graphics.BitmapFactory.decodeFile(file.path)?.asImageBitmap() }.getOrNull()
@@ -458,14 +524,14 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
         // A tap opens it (or, while choosing, chooses it); a long press starts choosing.
         Modifier
             .combinedClickable(
-                onClick = { if (selecting) onSelect() else if (opens) open = !open },
+                onClick = { if (selecting) onSelect() else if (opens) { if (open) openEntries.remove(entry) else openEntries[entry] = true } },
                 onLongClick = {
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     onSelect()
                 },
             )
             .fillMaxWidth()
-            .then(if (rememberHistoryMotion().on) Modifier.animateContentSize() else Modifier)
+            .then(if (opens && rememberHistoryMotion().on) Modifier.animateContentSize() else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         // Every row as tall as one with a line of what was shared under its title, and each line
@@ -517,11 +583,15 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                             tick.copy()
                         },
                 ) {
-                    androidx.compose.animation.Crossfade(
-                        tick.copied,
-                        animationSpec = if (motion.on) androidx.compose.animation.core.tween(motion.ms(160)) else androidx.compose.animation.core.snap(),
-                        label = "entryCopied",
-                    ) { copied -> mark(copied) }
+                    // The tick pops in (a scale, not a crossfade container for every row).
+                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                    androidx.compose.runtime.LaunchedEffect(tick.copied) {
+                        if (motion.on && tick.copied) {
+                            pop.snapTo(0.6f)
+                            pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium))
+                        }
+                    }
+                    Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { mark(tick.copied) }
                 }
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
@@ -610,6 +680,15 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
                                         .heightIn(max = 280.dp)
                                         .scrollHint(scroll, MaterialTheme.colorScheme.onSurfaceVariant)
                                         .scrollEdgeFade(scroll)
+                                        .nestedScroll(LocalInnerScroll.current.connection)
+                                        // Told as never scrolled from its top: the toolbar takes
+                                        // whatever under the finger is scrolled for the page being
+                                        // scrolled, and lifted over a page that wasn't.
+                                        .semantics {
+                                            verticalScrollAxisRange = androidx.compose.ui.semantics.ScrollAxisRange(
+                                                value = { 0f }, maxValue = { scroll.maxValue.toFloat() },
+                                            )
+                                        }
                                         .verticalScroll(scroll)
                                         .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 48.dp),
                                 )
@@ -812,62 +891,100 @@ private fun SwipeAway(
     val snackbar = org.kde.kdeconnect.ui.compose.components.rememberWeldSnackbar()
     val removed = stringResource(R.string.weld_history_removed)
     val undo = stringResource(R.string.weld_history_undo)
-    val state = rememberSwipeToDismissBoxState()
-    val shown = remember { androidx.compose.animation.core.MutableTransitionState(!appears).apply { targetState = true } }
-    // Deleted with others (chosen): folds away like a swiped one; the page takes them out.
-    if (deleting) shown.targetState = false
-    // Folded away: only then out of the history (and the message up), so nothing jumps.
-    if (!deleting && shown.isIdle && !shown.currentState && !shown.targetState) {
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+    // Swipe and fold are a few floats per row, not a dismiss box and an animated-visibility
+    // container each: built for every row at once, those made the page slow to open and scroll.
+    // The red behind is only built while a row is moved.
+    val anim = rememberHistoryMotion()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val swipe = remember { androidx.compose.animation.core.Animatable(0f) }
+    val fold = remember { androidx.compose.animation.core.Animatable(if (appears && anim.on) 0f else 1f) }
+    var leaving by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (deleting) leaving = true
+    androidx.compose.runtime.LaunchedEffect(leaving) {
+        if (!leaving) {
+            if (fold.value < 1f) {
+                // Folds open, then shows.
+                fold.animateTo(1f, androidx.compose.animation.core.tween(anim.ms(340)))
+            }
+            return@LaunchedEffect
+        }
+        if (anim.on) fold.animateTo(0f, androidx.compose.animation.core.tween(anim.ms(280))) else fold.snapTo(0f)
+        // Folded away: only then out of the history (and the message up), so nothing jumps -
+        // unless it went with others chosen, which the page takes out.
+        if (!deleting) {
             WeldMessageLog.remove(context, entry)
             snackbar.show(removed, undo, onAction = { WeldMessageLog.restore(context, entry) }, log = false)
         }
     }
-    val anim = rememberHistoryMotion()
-    androidx.compose.animation.AnimatedVisibility(
-        visibleState = shown,
-        enter = if (!anim.on) androidx.compose.animation.EnterTransition.None else
-            androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(anim.ms(260))) +
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(anim.ms(260), delayMillis = anim.ms(80))),
-        exit = if (!anim.on) androidx.compose.animation.ExitTransition.None else
-            androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(anim.ms(280))) +
-                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(anim.ms(200))),
+    var width by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val moved by remember { androidx.compose.runtime.derivedStateOf { swipe.value != 0f } }
+    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+        scope.launch { swipe.snapTo(swipe.value + delta) }
+    }
+    Column(
+        Modifier
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val f = fold.value
+                val height = (placeable.height * f).roundToInt()
+                layout(placeable.width, height) { placeable.placeRelative(0, 0) }
+            }
+            .clipToBounds()
+            .graphicsLayer {
+                // Fades in over the second half of the unfolding, out over the first of folding.
+                alpha = ((fold.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
+            },
     ) {
-        Column {
-            if (divided) {
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 64.dp),
-                )
-            }
-            SwipeToDismissBox(
-                state = state,
-                backgroundContent = {
-                    val toStart = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
-                    Box(
-                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
-                        contentAlignment = if (toStart) Alignment.CenterEnd else Alignment.CenterStart,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_delete),
-                            contentDescription = stringResource(R.string.weld_history_delete),
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                        )
+        if (divided) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(start = 64.dp),
+            )
+        }
+        Box(
+            Modifier
+                .onSizeChanged { width = it.width }
+                .draggable(
+                    dragState,
+                    androidx.compose.foundation.gestures.Orientation.Horizontal,
+                    enabled = swipeable && !leaving,
+                    onDragStopped = { velocity ->
+                    val far = kotlin.math.abs(swipe.value) > width * 0.4f
+                    val flung = kotlin.math.abs(velocity) > 2500f && kotlin.math.sign(velocity) == kotlin.math.sign(swipe.value)
+                    if (width > 0 && (far || flung)) {
+                        val end = if (swipe.value > 0) width.toFloat() else -width.toFloat()
+                        if (anim.on) swipe.animateTo(end, androidx.compose.animation.core.tween(anim.ms(180))) else swipe.snapTo(end)
+                        leaving = true
+                    } else {
+                        swipe.animateTo(0f, androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
                     }
-                },
-                gesturesEnabled = swipeable,
-                onDismiss = { shown.targetState = false },
-            ) {
-                // Opaque, so the red behind shows only where the entry has moved away from;
-                // tinted while chosen.
-                val motion = rememberHistoryMotion()
-                val tone by androidx.compose.animation.animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-                    if (motion.on) androidx.compose.animation.core.tween(motion.ms(180)) else androidx.compose.animation.core.snap(),
-                    label = "entryTone",
-                )
-                Surface(color = tone) { content() }
+                    },
+                ),
+        ) {
+            if (moved) {
+                val toStart = swipe.value < 0
+                Box(
+                    Modifier.matchParentSize().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
+                    contentAlignment = if (toStart) Alignment.CenterEnd else Alignment.CenterStart,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(R.string.weld_history_delete),
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
             }
+            // Opaque, so the red behind shows only where the entry has moved away from; tinted
+            // while chosen.
+            val tone by androidx.compose.animation.animateColorAsState(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
+                if (anim.on) androidx.compose.animation.core.tween(anim.ms(180)) else androidx.compose.animation.core.snap(),
+                label = "entryTone",
+            )
+            Surface(
+                color = tone,
+                modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(swipe.value.roundToInt(), 0) },
+            ) { content() }
         }
     }
 }
