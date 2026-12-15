@@ -243,15 +243,39 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             setContent {
                 KdeTheme(requireContext()) { androidx.compose.runtime.CompositionLocalProvider(org.kde.kdeconnect.ui.compose.components.LocalAddByIp provides { setAddByIp(true) }) { org.kde.kdeconnect.ui.compose.components.UnderToolbar {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    // Add by IP opens as the history does: over the list (kept as it is under it),
+                    // fading in as it settles from a little to the right; and back out the same way.
+                    // Weld's animation setting and speed apply.
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val animate = WeldSettings.isAnimationsEnabled(context)
+                    val speed = WeldSettings.animationScale(context)
                     AnimatedContent(
                         targetState = if (showingAddByIp) 1 else 0,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = {
+                            if (!animate) {
+                                androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                            } else if (targetState == 1) {
+                                val easing = androidx.compose.animation.core.LinearOutSlowInEasing
+                                (fadeIn(androidx.compose.animation.core.tween((220 * speed).toInt(), easing = easing)) +
+                                    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween((220 * speed).toInt(), easing = easing)) { (it * 0.06f).toInt() }) togetherWith
+                                    androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
+                            } else {
+                                val easing = androidx.compose.animation.core.FastOutLinearInEasing
+                                (androidx.compose.animation.EnterTransition.None togetherWith
+                                    (fadeOut(androidx.compose.animation.core.tween((140 * speed).toInt(), easing = easing)) +
+                                        androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween((140 * speed).toInt(), easing = easing)) { (it * 0.06f).toInt() }))
+                                    // The list back under the page going, not over it.
+                                    .apply { targetContentZIndex = -1f }
+                            }
+                        },
                         label = "devices",
                     ) { subPage ->
                         if (subPage == 1) {
                             // Capped and centred on wide screens, rather than a button stretched edge to edge.
                             androidx.compose.foundation.layout.Box(
-                                androidx.compose.ui.Modifier.fillMaxSize(),
+                                androidx.compose.ui.Modifier
+                                    .fillMaxSize()
+                                    .background(androidx.compose.material3.MaterialTheme.colorScheme.background),
                                 contentAlignment = androidx.compose.ui.Alignment.TopCenter,
                             ) {
                                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max = 640.dp)) {
