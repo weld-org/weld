@@ -261,6 +261,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         setIntent(intent)
         tileVisit.onNewIntent(isClipboardSyncTileLongPress()) // Weld
         if (isClipboardSyncTileLongPress()) {
+            WeldOpenWindows.closeAll(this) // Weld: nothing left open from before over the page it opens
             if (ClipboardListener.isDevicesPopupPreferenceEnabled(this)) showDevicesPopupAndFinish() else showDevicesPage()
             return
         }
@@ -294,6 +295,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun showDevicesPage() {
         if (bottomNav?.isActive == true) {
             onDeviceSelected(null) // shown as Weld's Devices page, see WeldBottomNav.substitute
+            // The kept page, as it was left: the history or Add by IP may still be open on it.
+            supportFragmentManager.fragments.filterIsInstance<ClipboardDevicesFragment>().forEach { it.closeOverlays() }
         } else {
             mCurrentMenuEntry = MENU_ENTRY_CLIPBOARD_DEVICES
             mNavigationView.setCheckedItem(MENU_ENTRY_CLIPBOARD_DEVICES)

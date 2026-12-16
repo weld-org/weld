@@ -461,6 +461,17 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         WeldBottomNav.of(activity)?.pageBackStateChanged()
     }
 
+    /** Back to the list itself: the history and Add by IP closed, as their Back would. For the
+     * tile's long-press, which asks for the Devices page, not whatever was left open on it. */
+    fun closeOverlays() {
+        if (view == null) return
+        setHistory(false)
+        if (showingAddByIp) {
+            setAddByIp(false)
+            BackgroundService.ForceRefreshConnections(requireContext())
+        }
+    }
+
     private fun setAddByIp(show: Boolean) {
         if (show) addByIpSession++
         showingAddByIp = show
