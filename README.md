@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="fastlane/metadata/android/en-US/images/icon.png" alt="Weld" width="128" height="128">
+<img src="docs/icon.png" alt="Weld" width="112" height="112">
 
 # Weld
 
-**Copy on your phone. Paste on your PC. And back.**
+**Copy anywhere. Paste everywhere.**
 
-Weld keeps your Android phone and your computer in step: the clipboard syncs by itself, both ways, in the background. No root, no cloud, no tapping "Send". Files, notifications, media and remote control come along too.
+Weld keeps your Android phone and your computers in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, in the background, with pictures and files too if you like. No root, no cloud, no tapping "Send". Notifications, media and remote control come along too.
 
-[![Get it on Obtainium](https://github.com/ImranR98/Obtainium/blob/main/assets/graphics/badge_obtainium.png?raw=true)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld)
+[![Get it on Obtainium](https://img.shields.io/badge/Get%20it%20on-Obtainium-6750a4?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld)
 [![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-24292f?style=for-the-badge&logo=github)](https://github.com/weld-org/weld/releases/latest)
 
 [![Latest release](https://img.shields.io/github/v/release/weld-org/weld?style=flat-square&label=release&color=f57c00)](https://github.com/weld-org/weld/releases/latest)

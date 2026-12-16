@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weld: copy on your phone, paste on your PC</title>
-<meta name="description" content="Weld keeps your Android phone and your computer in step: the clipboard syncs by itself, both ways, in the background. No root, no cloud. Works with the KDE Connect desktop app.">
-<meta property="og:title" content="Weld: copy on your phone, paste on your PC">
-<meta property="og:description" content="Automatic clipboard sync between Android and your computer, both ways, in the background. No root, no cloud.">
+<title>Weld: one clipboard for your phone and your computers</title>
+<meta name="description" content="Weld keeps your Android phone and your computers in step: copy on one, paste on any other, both ways, in the background. No root, no cloud. Works with the KDE Connect desktop app on Linux, Windows and macOS.">
+<meta property="og:title" content="Weld: copy anywhere, paste everywhere">
+<meta property="og:description" content="Automatic clipboard sync between Android and your computers, both ways, in the background. No root, no cloud.">
 <meta property="og:image" content="https://weld-org.github.io/weld/icon.png">
 <meta name="theme-color" content="#11151a" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -65,7 +66,7 @@
   header.top { padding: 20px 0; }
   header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; text-decoration: none; }
-  .brand img { width: 32px; height: 32px; border-radius: 50%; }
+  .brand img { width: 30px; height: 30px; }
   nav.links { display: flex; gap: 20px; font-size: 15px; }
   nav.links a { text-decoration: none; color: var(--muted); }
   nav.links a:hover { color: var(--text); }
@@ -73,7 +74,7 @@
   /* Hero */
   .hero { padding: 40px 0 72px; }
   .hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
-  .hero h1 { font-size: clamp(36px, 5.2vw, 58px); line-height: 1.08; margin: 0 0 20px; letter-spacing: -.02em; }
+  .hero h1 { font-size: clamp(34px, 4.6vw, 52px); line-height: 1.08; margin: 0 0 20px; letter-spacing: -.02em; }
   .hero h1 .seam {
     background: linear-gradient(90deg, var(--seam-1), var(--seam-2));
     -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -82,13 +83,15 @@
   .ctas { display: flex; flex-wrap: wrap; gap: 12px; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px;
-    padding: 12px 22px; border-radius: 999px; font-weight: 600; font-size: 16px;
+    padding: 9px 18px; border-radius: 999px; font-weight: 600; font-size: 15px;
     text-decoration: none; border: 1px solid var(--line); background: var(--surface);
     transition: transform .15s ease, box-shadow .15s ease;
   }
   .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
   .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-  .btn svg { width: 18px; height: 18px; flex: none; }
+  .btn svg, .btn img { width: 18px; height: 18px; flex: none; }
+  .alt { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+  .alt a { color: var(--accent); }
   .fineprint { margin-top: 16px; font-size: 14px; color: var(--muted); }
 
   /* The phone */
@@ -202,14 +205,14 @@
   <section class="hero">
     <div class="wrap">
       <div>
-        <h1>Copy on your phone.<br><span class="seam">Paste on your PC.</span><br>And back.</h1>
-        <p class="lead">Weld keeps your Android phone and your computer in step: the clipboard syncs by itself, both ways, in the background. No root, no cloud, no tapping “Send”. Files, notifications, media and remote control come along too.</p>
+        <h1>Copy anywhere.<br><span class="seam">Paste everywhere.</span></h1>
+        <p class="lead">Weld keeps your Android phone and your computers in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, in the background, with pictures and files too if you like. No root, no cloud, no tapping “Send”. Notifications, media and remote control come along too.</p>
         <div class="ctas">
           <a class="btn primary" href="https://github.com/weld-org/weld/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
             Download for Android
           </a>
-          <a class="btn" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld">Get it with Obtainium</a>
+          <a class="btn" href="obtainium://add/https://github.com/weld-org/weld">Get it with Obtainium</a>
         </div>
         <p class="fineprint">Free and open source · Android 7.0+ · Works with the KDE Connect desktop app on Linux, Windows and macOS</p>
       </div>
@@ -236,13 +239,13 @@
 
   <section id="features">
     <div class="wrap">
-      <h2>A clipboard that just syncs</h2>
+      <h2>One clipboard, on every device</h2>
       <p class="sub">Android doesn't let apps read the clipboard in the background, so sharing it usually means opening an app and pressing a button every time. Weld gets past that with a one-time setup inside the app, and then simply works.</p>
       <div class="grid">
         <div class="feature">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10l-3-3M17 17H7l3 3"/></svg></div>
           <h3>Both ways, by itself</h3>
-          <p>Copy on the phone, paste on the PC, and the other way round. No taps, even with the app closed.</p>
+          <p>Phone to computer and computer to phone, with every computer you pair. No taps, even with the app closed.</p>
         </div>
         <div class="feature">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/></svg></div>
@@ -302,7 +305,8 @@
         <div class="panel">
           <h3>Obtainium</h3>
           <p>Recommended: installs Weld straight from GitHub and keeps it up to date.</p>
-          <a class="btn primary" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld">Add to Obtainium</a>
+          <a class="btn primary" href="obtainium://add/https://github.com/weld-org/weld">Add to Obtainium</a>
+          <p class="alt">On your phone, with Obtainium installed. Don't have it yet? <a href="https://obtainium.imranr.dev">Get Obtainium</a>.</p>
         </div>
         <div class="panel">
           <h3>Download the APK</h3>
