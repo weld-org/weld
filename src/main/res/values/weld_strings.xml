@@ -121,6 +121,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_pair_done_title">Weld is paired</string>
     <string name="weld_pair_done_text">Auto sync is on. It also starts by itself after restarting the phone, once it\'s on Wi‑Fi.</string>
     <string name="weld_pair_cancel">Cancel</string>
+    <string name="weld_pair_back">Back to Weld</string>
     <string name="clipboard_sync_tile_label">Auto Clipboard Sync</string>
     <string name="clipboard_devices_title">Devices</string>
     <string name="clipboard_devices_subtitle_connected">Connected</string>

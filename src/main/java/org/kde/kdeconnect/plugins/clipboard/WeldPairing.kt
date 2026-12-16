@@ -39,6 +39,9 @@ object WeldPairing {
     // this is a new one rather than the first "weld_setup" (which made no pop-up for the code).
     private const val CHANNEL = "weld_pairing"
     private const val NOTIFICATION_ID = 7301
+    // Its own, not an update of the pairing one: posted as an update, Android folded its pop-up
+    // away after a few seconds instead of keeping it on screen like the code request.
+    private const val DONE_NOTIFICATION_ID = 7302
     private const val PREFS = "weld_builtin_watcher"
     private const val PREF_PAIRED = "paired"
     private const val TIMEOUT_MS = 10 * 60 * 1000L
@@ -129,13 +132,7 @@ object WeldPairing {
                     Log.i(TAG, "Paired with Wireless debugging")
                     app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { putBoolean(PREF_PAIRED, true) }
                     stop(app)
-                    notify(app, base(app)
-                        .setContentTitle(app.getString(R.string.weld_pair_done_title))
-                        .setContentText(app.getString(R.string.weld_pair_done_text))
-                        .setStyle(NotificationCompat.BigTextStyle().bigText(app.getString(R.string.weld_pair_done_text)))
-                        .setSilent(true)
-                        .setAutoCancel(true)
-                        .setOngoing(false))
+                    notifyDone(app)
                     ClipboardListener.instance(app).onBuiltInPaired()
                 } else if (isRunning) {
                     notifyEnterCode(app, failed = true)
@@ -220,14 +217,49 @@ object WeldPairing {
             .addAction(action))
     }
 
+    /**
+     * Paired: pops up over Android's settings, where pairing leaves the user, and a tap (or its
+     * button) brings Weld back as it was left - the setup guide or the Auto sync page, which then
+     * show it done. Kept on screen like the code request, and gone once Weld is in front again,
+     * however it got there.
+     */
+    private fun notifyDone(context: Context) {
+        val back = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?.let { PendingIntent.getActivity(context, 3, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+        val text = context.getString(R.string.weld_pair_done_text)
+        notify(context, DONE_NOTIFICATION_ID, base(context)
+            .setContentTitle(context.getString(R.string.weld_pair_done_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .apply {
+                if (back != null) {
+                    setContentIntent(back)
+                    setFullScreenIntent(back, true)
+                    addAction(0, context.getString(R.string.weld_pair_back), back)
+                }
+            })
+        val lifecycle = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                lifecycle.removeObserver(this)
+                NotificationManagerCompat.from(context).cancel(DONE_NOTIFICATION_ID)
+            }
+        })
+    }
+
     @android.annotation.SuppressLint("MissingPermission") // Checked: areNotificationsEnabled.
-    private fun notify(context: Context, builder: NotificationCompat.Builder) {
+    private fun notify(context: Context, builder: NotificationCompat.Builder) = notify(context, NOTIFICATION_ID, builder)
+
+    @android.annotation.SuppressLint("MissingPermission") // Checked: areNotificationsEnabled.
+    private fun notify(context: Context, id: Int, builder: NotificationCompat.Builder) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) {
             Log.w(TAG, "Notifications are off: can't ask for the pairing code")
             return
         }
-        manager.notify(NOTIFICATION_ID, builder.build())
+        manager.notify(id, builder.build())
     }
 }
 
