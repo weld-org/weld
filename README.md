@@ -99,4 +99,4 @@ Weld is built on [KDE Connect](https://invent.kde.org/network/kdeconnect-android
 
 Licensed, like KDE Connect, under the [GNU GPL v2 or v3](COPYING).
 
-[website]: https://WEBSITE-PLACEHOLDER
+[website]: https://marcocastellani.dev
