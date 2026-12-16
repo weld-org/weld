@@ -461,6 +461,7 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
             )
             .semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) },
     ) {
+      Box {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 64.dp)
                 .padding(start = if (compact) 10.dp else 12.dp, end = if (statusCut) 8.dp else 20.dp, top = if (compact) 6.dp else 8.dp, bottom = if (compact) 6.dp else 8.dp),
@@ -502,6 +503,14 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
                 }
             }
         }
+        // Weld: now and then, who made it (see WeldMakerHint).
+        val monitor = listener.shizukuMonitorStatus()
+        org.kde.kdeconnect.ui.WeldMakerHint.Hint(
+            working = on && (monitor == ClipboardListener.ShizukuMonitorStatus.CONNECTED || monitor == ClipboardListener.ShizukuMonitorStatus.CONNECTED_FALLBACK),
+            compact = compact,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+      }
     }
     if (showStatus) {
         org.kde.kdeconnect.ui.compose.components.WeldInfoDialog(stringResource(R.string.clipboard_sync_tile_label), onDismiss = { showStatus = false }) {

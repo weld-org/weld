@@ -272,7 +272,10 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                         LinkButton(R.drawable.ic_weld_code_24dp, stringResource(R.string.weld_about_github), Modifier.weight(1f)) { open(github) }
                     }
                     if (showDonate) {
-                        DonateButton(Modifier.weight(1f)) { open(donate) }
+                        DonateButton(Modifier.weight(1f)) {
+                            WeldMakerHint.tapped(requireContext())
+                            open(donate)
+                        }
                     }
                 }
             }
