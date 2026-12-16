@@ -144,13 +144,22 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_about_developer_name" translatable="false">Marco</string>
     <!-- Developer links on the About page; a link left empty is not shown. -->
     <string name="weld_about_developer_website" translatable="false">https://marcocastellani.dev</string>
-    <string name="weld_about_developer_github" translatable="false"></string>
+    <string name="weld_about_developer_github" translatable="false">https://github.com/markcst</string>
     <!-- Where the Donate button leads (a donation page). Empty: hidden in release builds. -->
     <string name="weld_about_developer_donate" translatable="false"></string>
     <string name="weld_about_donate">Donate</string>
     <string name="weld_about_link_not_set" translatable="false">Link not set yet (strings.xml)</string>
     <string name="weld_about_website">Website</string>
     <string name="weld_about_github" translatable="false">GitHub</string>
+    <!-- Weld's own pages: its website (GitHub Pages) and its repository. -->
+    <string name="weld_about_project_website" translatable="false">https://weld-org.github.io/weld</string>
+    <string name="weld_about_project_repo" translatable="false">https://github.com/weld-org/weld</string>
+    <string name="weld_about_project_website_title">Weld\'s website</string>
+    <string name="weld_about_project_source_title">Source code</string>
+    <string name="weld_about_project_issues_title">Report a problem</string>
+    <string name="weld_about_project_issues_summary">Or suggest an idea, on GitHub</string>
+    <string name="weld_about_project_releases_title">Releases and changelog</string>
+    <string name="weld_about_project_releases_summary">What\'s new, and every version to download</string>
     <string name="weld_about_based_on">Based on KDE Connect</string>
     <string name="weld_about_based_on_summary">The original app by the KDE community: its authors, website and credits</string>
     <string name="weld_about_kde_connect" translatable="false">KDE Connect</string>

@@ -180,6 +180,9 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
             item(key = "weld") {
                 Card { DeveloperCard() }
             }
+            item(key = "project") {
+                Card { ProjectLinks() }
+            }
             item(key = "links") {
                 Card {
                     LinkRow(stringResource(R.string.weld_about_based_on), stringResource(R.string.weld_about_based_on_summary)) {
@@ -225,6 +228,24 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                 }
             }
         }
+    }
+
+    /** Weld's own pages - beside the developer's own ones above: its website, its code, where to
+     * report a problem, and its releases. */
+    @Composable
+    private fun ProjectLinks() {
+        val site = stringResource(R.string.weld_about_project_website)
+        val repo = stringResource(R.string.weld_about_project_repo)
+        val divider = @Composable {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        LinkRow(stringResource(R.string.weld_about_project_website_title), site.removePrefix("https://")) { openUrl(site) }
+        divider()
+        LinkRow(stringResource(R.string.weld_about_project_source_title), repo.removePrefix("https://")) { openUrl(repo) }
+        divider()
+        LinkRow(stringResource(R.string.weld_about_project_issues_title), stringResource(R.string.weld_about_project_issues_summary)) { openUrl("$repo/issues") }
+        divider()
+        LinkRow(stringResource(R.string.weld_about_project_releases_title), stringResource(R.string.weld_about_project_releases_summary)) { openUrl("$repo/releases") }
     }
 
     @Composable
@@ -314,6 +335,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                 onClick()
             },
             shape = RoundedCornerShape(28.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = modifier.heightIn(min = 44.dp),
         ) {
             Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -330,6 +352,7 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                 onClick()
             },
             shape = RoundedCornerShape(28.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = modifier.heightIn(min = 44.dp),
         ) {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
