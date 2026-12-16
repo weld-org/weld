@@ -97,6 +97,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     /** Opening was asked for (and not since closed): the page shows once built. */
     private var historyRequested = false
     private var confirmClearHistory by mutableStateOf(false)
+    /** Open before the page was rebuilt (a rotation): the history is back as it was, at once
+     * rather than opening again. */
+    private var historyAtOnce = false
+    /** Open when the page was rebuilt: History or Add by IP, put back in [onViewCreated]. */
+    private var restoreHistory = false
+    private var restoreAddByIp = false
     /** Add by IP or the history: the page shows that instead of the list (and device). */
     private val inSubPage: Boolean get() = showingAddByIp || showingHistory
     /** Each opening gets a fresh view model, so its hosts are pinged again. */
@@ -123,11 +129,16 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         selectedDevice = savedInstanceState?.getString(ARG_SELECTED_DEVICE) ?: requestedDevice
+        restoreHistory = savedInstanceState?.getBoolean(STATE_HISTORY) ?: false
+        restoreAddByIp = savedInstanceState?.getBoolean(STATE_ADD_BY_IP) ?: false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(ARG_SELECTED_DEVICE, selectedDevice)
+        // Turning the phone rebuilds the page: what was open over the list stays open.
+        outState.putBoolean(STATE_HISTORY, showingHistory || historyRequested)
+        outState.putBoolean(STATE_ADD_BY_IP, showingAddByIp)
     }
 
     /**
@@ -328,6 +339,15 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (restoreAddByIp) {
+            restoreAddByIp = false
+            setAddByIp(true)
+        }
+        if (restoreHistory) {
+            restoreHistory = false
+            historyAtOnce = true
+            setHistory(true)
+        }
         val restored = childFragmentManager.findFragmentById(R.id.weld_device_pane)
         if (!listDetail) {
             // From before a rotation to a narrower screen: MainActivity reopens it as a page.
@@ -564,11 +584,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
         androidx.compose.runtime.LaunchedEffect(shown) {
             if (shown) {
-                if (animate) {
+                if (animate && !historyAtOnce) {
                     reveal.animateTo(1f, androidx.compose.animation.core.tween((220 * scale).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
                 } else {
                     reveal.snapTo(1f)
                 }
+                historyAtOnce = false
             } else if (animate) {
                 reveal.animateTo(0f, androidx.compose.animation.core.tween((140 * scale).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
             } else {
@@ -638,6 +659,8 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         // Shared with upstream's PairingFragment, so "already asked once" is remembered across both.
         private const val PERMISSION_PREFS = "permission_prefs"
         private const val ARG_SELECTED_DEVICE = "weld_selected_device"
+        private const val STATE_HISTORY = "weld_history_open"
+        private const val STATE_ADD_BY_IP = "weld_add_by_ip_open"
         // WeldDeviceFragment's (and upstream's DeviceFragment's) argument key.
         private const val ARG_DEVICE_ID = "deviceId"
         /** The rail and its margins, taken off the window's width (see WeldBottomNav). */
