@@ -354,7 +354,7 @@ object WeldSearch {
         val actionsLabel = activity.getString(R.string.weld_device_section_actions)
         val featuresLabel = activity.getString(R.string.weld_device_section_features)
         // Actions: the same buttons and menu entries the device page lists.
-        device.loadedPlugins.values.forEach { plugin ->
+        WeldDeviceFragment.actionPlugins(device).forEach { plugin ->
             val buttons = runCatching { plugin.getUiButtons().map { it.name to it.iconRes } }.getOrDefault(emptyList())
             val entries = runCatching { plugin.getUiMenuEntries().map { it.name to WeldDeviceFragment.menuEntryIcon(plugin) } }.getOrDefault(emptyList())
             (buttons + entries).forEach { (name, icon) ->

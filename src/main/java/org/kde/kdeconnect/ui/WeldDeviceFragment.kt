@@ -507,7 +507,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
     @androidx.compose.runtime.Composable
     private fun PairedPage(device: Device, showMessage: (String) -> Unit, arrivals: Int) {
         val activity = requireActivity()
-        val actions = device.loadedPlugins.values.flatMap { plugin ->
+        val actions = actionPlugins(device).flatMap { plugin ->
             plugin.getUiButtons().map { b -> WeldDeviceAction(b.name, b.iconRes) { b.onClick(activity) } } +
                 plugin.getUiMenuEntries().map { e -> WeldDeviceAction(e.name, menuEntryIcon(plugin)) { e.onClick(activity) } }
         }
@@ -638,6 +638,22 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
             WeldDeviceFragment().apply { arguments = android.os.Bundle().apply { putString(ARG_DEVICE_ID, deviceId) } }
 
         fun deviceIdOf(upstream: DeviceFragment): String? = upstream.arguments?.getString(ARG_DEVICE_ID)
+
+        /**
+         * The device's plugins in the order their actions are listed (here and in the search's
+         * results): the everyday ones first - send the clipboard, send files, ping, ring - then
+         * controlling the other device, the drawing tablet last. Any other after them, by name.
+         */
+        fun actionPlugins(device: org.kde.kdeconnect.Device): List<Plugin> =
+            device.loadedPlugins.values.sortedWith(
+                compareBy<Plugin> { ACTION_ORDER.indexOf(it.pluginKey).let { i -> if (i < 0) ACTION_ORDER.size else i } }
+                    .thenBy { it.pluginKey },
+            )
+
+        private val ACTION_ORDER = listOf(
+            "ClipboardPlugin", "SharePlugin", "PingPlugin", "FindRemoteDevicePlugin",
+            "MprisPlugin", "MousePadPlugin", "RunCommandPlugin", "PresenterPlugin", "DigitizerPlugin",
+        )
 
         /** Upstream's menu entries carry no icon; the ones it ships get one by plugin so the list
          * reads evenly (here and in the search's results). */
