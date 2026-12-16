@@ -196,6 +196,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         setTitle(R.string.trusted_networks)
         setSummary(R.string.trusted_networks_desc)
         onPreferenceClickListener = Preference.OnPreferenceClickListener {
+            if (WeldBottomNav.of(activity)?.openSettingsSubPage(WeldTrustedNetworksFragment()) == true) return@OnPreferenceClickListener true // Weld
             activityLauncherWithNetworkRefresh.launch(Intent(context, TrustedNetworksActivity::class.java))
             true
         }

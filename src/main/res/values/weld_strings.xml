@@ -319,6 +319,21 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <!-- Weld: the app's history (messages and events) -->
     <string name="weld_history_line_image">Image</string>
     <string name="weld_history_not_kept">Text not kept</string>
+    <string name="weld_trusted_intro">Your other devices are looked for on whichever network this phone is on. To keep that to Wi-Fi networks you trust, like home or work, turn the switch off: elsewhere, Weld won\'t look for them.</string>
+    <string name="weld_trusted_any_title">Look on any network</string>
+    <string name="weld_trusted_any_on">Devices are looked for everywhere</string>
+    <string name="weld_trusted_any_off">Only on the trusted networks below</string>
+    <string name="weld_trusted_current">This phone is on</string>
+    <string name="weld_trusted_no_wifi">No Wi-Fi network</string>
+    <string name="weld_trusted_trust">Trust</string>
+    <string name="weld_trusted_is_trusted">Trusted</string>
+    <string name="weld_trusted_connected">Connected</string>
+    <string name="weld_trusted_remove">Remove</string>
+    <string name="weld_trusted_removed">%s removed</string>
+    <string name="weld_trusted_empty">None yet. Until one is added, devices aren\'t looked for anywhere.</string>
+    <string name="weld_trusted_location_title">Location access needed</string>
+    <string name="weld_trusted_location_text">Android tells apps the name of the Wi-Fi network only with location access, as network names can reveal where you are. Weld uses it only to check whether the network is a trusted one.</string>
+    <string name="weld_trusted_location_continue">Continue</string>
     <string name="weld_history_type_message">Message</string>
     <string name="weld_history_type_connection">Connection</string>
     <string name="weld_history_type_pairing">Pairing</string>
