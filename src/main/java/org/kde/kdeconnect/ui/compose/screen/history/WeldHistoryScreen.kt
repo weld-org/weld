@@ -908,14 +908,44 @@ private fun SelectableText(text: String, onTap: () -> Unit, modifier: Modifier =
                 view.textSelectHandleRight?.mutate()?.let { it.setTint(handles); view.setTextSelectHandleRight(it) }
             }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) view.lineHeight = lineHeightPx.roundToInt()
-            // A tap (not a long press, nor a tap that ends a selection) closes the pop-up.
-            // (The view drops its selection before the click arrives: whether there was one is
-            // noted as the finger lands - a tap then only clears it.)
+            // A tap (not a long press, nor a tap that ends a selection) closes the pop-up, the
+            // first one included. Told apart here rather than by the view's click: a selectable
+            // view takes focus on its first tap instead of clicking, and taking focus scrolls the
+            // box to bring the tapped spot into view - the text moved and the pop-up stayed. So
+            // such a tap never reaches the view. (Whether there was a selection is noted as the
+            // finger lands: the view drops it before the finger lifts, and that tap only clears it.)
             var hadSelection = false
+            var downX = 0f
+            var downY = 0f
+            var downAt = 0L
+            val slop = android.view.ViewConfiguration.get(view.context).scaledTouchSlop
+            val longPress = android.view.ViewConfiguration.getLongPressTimeout()
             view.setOnTouchListener { _, event ->
-                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) hadSelection = view.hasSelection()
-                false
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        hadSelection = view.hasSelection()
+                        downX = event.x
+                        downY = event.y
+                        downAt = event.eventTime
+                        false
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val tap = !hadSelection && !view.hasSelection() &&
+                            event.eventTime - downAt < longPress &&
+                            kotlin.math.abs(event.x - downX) < slop && kotlin.math.abs(event.y - downY) < slop
+                        if (tap) {
+                            // The view saw the finger land: let it know the gesture is over.
+                            val cancel = android.view.MotionEvent.obtain(event).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+                            view.onTouchEvent(cancel)
+                            cancel.recycle()
+                            onTap()
+                        }
+                        tap
+                    }
+                    else -> false
+                }
             }
+            // Clicks that still come (eg. TalkBack's double tap) close it too.
             view.setOnClickListener { if (!hadSelection && !view.hasSelection()) onTap() }
         },
         modifier = modifier,
