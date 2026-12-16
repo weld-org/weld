@@ -149,9 +149,22 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
             }
         }
     }
+    // A long history isn't all laid out at once: the newest [HISTORY_PAGE], then more on asking.
+    // Back to one page when the filter or search changes, and when the page is left.
+    var limit by remember(kind, query) { androidx.compose.runtime.mutableIntStateOf(HISTORY_PAGE) }
+    val visible = remember(shown, limit) { if (shown.size > limit) shown.take(limit) else shown }
     // Chosen ones the filter or search no longer shows aren't deleted unseen.
-    if (selecting && !shown.containsAll(selected)) selected = selected.intersect(shown.toSet())
-    val days = remember(shown) { shown.groupBy { dayStart(it.time) } }
+    if (selecting && !visible.containsAll(selected)) selected = selected.intersect(visible.toSet())
+    val days = remember(visible) { visible.groupBy { dayStart(it.time) } }
+    // Each row's day, by its key in the list - for the day pinned over the list while scrolling.
+    val dayOfKey = remember(days) {
+        HashMap<Any, Long>().also { map ->
+            days.forEach { (day, entries) ->
+                map["day$day"] = day
+                entries.forEach { map[entryKey(it)] = day }
+            }
+        }
+    }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val anim = rememberHistoryMotion()
@@ -175,6 +188,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         focus.clearFocus()
         selected = emptySet()
         query = ""
+        limit = HISTORY_PAGE
         listState.scrollToItem(0)
     }
 
@@ -223,7 +237,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
             // Each entry an item of its own - only those on screen are built - together drawn as
             // the day's one card: rounded at its first and last.
             entries.forEachIndexed { index, entry ->
-                item(key = "e${entry.time}-${entry.topic}", contentType = "entry") {
+                item(key = entryKey(entry), contentType = "entry") {
                     val radius = 12.dp
                     val shape = RoundedCornerShape(
                         topStart = if (index == 0) radius else 0.dp,
@@ -252,6 +266,17 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
                 }
             }
         }
+        // The older ones, a page at a time.
+        if (shown.size > visible.size) {
+            item(key = "more", contentType = "more") {
+                Box(anim.item(this).fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.TextButton(onClick = { limit += HISTORY_PAGE }) {
+                        val more = minOf(shown.size - visible.size, HISTORY_PAGE)
+                        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.weld_history_show_more, more, more))
+                    }
+                }
+            }
+        }
         // Under it all: how much there is, what it takes on the phone, and for how long it's kept.
         if (WeldMessageLog.entries.isNotEmpty()) {
             item(key = "footer", contentType = "footer") { HistoryFooter() }
@@ -272,6 +297,25 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
             // The newest of what's now shown first.
             scope.launch { listState.scrollToItem(0) }
         }
+    }
+    // The day of what's at the list's top, pinned under the header once its own heading has
+    // scrolled away - pushed up by the next day's heading as it comes, which then takes its place.
+    var barPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val pinned by remember(listState, dayOfKey) {
+        androidx.compose.runtime.derivedStateOf { pinnedDay(listState.layoutInfo, dayOfKey, days.keys.toList(), barPx, density) }
+    }
+    pinned?.let { (day, shift) ->
+        Text(
+            dayLabel(context, day),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(0, headerPx + shift) }
+                .fillMaxWidth()
+                .onSizeChanged { barPx = it.height }
+                .background(pageColor)
+                .padding(start = 20.dp, top = 8.dp, bottom = 8.dp),
+        )
     }
     Column(
         Modifier
@@ -300,9 +344,9 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
                 if (choosing) {
                     SelectionBar(
                         count = selected.size,
-                        allChosen = selected.size == shown.size,
+                        allChosen = selected.size == visible.size,
                         onClose = { selected = emptySet() },
-                        onAll = { selected = if (selected.size == shown.size) emptySet() else shown.toSet() },
+                        onAll = { selected = if (selected.size == visible.size) emptySet() else visible.toSet() },
                         onDelete = {
                             val batch = selected.toList()
                             selected = emptySet()
@@ -350,7 +394,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(10.dp)
-            .offset { androidx.compose.ui.unit.IntOffset(0, headerPx) }
+            .offset { androidx.compose.ui.unit.IntOffset(0, headerPx + (pinned?.let { barPx + it.second } ?: 0)) }
             .drawBehind {
                 val a = shade.value
                 if (a == 0f) return@drawBehind
@@ -384,8 +428,9 @@ private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit)
             Triple(Kind.MESSAGE.name, R.string.weld_history_messages, R.drawable.ic_baseline_info_24),
         ).sortedBy { (value, label, _) -> if (value == null) "" else context.getString(label) }
     }
-    // Symbols: 2 all, 1 the chosen one's, 0 none.
-    val chips: @Composable (symbols: Int) -> Unit = { symbols ->
+    // Symbols: 2 all, 1 the chosen one's, 0 none. [tight]: less room after each label.
+    val tightEnd = with(androidx.compose.ui.platform.LocalDensity.current) { 6.dp.roundToPx() }
+    val chips: @Composable (symbols: Int, tight: Boolean) -> Unit = { symbols, tight ->
         filters.forEach { (value, label, icon) ->
             val chosen = kind == value
             FilterChip(
@@ -396,7 +441,16 @@ private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit)
                 } else {
                     null
                 },
-                label = { Text(stringResource(label), maxLines = 1) },
+                label = {
+                    Text(
+                        stringResource(label),
+                        maxLines = 1,
+                        modifier = if (!tight) Modifier else Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width - tightEnd, placeable.height) { placeable.placeRelative(0, 0) }
+                        },
+                    )
+                },
             )
         }
     }
@@ -404,8 +458,9 @@ private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit)
         val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
         Box(Modifier.horizontalScroll(rememberScrollState())) {
             androidx.compose.ui.layout.SubcomposeLayout { _ ->
-                // Tried in turn until one fits: (symbols, gap).
-                val tries = listOf(2 to 8.dp, 2 to 4.dp, 1 to 4.dp, 0 to 4.dp)
+                // Tried in turn until one fits: (symbols, gap, tight) - every symbol kept as long
+                // as it can be.
+                val tries = listOf(Triple(2, 8.dp, false), Triple(2, 4.dp, false), Triple(2, 4.dp, true), Triple(1, 4.dp, false), Triple(0, 4.dp, false))
                 var placeables = emptyList<androidx.compose.ui.layout.Placeable>()
                 var gap = 0
                 var total = 0
@@ -415,9 +470,9 @@ private fun FilterChips(kind: String?, fill: Boolean, onPick: (String?) -> Unit)
                 val from = chipFit[fitKey] ?: 0
                 for ((index, attempt) in tries.withIndex()) {
                     if (index < from) continue
-                    val (symbols, spacing) = attempt
+                    val (symbols, spacing, tight) = attempt
                     gap = spacing.roundToPx()
-                    placeables = subcompose("chips$index") { chips(symbols) }.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+                    placeables = subcompose("chips$index") { chips(symbols, tight) }.map { it.measure(androidx.compose.ui.unit.Constraints()) }
                     total = placeables.sumOf { it.width } + gap * (placeables.size - 1)
                     if (total <= room) {
                         chipFit[fitKey] = index
@@ -1371,6 +1426,43 @@ private fun SwipeAway(
     }
 }
 
+/** How many entries the history lays out at first, and adds each time more are asked for. */
+private const val HISTORY_PAGE = 50
+
+private fun entryKey(entry: WeldMessageLog.Entry): String = "e${entry.time}-${entry.topic}"
+
+/**
+ * The day to pin over the list, and how far up it's pushed (0 or less, in px): null while the
+ * top day's own heading is still in its place. A heading's text sits 16dp into it, the list 4dp
+ * under the header, the pinned day's text 8dp into its bar - so at 12dp scrolled past, a heading
+ * is exactly where the pinned day would be, and they swap unseen.
+ */
+private fun pinnedDay(
+    info: androidx.compose.foundation.lazy.LazyListLayoutInfo,
+    dayOfKey: Map<Any, Long>,
+    dayList: List<Long>,
+    barPx: Int,
+    density: androidx.compose.ui.unit.Density,
+): Pair<Long, Int>? {
+    val swap = with(density) { 12.dp.roundToPx() }
+    val edge = -with(density) { 4.dp.roundToPx() }
+    val items = info.visibleItemsInfo
+    val topIndex = items.indexOfFirst { it.offset + it.size > edge }
+    if (topIndex < 0) return null
+    val top = items[topIndex]
+    val topIsHeading = (top.key as? String)?.startsWith("day") == true
+    val day: Long = if (topIsHeading && top.offset >= -swap) {
+        // A heading still about in its place: the day above it, if any, is the one pinned.
+        dayList.getOrNull(dayList.indexOf(dayOfKey[top.key] ?: return null) - 1) ?: return null
+    } else {
+        dayOfKey[top.key] ?: items.take(topIndex).lastOrNull { dayOfKey[it.key] != null }?.let { dayOfKey[it.key] } ?: dayList.lastOrNull() ?: return null
+    }
+    // The next day's heading pushes it up as it comes.
+    val next = items.drop(topIndex).firstOrNull { (it.key as? String)?.startsWith("day") == true && dayOfKey[it.key] != day }
+    val shift = next?.let { minOf(0, it.offset + swap - barPx) } ?: 0
+    return day to shift
+}
+
 private fun dayStart(time: Long): Long = Calendar.getInstance().apply {
     timeInMillis = time
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -1396,7 +1488,7 @@ private class HistoryMotion(val on: Boolean, private val scale: Float) {
 
     /** A list item sliding into its new place (eg. when one above goes), when animations are on. */
     fun item(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =
-        if (on) with(scope) { Modifier.animateItem() } else Modifier
+        if (on) with(scope) { Modifier.animateItem(fadeInSpec = androidx.compose.animation.core.tween(ms(220))) } else Modifier
 }
 
 /** The page's [HistoryMotion], read from Settings once for the page and handed down - not by

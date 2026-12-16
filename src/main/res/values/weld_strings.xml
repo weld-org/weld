@@ -447,6 +447,10 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item quantity="other">%d entries</item>
     </plurals>
     <string name="weld_history_no_match">Nothing matches</string>
+    <plurals name="weld_history_show_more">
+        <item quantity="one">Show %d more</item>
+        <item quantity="other">Show %d more</item>
+    </plurals>
     <string name="weld_history_today">Today</string>
     <string name="weld_history_yesterday">Yesterday</string>
     <string name="weld_snackbar_dismiss">Dismiss</string>
