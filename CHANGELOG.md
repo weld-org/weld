@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.37.6-weld.3
+
+### Auto sync
+- Starts with Weld itself (after a reboot, an update, or Android restarting it), whether or not a device is around.
+- One name everywhere: "Auto sync", for the card, the Quick Settings tile and the switch.
+- A long press on the Auto sync card opens its setup at any time; a tap still switches sync.
+- Once paired during setup, "Weld is paired" pops up over Android's settings, and a tap brings you back to where you left setup.
+- The setup sheet slides down on Done and Turn off auto sync, as it does when dragged.
+- A more compact Auto sync page: one-line intro, both methods as rows of one card.
+
+### History
+- Keep it for anything from 5 minutes to a month, set on a slider that also shows the space it takes and clears it.
+- Keep sensitive copies too (off by default): shown as dots, marked sensitive again when copied back.
+- Search finds history entries too (Settings > History, on by default).
+- Each day at a glance with its newest 5 entries and "Show 10 more"; the day stays pinned at the top while scrolling.
+- Entries open in a pop-up; rows say who, what, and which way; the entry's icon copies what it holds.
+- Pictures: a small copy in the list, the full picture on opening; pinch to zoom or bring it out full screen.
+- Opens at once, stays open when the phone is turned, and no longer brings the keyboard back up by itself.
+- The empty entries a computer's picture copies used to leave are gone.
+
+### Devices
+- A device's actions in a fixed order, everyday ones first (Send clipboard, Send files, Send ping, Ring, ...).
+- Add by IP: rows with a network mark, a ping dot, a copy button and an optional nickname; opens and closes like the history.
+- A long press on a device's clipboard button opens its clipboard settings directly.
+- The device-type icon sits on the power button by default.
+- Long-pressing the Quick Settings tile opens a clean Devices page.
+- Unpaired and unreachable devices show their (copyable) name beside the list too.
+
+### Settings
+- Backup: export every setting to a file and import it back. Keys, pairings and history are not included.
+- Trusted networks as a Weld settings page, with Undo on removal.
+- One-line rows with details behind (i); choice lists mark their default; long dialogs show they scroll.
+- "Group devices into sections" also in Sort and filter.
+- Messages stay 4 s by default.
+
+### About
+- Links to Weld's website, source code, issue tracker, releases and changelog, and to the developer's GitHub.
+- The developer's photo shows in release builds too.
+
+### Translations
+- Weld is called Weld in every language, not only English.
+
 ## 1.37.6-weld.2
 
 ### Auto sync, built in
