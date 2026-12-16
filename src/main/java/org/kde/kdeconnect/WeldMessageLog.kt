@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 /**
  * Weld: the app's history - every message it showed (snackbars), and what happened meanwhile
  * (connections, pairing, clipboard shared), so a message missed or gone too soon can be read
- * again. Newest first; kept on disk, at most [MAX_ENTRIES], and as long as Settings say ([KEY_KEEP_DAYS]).
+ * again. Newest first; kept on disk, at most [MAX_ENTRIES], and as long as Settings say ([keepMinutes]).
  *
  * A clipboard event also keeps what was shared ([Entry.detail]: the text; [Entry.media]: a small
  * picture of an image), unless [isContentKept] is off or the copy was marked sensitive, so it can
@@ -40,17 +40,52 @@ object WeldMessageLog {
         val text: String,
         val detail: String? = null,
         val media: String? = null,
+        /** A copy marked sensitive (a password), kept because [isSensitiveKept] was on. */
+        val sensitive: Boolean = false,
     )
 
     private const val FILE = "weld_message_log.json"
     private const val KEY_EMPTY_CLEANED = "weld_history_empty_received_cleaned"
     private const val MAX_ENTRIES = 1000
-    private const val DAY_MS = 24L * 60 * 60 * 1000
-    const val KEY_KEEP_DAYS = "weld_history_days"
+    private const val MINUTE_MS = 60L * 1000
+    /** Before: 1, 7 or 30 (days); read once into [KEY_KEEP_MINUTES] for who had changed it. */
+    private const val KEY_KEEP_DAYS = "weld_history_days"
+    const val KEY_KEEP_MINUTES = "weld_history_keep_minutes"
+    const val DEFAULT_KEEP_MINUTES = 7 * 24 * 60
+    const val MAX_KEEP_MINUTES = 30 * 24 * 60
 
-    /** How long entries are kept (Settings: a day, a week - the default - or a month). */
-    private fun maxAgeMs(context: Context): Long = DAY_MS *
-        (androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_KEEP_DAYS, null)?.toIntOrNull() ?: 7)
+    /** How long entries are kept, in minutes (Settings: 5 minutes to a month; a week unless set). */
+    fun keepMinutes(context: Context): Int {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        if (prefs.contains(KEY_KEEP_MINUTES)) return prefs.getInt(KEY_KEEP_MINUTES, DEFAULT_KEEP_MINUTES).coerceIn(1, MAX_KEEP_MINUTES)
+        return prefs.getString(KEY_KEEP_DAYS, null)?.toIntOrNull()?.let { it * 24 * 60 }?.coerceIn(1, MAX_KEEP_MINUTES) ?: DEFAULT_KEEP_MINUTES
+    }
+
+    /** Keeps the history [minutes] from now on: what's older goes at once. */
+    fun setKeepMinutes(context: Context, minutes: Int) {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putInt(KEY_KEEP_MINUTES, minutes.coerceIn(1, MAX_KEEP_MINUTES)).remove(KEY_KEEP_DAYS).apply()
+        prune(context)
+    }
+
+    private fun maxAgeMs(context: Context): Long = keepMinutes(context) * MINUTE_MS
+
+    /** What the history takes on the phone, in bytes: its list, the pictures kept, the one
+     * copied again from it. Reads the disk: not on the main thread for a large history. */
+    fun sizeBytes(context: Context): Long {
+        val app = context.applicationContext
+        fun File.size(): Long = if (isDirectory) listFiles()?.sumOf { it.size() } ?: 0 else length()
+        return File(app.filesDir, FILE).size() + File(app.filesDir, MEDIA_DIR).size() + copiedDir(app).size()
+    }
+
+    /** [bytes] as a size to read ("3.2 MB"). */
+    fun sizeText(context: Context, bytes: Long): String = android.text.format.Formatter.formatShortFileSize(context, bytes)
+
+    const val KEY_KEEP_SENSITIVE = "weld_history_keep_sensitive"
+
+    /** Whether copies marked sensitive (passwords) keep what was shared too. Off unless chosen. */
+    fun isSensitiveKept(context: Context): Boolean =
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_KEEP_SENSITIVE, false)
     private const val MEDIA_DIR = "weld_history_media"
     private const val MAX_DETAIL_CHARS = 20_000
     /** The small picture's longest side: what the list (and a pop-up, while opening) shows. */
@@ -118,7 +153,7 @@ object WeldMessageLog {
                     runCatching {
                         Entry(
                             o.getLong("t"), Kind.valueOf(o.getString("k")), Topic.valueOf(o.optString("p", "NONE")), o.getString("x"),
-                            o.optString("d").ifEmpty { null }, o.optString("m").ifEmpty { null },
+                            o.optString("d").ifEmpty { null }, o.optString("m").ifEmpty { null }, o.optBoolean("s", false),
                         )
                     }.getOrNull()
                 }
@@ -174,6 +209,8 @@ object WeldMessageLog {
         file: String? = null,
         content: String? = null,
         image: (() -> java.io.InputStream?)? = null,
+        // Marked sensitive (a password): what it was is kept only if Settings say so.
+        sensitive: Boolean = false,
     ) = safely("a clipboard event") {
         val app = context.applicationContext
         val topic = if (sent) Topic.CLIPBOARD_SENT else Topic.CLIPBOARD_RECEIVED
@@ -183,7 +220,8 @@ object WeldMessageLog {
             sent -> app.getString(R.string.weld_log_clipboard_sent, device.name)
             else -> app.getString(R.string.weld_log_clipboard_received, device.name)
         }
-        val keep = isContentKept(app)
+        val keep = isContentKept(app) && (!sensitive || isSensitiveKept(app))
+        val image = image?.takeIf { !sensitive || keep }
         val detail = content?.takeIf { keep && it.isNotEmpty() }?.let {
             if (it.length > MAX_DETAIL_CHARS) it.take(MAX_DETAIL_CHARS) + "…" else it
         }
@@ -196,7 +234,7 @@ object WeldMessageLog {
                 val said = if (media != null && isMadeUpName(file)) {
                     app.getString(if (sent) R.string.weld_log_image_sent else R.string.weld_log_image_received, device.name)
                 } else text
-                main.post { insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, topic, said, media = media?.takeIf { keep })) }
+                main.post { insert(app, Entry(System.currentTimeMillis(), Kind.EVENT, topic, said, media = media?.takeIf { keep }, sensitive = sensitive && media != null && keep)) }
             }
             return@safely
         }
@@ -211,7 +249,7 @@ object WeldMessageLog {
                 entries[0] = last.copy(time = now, text = "$text (${count + 1}×)")
                 save(app)
             } else {
-                insert(app, Entry(now, Kind.EVENT, topic, text, detail))
+                insert(app, Entry(now, Kind.EVENT, topic, text, detail, sensitive = sensitive && detail != null))
             }
         }
     }
@@ -329,11 +367,11 @@ object WeldMessageLog {
         return File(dir, name)
     }
 
-    /** Takes out what's older than [days] (the history now keeping that long). */
-    fun prune(context: Context, days: Int) {
+    /** Takes out what's older than the history now keeps ([keepMinutes]). */
+    fun prune(context: Context) {
         val app = context.applicationContext
         ensureLoaded(app)
-        val cutoff = System.currentTimeMillis() - days * DAY_MS
+        val cutoff = System.currentTimeMillis() - maxAgeMs(app)
         val gone = entries.filter { it.time < cutoff }
         if (gone.isEmpty()) return
         entries.removeAll(gone)
@@ -395,6 +433,17 @@ object WeldMessageLog {
         save(app)
     }
 
+    /** Forgets what sensitive copies (passwords) were, keeping that they were shared. */
+    fun forgetSensitive(context: Context) {
+        val app = context.applicationContext
+        ensureLoaded(app)
+        val gone = entries.filter { it.sensitive }
+        if (gone.isEmpty()) return
+        deleteMedia(app, gone)
+        entries.indices.forEach { i -> entries[i].let { if (it.sensitive) entries[i] = it.copy(detail = null, media = null, sensitive = false) } }
+        save(app)
+    }
+
     private fun deleteMedia(context: Context, gone: List<Entry>) {
         val files = gone.mapNotNull { mediaFile(context, it) }.flatMap { listOf(it, File(it.parentFile, fullName(it.name))) }
         if (files.isNotEmpty()) io.execute { files.forEach { it.delete() } }
@@ -409,6 +458,7 @@ object WeldMessageLog {
                     val o = JSONObject().put("t", it.time).put("k", it.kind.name).put("p", it.topic.name).put("x", it.text)
                     it.detail?.let { d -> o.put("d", d) }
                     it.media?.let { m -> o.put("m", m) }
+                    if (it.sensitive) o.put("s", true)
                     array.put(o)
                 }
                 val file = File(context.filesDir, FILE)

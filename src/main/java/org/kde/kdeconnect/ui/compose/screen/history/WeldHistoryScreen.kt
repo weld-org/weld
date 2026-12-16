@@ -201,7 +201,9 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         if (shown.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    stringResource(if (WeldMessageLog.entries.isEmpty()) R.string.weld_history_empty else R.string.weld_history_no_match),
+                    if (WeldMessageLog.entries.isEmpty()) {
+                        stringResource(R.string.weld_history_empty, org.kde.kdeconnect.ui.WeldHistoryKeep.text(context, WeldMessageLog.keepMinutes(context)))
+                    } else stringResource(R.string.weld_history_no_match),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -249,6 +251,10 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
                     }
                 }
             }
+        }
+        // Under it all: how much there is, what it takes on the phone, and for how long it's kept.
+        if (WeldMessageLog.entries.isNotEmpty()) {
+            item(key = "footer", contentType = "footer") { HistoryFooter() }
         }
     }
     // The header over the list's top: search, the hold toggle and the filters - or, while
@@ -547,7 +553,11 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
             if (entry.detail != null) {
                 // Only its start: the line shows a few dozen characters, and laying out (or
                 // tidying) all of a long copied text for it made opening the page stutter.
-                val preview = remember(entry.detail) { entry.detail.take(PREVIEW_CHARS).replace(WHITESPACE, " ").trim() }
+                // A password kept (Settings > History > Keep sensitive copies): dots here, the text
+                // only once opened.
+                val preview = remember(entry.detail, entry.sensitive) {
+                    if (entry.sensitive) SENSITIVE_DOTS else entry.detail.take(PREVIEW_CHARS).replace(WHITESPACE, " ").trim()
+                }
                 Text(
                     preview,
                     style = MaterialTheme.typography.bodySmall,
@@ -912,6 +922,28 @@ private fun SelectableText(text: String, onTap: () -> Unit, modifier: Modifier =
     )
 }
 
+/** "214 entries · 3.2 MB · kept 1 week", measured again as entries come and go. */
+@Composable
+private fun HistoryFooter() {
+    val context = LocalContext.current
+    val count = WeldMessageLog.entries.size
+    val bytes by androidx.compose.runtime.produceState<Long?>(null, count) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WeldMessageLog.sizeBytes(context) }
+    }
+    val parts = listOfNotNull(
+        context.resources.getQuantityString(R.plurals.weld_history_entries, count, count),
+        bytes?.let { WeldMessageLog.sizeText(context, it) },
+        stringResource(R.string.weld_history_kept_for, org.kde.kdeconnect.ui.WeldHistoryKeep.text(context, WeldMessageLog.keepMinutes(context))),
+    )
+    Text(
+        parts.joinToString("  ·  "),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
+    )
+}
+
 /** An entry's icon and its colour, by what it's about. */
 @Composable
 private fun topicMark(topic: Topic): Pair<Int, androidx.compose.ui.graphics.Color> {
@@ -1124,7 +1156,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCodeBackgrounds
  * history's small copy), else the entry's own line. */
 private fun copyEntry(context: android.content.Context, entry: WeldMessageLog.Entry) {
     val detail = entry.detail
-    if (detail != null) return copyAgain(context, detail)
+    if (detail != null) return copyAgain(context, detail, sensitive = entry.sensitive)
     // The whole picture, as it was shared (older entries: their small one).
     val picture = WeldMessageLog.fullMediaFile(context, entry) ?: WeldMessageLog.mediaFile(context, entry)?.takeIf { it.exists() }
     if (picture != null) {
@@ -1144,9 +1176,12 @@ private fun copyEntry(context: android.content.Context, entry: WeldMessageLog.En
 }
 
 /** Puts [text] on the clipboard again (and so, with sync on, on the devices too). */
-private fun copyAgain(context: android.content.Context, text: String) {
+private fun copyAgain(context: android.content.Context, text: String, sensitive: Boolean = false) {
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
-    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, text))
+    val clip = android.content.ClipData.newPlainText(null, text)
+    // A password copied again is marked sensitive again: keyboards and Android's preview hide it.
+    if (sensitive) clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    clipboard.setPrimaryClip(clip)
     // Android 13 and later say it themselves.
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
         android.widget.Toast.makeText(context, R.string.weld_history_copied, android.widget.Toast.LENGTH_SHORT).show()
@@ -1158,6 +1193,7 @@ private const val ALL_KINDS = "all"
 
 
 /** How much of a shared text its one-line preview is made from. */
+private const val SENSITIVE_DOTS = "••••••••"
 private const val PREVIEW_CHARS = 300
 private val WHITESPACE = Regex("""\s+""")
 

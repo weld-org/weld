@@ -334,29 +334,28 @@ object WeldSettings {
             fullDescription = context.getString(R.string.settings_sync_card_tucks_info)
         }
         val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, spacing, typeIcon, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
+        // Passwords and other copies apps mark sensitive kept too - off unless chosen; turned off,
+        // the ones kept go. Only means something while what was shared is kept.
+        val keepSensitive = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
+            key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_SENSITIVE
+            setDefaultValue(false)
+            setTitle(R.string.settings_history_sensitive_title)
+            setSummary(R.string.settings_history_sensitive_summary)
+            fullDescription = context.getString(R.string.settings_history_sensitive_info)
+            isEnabled = org.kde.kdeconnect.WeldMessageLog.isContentKept(context)
+            setOnPreferenceChangeListener { _, newValue ->
+                if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetSensitive(context)
+                true
+            }
+        }
         return buildList {
             // The phone-wide clipboard options (each device's Clipboard settings link to Auto sync).
             (fragment as? androidx.preference.PreferenceFragmentCompat)?.let { prefs ->
                 addAll(org.kde.kdeconnect.plugins.clipboard.ClipboardGlobalSettings.preferences(prefs).map { Group.CLIPBOARD to it })
             }
-            // How long the history goes back: a shorter time takes what's older out at once.
-            add(Group.HISTORY to androidx.preference.ListPreference(context).apply {
-                key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_DAYS
-                setDefaultValue("7")
-                setTitle(R.string.settings_history_days_title)
-                setDialogTitle(R.string.settings_history_days_title)
-                entries = arrayOf(
-                    context.getString(R.string.settings_history_days_1),
-                    context.getString(R.string.settings_history_days_7),
-                    context.getString(R.string.settings_history_days_30),
-                )
-                entryValues = arrayOf("1", "7", "30")
-                markDefaultChoice(this, "7")
-                setOnPreferenceChangeListener { _, newValue ->
-                    org.kde.kdeconnect.WeldMessageLog.prune(context, (newValue as String).toInt())
-                    true
-                }
-            })
+            // How long the history goes back (a shorter time takes what's older out at once), what
+            // it takes on the phone, and clearing it: one row, one dialog.
+            add(Group.HISTORY to WeldHistoryKeep.preference(context))
             // What was shared, readable again in the history; turned off, what's kept goes too.
             add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_CONTENT
@@ -366,9 +365,11 @@ object WeldSettings {
                 fullDescription = context.getString(R.string.settings_history_content_info)
                 setOnPreferenceChangeListener { _, newValue ->
                     if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetContent(context)
+                    keepSensitive.isEnabled = newValue as Boolean
                     true
                 }
             })
+            add(Group.HISTORY to keepSensitive)
             // The app's search going through the history too.
             add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 key = KEY_SEARCH_HISTORY

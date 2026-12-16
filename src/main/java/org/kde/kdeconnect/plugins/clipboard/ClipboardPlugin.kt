@@ -141,9 +141,10 @@ class ClipboardPlugin : Plugin() {
             // Weld: with auto sync off for this device, only what the user sends on purpose.
             if (!autoSyncHere() && !ClipboardListener.instance(context).isManualChange) return
             propagateClipboard(content)
-            // A copy marked sensitive (a password) is shared, but not kept in the history.
+            // A copy marked sensitive (a password) is shared, but kept in the history only if
+            // Settings > History say so.
             val sensitive = contentType == ClipboardListener.ClipboardContentType.Password
-            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true, content = content.takeUnless { sensitive })
+            org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = true, content = content, sensitive = sensitive)
         }
 
         override fun clipboardFileChanged(file: java.io.File, filename: String, contentType: ClipboardListener.ClipboardContentType) {
@@ -161,7 +162,8 @@ class ClipboardPlugin : Plugin() {
             val sensitive = contentType == ClipboardListener.ClipboardContentType.Password
             org.kde.kdeconnect.WeldMessageLog.clipboard(
                 context, device, sent = true, file = filename,
-                image = if (sensitive) null else ({ java.io.FileInputStream(file) }),
+                image = { java.io.FileInputStream(file) },
+                sensitive = sensitive,
             )
         }
     }

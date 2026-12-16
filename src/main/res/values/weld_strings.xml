@@ -352,7 +352,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="settings_search_history_summary">What was shared, in the app\'s search</string>
     <string name="settings_search_history_info">The search button also finds what\'s in the history: texts shared, events and messages. A result opens it there.</string>
     <string name="weld_search_group_history">History</string>
-    <string name="settings_history_content_info">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) are never kept. Turning this off erases what was kept.</string>
+    <string name="settings_history_content_info">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) aren\'t kept unless Keep sensitive copies is on. Turning this off erases what was kept.</string>
     <string name="weld_log_image_sent">Image sent to %1$s</string>
     <string name="weld_log_image_received">Image received from %1$s</string>
     <string name="weld_history_clipboard">Clipboard</string>
@@ -367,9 +367,30 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="settings_type_icon_off">Off</string>
     <string name="weld_settings_group_history">History</string>
     <string name="settings_history_days_title">Keep history for</string>
-    <string name="settings_history_days_1">A day</string>
-    <string name="settings_history_days_7">A week</string>
-    <string name="settings_history_days_30">A month</string>
+    <string name="settings_history_keep_summary">%1$s · %2$s</string>
+    <string name="settings_history_size">The history takes %s</string>
+    <string name="settings_history_size_empty">The history is empty</string>
+    <string name="settings_history_size_measuring">Measuring…</string>
+    <string name="weld_duration_month">1 month</string>
+    <plurals name="weld_duration_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="weld_duration_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="weld_duration_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="weld_duration_weeks">
+        <item quantity="one">%d week</item>
+        <item quantity="other">%d weeks</item>
+    </plurals>
+    <string name="settings_history_sensitive_title">Keep sensitive copies</string>
+    <string name="settings_history_sensitive_summary">Passwords and the like too</string>
+    <string name="settings_history_sensitive_info">Copies an app marks as sensitive (passwords, codes) are shared as usual, but what they were isn\'t kept in the history: their rows only say something was shared. Turned on, they\'re kept like any other copy, hidden behind dots in the list until opened. Turning this off erases the ones kept.</string>
     <string name="weld_history_hold_label">Don\'t share what\'s copied here</string>
     <string name="weld_history_hold_on">What you copy here stays on this phone</string>
     <string name="weld_history_hold_off">What you copy here is shared again</string>
@@ -391,7 +412,12 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_search">Search history</string>
     <string name="weld_history_clear">Clear history</string>
     <string name="weld_history_clear_confirm">Clear the whole history?</string>
-    <string name="weld_history_empty">Nothing here yet. Messages the app shows, and connections, pairing and clipboard sharing, are kept here for 7 days.</string>
+    <string name="weld_history_empty">Nothing here yet. Messages the app shows, and connections, pairing and clipboard sharing, are kept here for %s.</string>
+    <string name="weld_history_kept_for">kept %s</string>
+    <plurals name="weld_history_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
     <string name="weld_history_no_match">Nothing matches</string>
     <string name="weld_history_today">Today</string>
     <string name="weld_history_yesterday">Yesterday</string>
