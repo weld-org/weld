@@ -569,7 +569,19 @@ private fun ShizukuSetupSheet(onDismiss: () -> Unit, onTurnOff: () -> Unit) {
             delay(1000)
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val animate = remember { WeldSettings.isAnimationsEnabled(context) }
+    var closing by remember { mutableStateOf(false) }
+    // Its buttons close it as a drag down or Back does: sliding away first (unless animations
+    // are off), then gone. Dropped from the page at once, it just vanished.
+    val close = { then: () -> Unit ->
+        if (!closing) {
+            closing = true
+            if (animate) scope.launch { sheetState.hide() }.invokeOnCompletion { then() } else then()
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
             Text(stringResource(R.string.weld_shizuku_setup_title), style = MaterialTheme.typography.titleLarge)
             Text(
@@ -580,9 +592,9 @@ private fun ShizukuSetupSheet(onDismiss: () -> Unit, onTurnOff: () -> Unit) {
             )
             ShizukuSetupGuide()
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onTurnOff) { Text(stringResource(R.string.weld_shizuku_turn_off)) }
+                TextButton(onClick = { close(onTurnOff) }) { Text(stringResource(R.string.weld_shizuku_turn_off)) }
                 if (complete) {
-                    Button(onClick = onDismiss, modifier = Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.weld_shizuku_done)) }
+                    Button(onClick = { close(onDismiss) }, modifier = Modifier.padding(start = 8.dp)) { Text(stringResource(R.string.weld_shizuku_done)) }
                 }
             }
         }
