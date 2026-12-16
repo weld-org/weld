@@ -279,13 +279,12 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
-    /** The developer's photo if the app ships one (res/drawable/weld_developer_photo), otherwise
-     * their initial on the accent colour. Looked up by name so the photo stays optional. */
+    /** The developer's photo (res/drawable-nodpi/weld_developer_photo), otherwise their initial
+     * on the accent colour. Named directly: looked up by name, release builds' resource
+     * shrinking took it out as unused. */
     @Composable
     private fun Avatar(name: String) {
-        val context = requireContext()
-        @Suppress("DiscouragedApi")
-        val photo = remember { context.resources.getIdentifier("weld_developer_photo", "drawable", context.packageName) }
+        val photo = R.drawable.weld_developer_photo
         Box(
             Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
