@@ -87,8 +87,11 @@ class ClipboardPlugin : Plugin() {
                     return true
                 }
                 WeldClipboardFiles.receiveAsync(context, np) { uri, name, fingerprint ->
-                    org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, file = name, image = { context.contentResolver.openInputStream(uri) })
-                    ClipboardListener.instance(context).setFile(uri, name, fingerprint)
+                    // In the history only once written: a PC sends the same picture twice when its
+                    // clipboard changes hands (eg. Spectacle's copy, then Klipper's ~2 s later).
+                    ClipboardListener.instance(context).setFile(uri, name, fingerprint) {
+                        org.kde.kdeconnect.WeldMessageLog.clipboard(context, device, sent = false, file = name, image = { context.contentResolver.openInputStream(uri) })
+                    }
                 }
                 return true
             }

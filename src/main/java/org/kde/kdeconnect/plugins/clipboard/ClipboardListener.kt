@@ -433,7 +433,8 @@ class ClipboardListener {
     }
 
     /** Weld: puts a file a PC sent on the clipboard (experimental, see [WeldClipboardFiles]). */
-    fun setFile(uri: android.net.Uri, filename: String, fingerprint: String) {
+    /** [onWritten] runs (on the main thread) only when the file is actually put on the clipboard. */
+    fun setFile(uri: android.net.Uri, filename: String, fingerprint: String, onWritten: () -> Unit = {}) {
         mainHandler.post {
             if (!this::cm.isInitialized) return@post
             // The same file again while it's still on the clipboard: a PC re-sends a copy when its
@@ -451,6 +452,7 @@ class ClipboardListener {
             lastOwnWriteAt = SystemClock.elapsedRealtime()
             Log.d(TAG, "setFile: writing a file from a PC to the clipboard")
             cm.setPrimaryClip(markedAsOwn(ClipData.newUri(context.contentResolver, filename, uri)))
+            onWritten()
         }
     }
 
