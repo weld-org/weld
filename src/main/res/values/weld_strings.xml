@@ -319,6 +319,18 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <!-- Weld: the app's history (messages and events) -->
     <string name="weld_history_line_image">Image</string>
     <string name="weld_history_not_kept">Text not kept</string>
+    <string name="weld_settings_group_backup">Backup</string>
+    <string name="weld_backup_export_title">Export settings</string>
+    <string name="weld_backup_export_summary">Into a file, to bring back later or on another phone</string>
+    <string name="weld_backup_import_title">Import settings</string>
+    <string name="weld_backup_import_summary">From a file exported before</string>
+    <string name="weld_backup_exported">Settings exported</string>
+    <string name="weld_backup_export_failed">Couldn\'t export the settings</string>
+    <string name="weld_backup_not_settings">That file isn\'t Weld\'s settings</string>
+    <string name="weld_backup_import_failed">Couldn\'t import the settings</string>
+    <string name="weld_backup_import_confirm_title">Import these settings?</string>
+    <string name="weld_backup_import_confirm">Exported from %s. They replace all of this phone\'s settings, and Weld starts again.\n\nPairings, this phone\'s name and the history stay as they are.</string>
+    <string name="weld_backup_import_action">Import</string>
     <string name="weld_trusted_intro">Your other devices are looked for on whichever network this phone is on. To keep that to Wi-Fi networks you trust, like home or work, turn the switch off: elsewhere, Weld won\'t look for them.</string>
     <string name="weld_trusted_any_title">Look on any network</string>
     <string name="weld_trusted_any_on">Devices are looked for everywhere</string>

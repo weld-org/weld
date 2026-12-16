@@ -201,6 +201,7 @@ object WeldSettings {
         APPEARANCE(R.string.weld_settings_group_appearance),
         DEVICES_PAGE(R.string.weld_settings_group_devices_page),
         HISTORY(R.string.weld_settings_group_history),
+        BACKUP(R.string.weld_settings_group_backup),
         HELP(R.string.weld_settings_group_help),
         // Whatever upstream adds that isn't sorted in below yet.
         MORE(R.string.weld_settings_group_more),
@@ -379,6 +380,8 @@ object WeldSettings {
                 fullDescription = context.getString(R.string.settings_search_history_info)
             })
             addAll(devicesPage)
+            // Every setting into a file, and back.
+            addAll(WeldSettingsBackup.preferences(context).map { Group.BACKUP to it })
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
                 add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
