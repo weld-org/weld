@@ -922,6 +922,15 @@ class ClipboardListener {
             return _instance ?: ClipboardListener(context).also { _instance = it }
         }
 
+        /**
+         * Weld: called each time Weld's process starts (after a reboot, an update, or Android
+         * restarting it), so auto sync is up before any device connects rather than only once
+         * the first one's Clipboard plugin loads.
+         */
+        fun startIfAutoSyncOn(context: Context) {
+            if (isShizukuSyncPreferenceEnabled(context)) instance(context)
+        }
+
         fun detectContentType(clip: ClipData?): ClipboardContentType {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
                 return ClipboardContentType.Text
