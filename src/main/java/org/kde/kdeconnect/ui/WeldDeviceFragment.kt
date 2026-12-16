@@ -115,6 +115,12 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
 
     /** The feature whose settings are open over the page (see [openFeatureSettings]), if any. */
     private var openFeature: String? = null
+    /** The feature's settings were what this page was opened for (the clipboard button's long
+     * press on the Devices list): back goes straight back to the list, not to the device's page
+     * the user never meant to visit. */
+    private var featureFromList = false
+    /** Shown before: settings asked for now open over a page already there, not as it arrives. */
+    private var resumedBefore = false
     /** The toolbar's title before they opened, given back when they close. */
     private var titleBeforeFeature: CharSequence? = null
 
@@ -147,6 +153,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         super.onCreate(savedInstanceState)
         openFeature = savedInstanceState?.getString(STATE_OPEN_FEATURE)
         titleBeforeFeature = savedInstanceState?.getCharSequence(STATE_TITLE_BEFORE_FEATURE)
+        featureFromList = savedInstanceState?.getBoolean(STATE_FEATURE_FROM_LIST) ?: false
         // A feature's settings, shown over the page: on the page's own background (the container
         // is see-through, so the page shows again as they leave) and clear of the bottom bar.
         // A page opened from within a feature's settings (Shizuku's, from Clipboard's): the two
@@ -180,6 +187,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_OPEN_FEATURE, openFeature)
         outState.putCharSequence(STATE_TITLE_BEFORE_FEATURE, titleBeforeFeature)
+        outState.putBoolean(STATE_FEATURE_FROM_LIST, featureFromList)
     }
 
     /**
@@ -187,22 +195,26 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
      * bottom bar (or rail) stays: back and the toolbar arrow return to the device (see
      * [handleWeldBack]). Its settings while the device is away too (Device.getPluginForSettings).
      */
-    private fun openFeatureSettings(pluginKey: String) {
+    private fun openFeatureSettings(pluginKey: String, arriving: Boolean = false) {
         val device = device ?: return
         if (childFragmentManager.isStateSaved) return
         val settings = device.getPluginForSettings(pluginKey)?.getSettingsFragment(requireActivity()) ?: return
         if (openFeature == null) titleBeforeFeature = (activity as? AppCompatActivity)?.supportActionBar?.title
         openFeature = pluginKey
         showFeatureTitle()
-        childFragmentManager.beginTransaction().apply {
-            WeldBottomNav.subPageAnimations(requireContext())?.let { (enter, exit) -> setCustomAnimations(enter, exit, enter, exit) }
+        val transaction = childFragmentManager.beginTransaction().apply {
+            // Arriving with the page: already in place, the page and its settings coming in as
+            // one - not the device's page first, then the settings over it in a second move.
+            if (!arriving) WeldBottomNav.subPageAnimations(requireContext())?.let { (enter, exit) -> setCustomAnimations(enter, exit, enter, exit) }
             replace(R.id.weld_feature_settings, settings)
-        }.commit()
+        }
+        if (arriving) transaction.commitNow() else transaction.commit()
         featureSettingsChanged()
     }
 
     private fun closeFeatureSettings() {
         openFeature = null
+        featureFromList = false
         // See-through again, so closing fades back to the page (see the back stack listener).
         view?.findViewById<View>(R.id.weld_feature_settings)?.background = null
         // Closing from a page within the settings (Shizuku's) closes both.
@@ -245,6 +257,12 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         // A page opened from the feature's settings (Shizuku's) goes back to them first.
         if (childFragmentManager.backStackEntryCount > 0 && !childFragmentManager.isStateSaved) {
             childFragmentManager.popBackStack()
+            return true
+        }
+        // Opened from the list for its settings alone: back to the list.
+        if (featureFromList && !embedded) {
+            featureFromList = false
+            (activity as? MainActivity)?.onDeviceSelected(null)
             return true
         }
         closeFeatureSettings()
@@ -313,6 +331,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         refresh()
         shown += this
         takePendingFeatureSettings()
+        resumedBefore = true
     }
 
     override fun onPause() {
@@ -325,7 +344,13 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         val (id, key) = pendingFeatureSettings ?: return
         if (id != deviceId) return
         pendingFeatureSettings = null
-        if (openFeature != key && device?.supportedPlugins?.contains(key) == true) openFeatureSettings(key)
+        if (openFeature != key && device?.supportedPlugins?.contains(key) == true) {
+            // A page of its own opened for these settings (not one beside the list, nor one
+            // already showing).
+            val arriving = !resumedBefore && !embedded
+            openFeatureSettings(key, arriving)
+            featureFromList = arriving
+        }
     }
 
     override fun onDestroyView() {
@@ -605,6 +630,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
         private const val ARG_DEVICE_ID = "deviceId"
         private const val STATE_OPEN_FEATURE = "weld_open_feature"
         private const val STATE_TITLE_BEFORE_FEATURE = "weld_title_before_feature"
+        private const val STATE_FEATURE_FROM_LIST = "weld_feature_from_list"
 
         fun from(upstream: DeviceFragment): WeldDeviceFragment = WeldDeviceFragment().apply { arguments = upstream.arguments }
 

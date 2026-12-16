@@ -101,7 +101,7 @@ object WeldSettings {
 
     fun deviceTypeIcon(context: Context): TypeIcon =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_TYPE_ICON, null)
-            ?.let { runCatching { TypeIcon.valueOf(it) }.getOrNull() } ?: TypeIcon.LINED_UP
+            ?.let { runCatching { TypeIcon.valueOf(it) }.getOrNull() } ?: TypeIcon.BADGE
 
     fun isDeviceListSpacious(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_LIST_SPACING, SPACING_SPACIOUS) != SPACING_COMPACT
@@ -279,7 +279,7 @@ object WeldSettings {
         }
         val typeIcon = androidx.preference.ListPreference(context).apply {
             key = KEY_TYPE_ICON
-            setDefaultValue(TypeIcon.LINED_UP.name)
+            setDefaultValue(TypeIcon.BADGE.name)
             setTitle(R.string.settings_type_icon_title)
             setDialogTitle(R.string.settings_type_icon_title)
             entries = arrayOf(
@@ -290,7 +290,7 @@ object WeldSettings {
                 context.getString(R.string.settings_type_icon_off),
             )
             entryValues = TypeIcon.entries.map { it.name }.toTypedArray()
-            markDefaultChoice(this, TypeIcon.LINED_UP.name)
+            markDefaultChoice(this, TypeIcon.BADGE.name)
         }
         val showAddress = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SHOW_ADDRESS
