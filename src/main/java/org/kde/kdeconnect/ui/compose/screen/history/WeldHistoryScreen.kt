@@ -877,7 +877,9 @@ private fun EntryDialog(
                                 FullScreenButton(onClick = { fullScreen = true }, modifier = Modifier.align(Alignment.TopEnd))
                             }
                         }
-                        val body = entry.detail ?: entry.text.takeIf { line.device == null && entry.media == null }
+                        val body = entry.detail
+                            ?: entry.text.takeIf { line.device == null && entry.media == null }
+                            ?: boxedLabel(entry, line)?.replaceFirstChar { it.titlecase() }
                         body?.let {
                             // What was shared, in a box of its own: where it starts and ends is
                             // plain to see (an address, a stray space), apart from the pop-up's words.
@@ -1115,7 +1117,11 @@ private fun EntryDialogTitle(entry: WeldMessageLog.Entry, line: EntryLine) {
         Text(
             remember(entry.time) {
                 DateUtils.formatDateTime(context, entry.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
-            } + (if (line.device != null) line.label?.takeUnless { entry.media != null && line.isImage }?.let { "  ·  $it" } ?: "" else ""),
+            } + (
+                if (line.device != null && boxedLabel(entry, line) == null) {
+                    line.label?.takeUnless { entry.media != null && line.isImage }?.let { "  ·  $it" } ?: ""
+                } else ""
+            ),
             style = MaterialTheme.typography.labelMedium,
             color = colors.onSurfaceVariant,
             maxLines = 2,
@@ -1123,6 +1129,14 @@ private fun EntryDialogTitle(entry: WeldMessageLog.Entry, line: EntryLine) {
         )
     }
 }
+
+/**
+ * What happened, for an entry about a device that holds nothing shared (a connection, a pairing,
+ * a file without a picture): in the pop-up's box, as a message's own text is, rather than
+ * squeezed after the date - a pairing error's reason can run long.
+ */
+private fun boxedLabel(entry: WeldMessageLog.Entry, line: EntryLine): String? =
+    line.label.takeIf { line.device != null && entry.detail == null && entry.media == null }
 
 /**
  * An entry's line taken apart, from the words it was logged with (in this language): the
