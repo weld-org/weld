@@ -186,8 +186,10 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     // at the top, nothing searched or chosen.
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.runtime.LaunchedEffect(onScreen) {
+        // Shown again: never with the keyboard up from a search left typed in (the field would
+        // otherwise take its focus back, keyboard and all).
+        focus.clearFocus(force = true)
         if (onScreen) return@LaunchedEffect
-        focus.clearFocus()
         selected = emptySet()
         query = ""
         perDay = emptyMap()
