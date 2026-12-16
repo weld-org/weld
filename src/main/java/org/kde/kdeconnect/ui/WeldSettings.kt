@@ -387,29 +387,34 @@ object WeldSettings {
             addAll(WeldSettingsBackup.preferences(context).map { Group.BACKUP to it })
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
+                // Moves the bar's search button: greyed out while there is none (by hand, as for
+                // the animation speed below).
+                val draggable = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
+                    key = KEY_SEARCH_DRAGGABLE
+                    setDefaultValue(true)
+                    setTitle(R.string.settings_search_draggable_title)
+                    setSummary(R.string.settings_search_draggable_summary)
+                    fullDescription = context.getString(R.string.settings_search_draggable_info)
+                    isEnabled = isSearchInBar(context)
+                    setOnPreferenceChangeListener { _, _ ->
+                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
+                        true
+                    }
+                }
                 add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_SEARCH_IN_BAR
                     setDefaultValue(false)
                     setTitle(R.string.settings_search_in_bar_title)
                     setSummary(R.string.settings_search_in_bar_summary)
                     fullDescription = context.getString(R.string.settings_search_in_bar_info)
-                    setOnPreferenceChangeListener { _, _ ->
+                    setOnPreferenceChangeListener { _, newValue ->
+                        draggable.isEnabled = newValue as Boolean
                         // After the value is saved, so the bar reads the new one.
                         fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
                         true
                     }
                 })
-                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-                    key = KEY_SEARCH_DRAGGABLE
-                    setDefaultValue(true)
-                    setTitle(R.string.settings_search_draggable_title)
-                    setSummary(R.string.settings_search_draggable_summary)
-                    fullDescription = context.getString(R.string.settings_search_draggable_info)
-                    setOnPreferenceChangeListener { _, _ ->
-                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
-                        true
-                    }
-                })
+                add(Group.APPEARANCE to draggable)
                 add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_RAIL_ON_RIGHT
                     setDefaultValue(false)

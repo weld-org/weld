@@ -100,6 +100,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -421,30 +422,44 @@ private fun AutoClipboardSyncTile(onChanged: () -> Unit, modifier: Modifier = Mo
         status = ShizukuSettingsFragment.statusTextAndColor(context)
         onChanged()
     }
-    Surface(
-        checked = on,
-        // Until Shizuku is set up, the tile leads to the setup guide instead of just going red:
-        // turning on still turns on (so sync starts by itself once the steps are done), while
-        // tapping it while on-but-stuck opens the guide, which has its own "turn off".
-        onCheckedChange = { enabled ->
-            val ready = isShizukuSetupComplete(context)
-            when {
-                enabled -> {
-                    setSync(true)
-                    if (!ready) showGuide = true
-                }
-                !ready -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    showGuide = true
-                }
-                else -> setSync(false)
+    // Until Shizuku is set up, the tile leads to the setup guide instead of just going red:
+    // turning on still turns on (so sync starts by itself once the steps are done), while
+    // tapping it while on-but-stuck opens the guide, which has its own "turn off". A long
+    // press opens the guide whatever the state.
+    val toggle = {
+        val enabled = !on
+        val ready = isShizukuSetupComplete(context)
+        when {
+            enabled -> {
+                setSync(true)
+                if (!ready) showGuide = true
             }
-        },
+            !ready -> {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                showGuide = true
+            }
+            else -> setSync(false)
+        }
+    }
+    Surface(
         shape = RoundedCornerShape(28.dp),
         color = container,
         contentColor = content,
-        interactionSource = tileInteraction,
-        modifier = modifier.fillMaxWidth().pressScale(tileInteraction, pressedScale = 0.97f).weldShadow(RoundedCornerShape(28.dp)) { tileElevation },
+        modifier = modifier.fillMaxWidth().pressScale(tileInteraction, pressedScale = 0.97f).weldShadow(RoundedCornerShape(28.dp)) { tileElevation }
+            .clip(RoundedCornerShape(28.dp))
+            .combinedClickable(
+                interactionSource = tileInteraction,
+                indication = androidx.compose.material3.ripple(),
+                role = androidx.compose.ui.semantics.Role.Switch,
+                onClick = toggle,
+                // The setup sheet at any time, not only while sync can't work yet.
+                onLongClickLabel = stringResource(R.string.weld_shizuku_setup_title),
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    showGuide = true
+                },
+            )
+            .semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 64.dp)
