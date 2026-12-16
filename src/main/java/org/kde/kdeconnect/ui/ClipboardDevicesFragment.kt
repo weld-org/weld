@@ -344,9 +344,14 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             setAddByIp(true)
         }
         if (restoreHistory) {
+            // Shown from the page's very first frame - not built unseen first, as when opened:
+            // meanwhile the Devices page showed, a flash between the two orientations.
             restoreHistory = false
             historyAtOnce = true
-            setHistory(true)
+            historyRequested = true
+            historyMounted = true
+            showingHistory = true
+            historyChanged()
         }
         val restored = childFragmentManager.findFragmentById(R.id.weld_device_pane)
         if (!listDetail) {
@@ -575,7 +580,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         // Read on each open (the layer is kept between visits): the setting may have changed.
         val animate = WeldSettings.isAnimationsEnabled(context)
         val scale = WeldSettings.animationScale(context)
-        val reveal = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+        val reveal = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (historyAtOnce) 1f else 0f) }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             // The frame that builds it, then one more: anything started now plays in full.
             androidx.compose.runtime.withFrameNanos { }
