@@ -97,6 +97,8 @@ JDK 21 and the Android SDK command-line tools; no Android Studio needed.
 
 Weld is built on [KDE Connect](https://invent.kde.org/network/kdeconnect-android) and owes its foundations to the KDE Connect project and contributors. It's an independent project, **not affiliated with or endorsed by KDE e.V.**; please report Weld issues [here](https://github.com/weld-org/weld/issues), not to KDE.
 
+Made by Marco: [marcocastellani.dev](https://marcocastellani.dev) · [GitHub](https://github.com/markcst).
+
 Licensed, like KDE Connect, under the [GNU GPL v2 or v3](COPYING).
 
-[website]: https://marcocastellani.dev
+[website]: https://weld-org.github.io/weld
