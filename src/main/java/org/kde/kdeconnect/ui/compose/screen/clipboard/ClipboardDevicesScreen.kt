@@ -192,6 +192,8 @@ fun ClipboardDevicesPageContent(
     var syncTick by remember { mutableIntStateOf(0) }
     // Sort, filter and pins (kept across launches).
     var options by remember { mutableStateOf(DeviceListOptions.load(context)) }
+    // Settings' "Group devices into sections", also switched from the Sort and filter sheet.
+    var sections by remember { mutableStateOf(WeldSettings.isDeviceSectionsShown(context)) }
     // The device list, wherever the page puts it (below the sync tile, or beside it).
     val listTools: @Composable () -> Unit = {
         DeviceListTools(customized = !options.isDefault, onOpenOptions = onOpenOptions, onAddByIp = onAddByIp)
@@ -211,7 +213,7 @@ fun ClipboardDevicesPageContent(
             fromBottom = fromBottom,
             externalRefreshKey = syncTick,
             options = options,
-            sections = remember { WeldSettings.isDeviceSectionsShown(context) },
+            sections = sections,
             spacious = remember { WeldSettings.isDeviceListSpacious(context) },
             onTogglePin = { device ->
                 val pinning = device.deviceId !in options.pinned
@@ -279,6 +281,11 @@ fun ClipboardDevicesPageContent(
                     onOptionsChanged(it)
                 },
                 onDismiss = onCloseOptions,
+                sections = sections,
+                onSectionsChange = {
+                    sections = it
+                    WeldSettings.setDeviceSectionsShown(context, it)
+                },
             )
         }
     }

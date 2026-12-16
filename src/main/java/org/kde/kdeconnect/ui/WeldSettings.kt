@@ -112,6 +112,9 @@ object WeldSettings {
     fun isDeviceSectionsShown(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_SECTIONS, true)
 
+    fun setDeviceSectionsShown(context: Context, shown: Boolean) =
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(KEY_SECTIONS, shown).apply()
+
     /** Page transitions between Weld's pages (see WeldBottomNav.animate). */
     fun isAnimationsEnabled(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_ANIMATIONS, true)

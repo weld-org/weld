@@ -8,6 +8,7 @@ package org.kde.kdeconnect.ui.compose.screen.clipboard
 
 import android.content.Context
 import org.kde.kdeconnect.ui.compose.components.weldShadow
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -189,7 +192,14 @@ data class DeviceListOptions(
 /** Sort and filter, in a bottom sheet from the toolbar's filter button. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DeviceListOptionsSheet(options: DeviceListOptions, onChange: (DeviceListOptions) -> Unit, onDismiss: () -> Unit) {
+fun DeviceListOptionsSheet(
+    options: DeviceListOptions,
+    onChange: (DeviceListOptions) -> Unit,
+    onDismiss: () -> Unit,
+    // Settings' "Group devices into sections", here too to switch it at hand.
+    sections: Boolean,
+    onSectionsChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
@@ -250,6 +260,25 @@ fun DeviceListOptionsSheet(options: DeviceListOptions, onChange: (DeviceListOpti
                         onChange(options.copy(hidden = if (shown) options.hidden + group else options.hidden - group))
                     }
                 }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSectionsChange(!sections) }
+                    .padding(vertical = 8.dp),
+            ) {
+                Column(Modifier.weight(1f).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.settings_device_sections_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.settings_device_sections_summary),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = sections, onCheckedChange = onSectionsChange)
             }
             if (!options.isDefault) {
                 TextButton(onClick = { onChange(options.reset()) }, modifier = Modifier.padding(top = 8.dp)) {
