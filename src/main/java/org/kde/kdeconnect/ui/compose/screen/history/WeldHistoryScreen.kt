@@ -43,7 +43,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -149,18 +148,21 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
             }
         }
     }
-    // A long history isn't all laid out at once: the newest [HISTORY_PAGE], then more on asking.
-    // Back to one page when the filter or search changes, and when the page is left.
-    var limit by remember(kind, query) { androidx.compose.runtime.mutableIntStateOf(HISTORY_PAGE) }
-    val visible = remember(shown, limit) { if (shown.size > limit) shown.take(limit) else shown }
+    // Every day there at a glance, each with only its newest [DAY_FIRST] at first - and more, a
+    // few at a time, on asking. Back to that when the filter or search changes, and when the page
+    // is left.
+    var perDay by remember(kind, query) { androidx.compose.runtime.mutableStateOf(emptyMap<Long, Int>()) }
+    val allDays = remember(shown) { shown.groupBy { dayStart(it.time) } }
+    val days = remember(allDays, perDay) { allDays.mapValues { (day, entries) -> entries.take(perDay[day] ?: DAY_FIRST) } }
+    val visible = remember(days) { days.values.flatten() }
     // Chosen ones the filter or search no longer shows aren't deleted unseen.
     if (selecting && !visible.containsAll(selected)) selected = selected.intersect(visible.toSet())
-    val days = remember(visible) { visible.groupBy { dayStart(it.time) } }
     // Each row's day, by its key in the list - for the day pinned over the list while scrolling.
     val dayOfKey = remember(days) {
         HashMap<Any, Long>().also { map ->
             days.forEach { (day, entries) ->
                 map["day$day"] = day
+                map["more$day"] = day
                 entries.forEach { map[entryKey(it)] = day }
             }
         }
@@ -188,7 +190,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
         focus.clearFocus()
         selected = emptySet()
         query = ""
-        limit = HISTORY_PAGE
+        perDay = emptyMap()
         listState.scrollToItem(0)
     }
 
@@ -265,14 +267,15 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
                     }
                 }
             }
-        }
-        // The older ones, a page at a time.
-        if (shown.size > visible.size) {
-            item(key = "more", contentType = "more") {
-                Box(anim.item(this).fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.TextButton(onClick = { limit += HISTORY_PAGE }) {
-                        val more = minOf(shown.size - visible.size, HISTORY_PAGE)
-                        Text(androidx.compose.ui.res.pluralStringResource(R.plurals.weld_history_show_more, more, more))
+            // The rest of the day, a few at a time.
+            val left = (allDays[day]?.size ?: 0) - entries.size
+            if (left > 0) {
+                item(key = "more$day", contentType = "more") {
+                    Box(anim.item(this).fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.TextButton(onClick = { perDay = perDay + (day to entries.size + DAY_MORE) }) {
+                            val more = minOf(left, DAY_MORE)
+                            Text(androidx.compose.ui.res.pluralStringResource(R.plurals.weld_history_show_more, more, more))
+                        }
                     }
                 }
             }
@@ -367,18 +370,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
                     )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text(stringResource(R.string.weld_history_search)) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_search_24dp), contentDescription = null) },
-                            trailingIcon = if (query.isEmpty()) null else {
-                                { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = null) } }
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(28.dp),
-                            modifier = Modifier.weight(1f),
-                        )
+                        SearchField(query, onChange = { query = it }, modifier = Modifier.weight(1f))
                         HoldSendingToggle()
                     }
                 }
@@ -1007,6 +999,45 @@ private fun SelectableText(text: String, onTap: () -> Unit, modifier: Modifier =
     )
 }
 
+/** The history's search: an outlined field as Material's, a little lower (48dp, not 56). */
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val shape = RoundedCornerShape(28.dp)
+    val textColor = MaterialTheme.colorScheme.onSurface
+    androidx.compose.foundation.text.BasicTextField(
+        value = query,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+        interactionSource = interaction,
+        modifier = modifier.height(48.dp),
+    ) { field ->
+        androidx.compose.material3.OutlinedTextFieldDefaults.DecorationBox(
+            value = query,
+            innerTextField = field,
+            enabled = true,
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+            interactionSource = interaction,
+            placeholder = { Text(stringResource(R.string.weld_history_search)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_weld_search_24dp), contentDescription = null) },
+            trailingIcon = if (query.isEmpty()) null else {
+                { IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Clear, contentDescription = null) } }
+            },
+            colors = colors,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+            container = {
+                androidx.compose.material3.OutlinedTextFieldDefaults.Container(
+                    enabled = true, isError = false, interactionSource = interaction, colors = colors, shape = shape,
+                )
+            },
+        )
+    }
+}
+
 /** "214 entries · 3.2 MB · kept 1 week", measured again as entries come and go. */
 @Composable
 private fun HistoryFooter() {
@@ -1426,8 +1457,9 @@ private fun SwipeAway(
     }
 }
 
-/** How many entries the history lays out at first, and adds each time more are asked for. */
-private const val HISTORY_PAGE = 50
+/** How many of each day's entries the history shows at first, and adds each time more are asked for. */
+private const val DAY_FIRST = 5
+private const val DAY_MORE = 10
 
 private fun entryKey(entry: WeldMessageLog.Entry): String = "e${entry.time}-${entry.topic}"
 
