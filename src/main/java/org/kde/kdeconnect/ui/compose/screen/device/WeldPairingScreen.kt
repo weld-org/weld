@@ -106,6 +106,10 @@ fun WeldPairingScreen(
     // Under the step: for a paired device that's away its features, for one not paired yet a
     // glimpse of them (see weldOfflineFeatures, weldLockedFeaturesPreview).
     below: LazyListScope.() -> Unit = {},
+    // Beside the Devices list (where the toolbar doesn't name the device): the title is the
+    // device's name, copied with a tap, instead of its state (the power button and the text
+    // under the card already say that).
+    name: String? = null,
 ) {
     val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
     // The step's buttons are felt as they're pressed.
@@ -174,7 +178,7 @@ fun WeldPairingScreen(
                     }
                     Column(Modifier.weight(1f)) {
                         StatusTitle(
-                            stringResource(
+                            name ?: stringResource(
                                 when (stage) {
                                     WeldPairingStage.NOT_PAIRED -> R.string.device_not_paired
                                     WeldPairingStage.REQUESTED -> R.string.weld_pairing_waiting
@@ -184,6 +188,7 @@ fun WeldPairingScreen(
                             ),
                             deviceType,
                             typeAt,
+                            copyable = name != null,
                         )
                         // Why the last request failed, for a moment (the page clears it), then
                         // back to the address - crossfading both ways.

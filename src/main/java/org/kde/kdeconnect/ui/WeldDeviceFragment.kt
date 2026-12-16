@@ -440,6 +440,7 @@ class WeldDeviceFragment : Fragment(), WeldBottomNav.BackHandler {
                 onUnpair = { confirmUnpair(device) },
                 // "Pair to unlock" points at the button that pairs: it pops, a ring spreads.
                 below = belowPairing(device) { pairNudge++ },
+                name = device.name.takeIf { embedded },
             )
         }
         }

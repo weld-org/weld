@@ -15,7 +15,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.combinedClickable
@@ -70,7 +71,6 @@ import androidx.compose.ui.draw.drawBehind
 import org.kde.kdeconnect.ui.compose.components.scrollHint
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.draggable
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.verticalScrollAxisRange
@@ -628,14 +628,7 @@ private fun EntryMark(entry: WeldMessageLog.Entry, line: EntryLine, selecting: B
     val colors = MaterialTheme.colorScheme
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val motion = rememberHistoryMotion()
-    val (icon, tint) = when (entry.topic) {
-        Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
-        Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
-        Topic.DISCONNECTED -> R.drawable.ic_weld_power_24dp to colors.onSurfaceVariant
-        Topic.PAIRING, Topic.PAIRED -> R.drawable.ic_weld_pair_24dp to colors.primary
-        Topic.UNPAIRED -> R.drawable.ic_weld_link_off_24dp to colors.error
-        Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.drawable.ic_baseline_content_paste_24 to colors.secondary
-    }
+    val (icon, tint) = topicMark(entry.topic)
     val mark: @Composable (Boolean) -> Unit = { chosen ->
         Box(
             Modifier.size(32.dp).background(if (chosen) colors.primary else tint.copy(alpha = 0.14f), CircleShape),
@@ -829,16 +822,21 @@ private fun EntryDialog(
                         body?.let {
                             // What was shared, in a box of its own: where it starts and ends is
                             // plain to see (an address, a stray space), apart from the pop-up's words.
-                            SelectionContainer(
-                                Modifier
+                            // Android's own selectable text rather than Compose's: Compose sends
+                            // a handle to the end of the text as soon as the finger is below its
+                            // last line - and the handles hang under the line, so dragging one
+                            // along a short text (or onto the box's border) made it jump and stick.
+                            // A tap on it still closes the pop-up, as anywhere else.
+                            SelectableText(
+                                it,
+                                onTap = onDismiss,
+                                modifier = Modifier
                                     .padding(end = 10.dp)
                                     .fillMaxWidth()
                                     .background(colors.surfaceContainerHighest, RoundedCornerShape(8.dp))
                                     .border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
-                            }
+                            )
                         }
                     }
                     Row(
@@ -870,7 +868,75 @@ private fun EntryDialog(
     }
 }
 
-/** Who (an arrow in or out, the device), how many times; when, and what in a word. */
+/** Selectable text set as bodyMedium, in Android's own TextView (see where it's used). */
+@Composable
+private fun SelectableText(text: String, onTap: () -> Unit, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.bodyMedium
+    val color = MaterialTheme.colorScheme.onSurface.toArgb()
+    val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f).toArgb()
+    val handles = MaterialTheme.colorScheme.primary.toArgb()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val lineHeightPx = with(density) { style.lineHeight.toPx() }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { context ->
+            android.widget.TextView(context).apply {
+                setTextIsSelectable(true)
+                includeFontPadding = false
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, style.fontSize.value)
+                letterSpacing = style.letterSpacing.value / style.fontSize.value
+            }
+        },
+        update = { view ->
+            if (view.text.toString() != text) view.text = text
+            view.setTextColor(color)
+            view.highlightColor = highlight
+            // The handles in the app's colour, as Compose's were (the platform's default is grey here).
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && view.tag != handles) {
+                view.tag = handles
+                view.textSelectHandle?.mutate()?.let { it.setTint(handles); view.setTextSelectHandle(it) }
+                view.textSelectHandleLeft?.mutate()?.let { it.setTint(handles); view.setTextSelectHandleLeft(it) }
+                view.textSelectHandleRight?.mutate()?.let { it.setTint(handles); view.setTextSelectHandleRight(it) }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) view.lineHeight = lineHeightPx.roundToInt()
+            // A tap (not a long press, nor a tap that ends a selection) closes the pop-up.
+            // (The view drops its selection before the click arrives: whether there was one is
+            // noted as the finger lands - a tap then only clears it.)
+            var hadSelection = false
+            view.setOnTouchListener { _, event ->
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) hadSelection = view.hasSelection()
+                false
+            }
+            view.setOnClickListener { if (!hadSelection && !view.hasSelection()) onTap() }
+        },
+        modifier = modifier,
+    )
+}
+
+/** An entry's icon and its colour, by what it's about. */
+@Composable
+private fun topicMark(topic: Topic): Pair<Int, androidx.compose.ui.graphics.Color> {
+    val colors = MaterialTheme.colorScheme
+    return when (topic) {
+        Topic.NONE -> R.drawable.ic_baseline_info_24 to colors.primary
+        Topic.CONNECTED -> R.drawable.ic_weld_power_24dp to colors.tertiary
+        Topic.DISCONNECTED -> R.drawable.ic_weld_power_24dp to colors.onSurfaceVariant
+        Topic.PAIRING, Topic.PAIRED -> R.drawable.ic_weld_pair_24dp to colors.primary
+        Topic.UNPAIRED -> R.drawable.ic_weld_link_off_24dp to colors.error
+        Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.drawable.ic_baseline_content_paste_24 to colors.secondary
+    }
+}
+
+/** What kind of entry it is, in a word: the title of one whose line names no device (its
+ * sentence is the content below, not repeated here). */
+private fun topicName(topic: Topic): Int = when (topic) {
+    Topic.NONE -> R.string.weld_history_type_message
+    Topic.CONNECTED, Topic.DISCONNECTED -> R.string.weld_history_type_connection
+    Topic.PAIRING, Topic.PAIRED, Topic.UNPAIRED -> R.string.weld_history_type_pairing
+    Topic.CLIPBOARD_SENT, Topic.CLIPBOARD_RECEIVED -> R.string.weld_history_clipboard
+}
+
+/** Who (an arrow in or out, the device), how many times; when, and what in a word. Or, for a
+ * line naming no device, what kind of entry it is. */
 @Composable
 private fun EntryDialogTitle(entry: WeldMessageLog.Entry, line: EntryLine) {
     val context = LocalContext.current
@@ -890,7 +956,11 @@ private fun EntryDialogTitle(entry: WeldMessageLog.Entry, line: EntryLine) {
                 line.count?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.primary, modifier = Modifier.padding(start = 8.dp)) }
             }
         } else {
-            Text(entry.text, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            val (icon, tint) = topicMark(entry.topic)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+                Text(stringResource(topicName(entry.topic)), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            }
         }
         Text(
             remember(entry.time) {
