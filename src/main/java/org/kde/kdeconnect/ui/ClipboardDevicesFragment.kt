@@ -19,6 +19,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.core.view.doOnPreDraw
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -311,6 +312,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                         HistoryLayer(shown = showingHistory, onReady = {
                             historyBuilt = true
                             historyReady()
+                            if (entranceWaiting) playEntrance()
                         })
                     }
                     }
@@ -452,6 +454,46 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         historyChanged()
     }
 
+    /**
+     * Opened from another tab for its history: the page comes in as the history does over the
+     * list (see HistoryLayer) - fading in, settling from a little to the right - over the page
+     * left, which WeldBottomNav holds as it is meanwhile. Unseen until laid out, history and all:
+     * building the history the first time takes a moment, and an entrance started with it was
+     * over before anything showed.
+     */
+    private fun enterAsHistory() {
+        enterAsHistory = false
+        val page = view ?: return
+        if (!WeldSettings.isAnimationsEnabled(requireContext())) return
+        page.animate().cancel()
+        page.alpha = 0f
+        page.translationX = 0.06f * page.width
+        // Built before (kept, hidden): once laid out. Else once HistoryLayer says it's built.
+        if (historyBuilt) {
+            page.doOnPreDraw { playEntrance() }
+        } else {
+            entranceWaiting = true
+            // Never left unseen, should that not come.
+            page.postDelayed({ if (entranceWaiting) playEntrance() }, 800)
+        }
+    }
+
+    /** Waiting for the history to be built, to come in (see [enterAsHistory]). */
+    private var entranceWaiting = false
+
+    private fun playEntrance() {
+        entranceWaiting = false
+        val page = view ?: return
+        page.translationX = 0.06f * page.width
+        page.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration((220 * WeldSettings.animationScale(page.context)).toLong())
+            .setInterpolator(androidx.interpolator.view.animation.LinearOutSlowInInterpolator())
+            .withEndAction { page.alpha = 1f; page.translationX = 0f }
+            .start()
+    }
+
     /** The history's page is built and has been drawn once (unseen): now it shows. */
     private fun historyReady() {
         if (!historyRequested || showingHistory || view == null) return
@@ -506,7 +548,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         if (historyWhenShown) {
             // Opened from another tab: the page comes in already showing it (see openHistory).
             historyWhenShown = false
-            if (!showingHistory) showHistoryAtOnce()
+            if (!showingHistory) {
+                if (enterAsHistory) enterAsHistory()
+                showHistoryAtOnce()
+            }
         }
         updateTitle()
         // Permissions can be granted from system settings while this screen is in the background.
@@ -652,6 +697,9 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         /** The history button was tapped on another page: the history opens as the list shows. */
         private var historyWhenShown = false
 
+        /** ...and the page comes in with the history's own entrance (see [enterAsHistory]). */
+        private var enterAsHistory = false
+
         /**
          * The toolbar's history button, after search, on every Weld page (the same buttons in the same
          * places whichever tab is shown): the app's history, which lives on the Devices page -
@@ -679,7 +727,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                 list.setHistory(true)
             } else {
                 historyWhenShown = true
+                enterAsHistory = true
                 WeldBottomNav.of(activity)?.openDevicesList(asPage = true)
+                // Only for the page change this starts.
+                activity.window.decorView.post { enterAsHistory = false }
             }
         }
 

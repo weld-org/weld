@@ -290,6 +290,7 @@ class WeldBottomNav private constructor(
         // The Devices page beside its device (list-detail): the kept page takes the device asked for.
         if (kept is ClipboardDevicesFragment && page is ClipboardDevicesFragment) kept.select(page.requestedDevice)
         val transaction = fm.beginTransaction()
+        val openingAsPage = pendingOpenAsPage && WeldSettings.isAnimationsEnabled(activity)
         // As upstream's page, unless it's a group's page of Settings put in its place (a page below Settings).
         animate(transaction, from, if (WeldSettings.isGroupPage(page)) page else fragment)
         if (kept != null && kept === from) {
@@ -306,6 +307,8 @@ class WeldBottomNav private constructor(
             }
         }
         if (kept != null) {
+            // Coming in over the page left (see [animate]): drawn above it, whichever was added first.
+            if (openingAsPage) kept.view?.bringToFront()
             transaction.show(kept).setMaxLifecycle(kept, androidx.lifecycle.Lifecycle.State.RESUMED)
         } else {
             transaction.add(contentView.id, page, tag)
@@ -404,8 +407,10 @@ class WeldBottomNav private constructor(
         val fadeIn = anim(R.anim.weld_page_fade_in, R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_in_relaxed, R.anim.weld_page_fade_in_veryfast)
         val fadeOut = anim(R.anim.weld_page_fade_out, R.anim.weld_page_fade_out_fast, R.anim.weld_page_fade_out_relaxed, R.anim.weld_page_fade_out_veryfast)
         when {
-            // The history from another tab: no sideways motion - neither a tab's slide nor a page's drift.
-            asPage -> transaction.setCustomAnimations(fadeIn, fadeOut)
+            // The history from another tab: it comes in over the page left, which stays as it is
+            // meanwhile - as the history opens over the Devices list (the entrance itself is
+            // ClipboardDevicesFragment's, see enterAsHistory).
+            asPage -> transaction.setCustomAnimations(0, R.anim.weld_page_hold)
             slide > 0 -> transaction.setCustomAnimations(tabInFromRight, tabOutToLeft)
             slide < 0 -> transaction.setCustomAnimations(tabInFromLeft, tabOutToRight)
             isSubPage(to) && !isSubPage(from) ->
@@ -498,7 +503,7 @@ class WeldBottomNav private constructor(
     }
 
     /** Goes to the Devices list (the History button from another page: the history opens there).
-     * [asPage]: it fades in where it is, rather than sliding over as a tab change (see [animate]). */
+     * [asPage]: it comes in over the page left, rather than sliding over as a tab change (see [animate]). */
     fun openDevicesList(asPage: Boolean = false) {
         pendingOpenAsPage = asPage
         open(ids.devices)
