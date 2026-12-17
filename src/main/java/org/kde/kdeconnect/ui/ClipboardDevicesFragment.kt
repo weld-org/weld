@@ -101,6 +101,8 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     /** Open before the page was rebuilt (a rotation): the history is back as it was, at once
      * rather than opening again. */
     private var historyAtOnce = false
+    // Closed by leaving the tab, unseen: no closing to play (see onHiddenChanged).
+    private var historyClosedAtOnce = false
     /** Open when the page was rebuilt: History or Add by IP, put back in [onViewCreated]. */
     private var restoreHistory = false
     private var restoreAddByIp = false
@@ -418,7 +420,8 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             return true
         }
         if (showingHistory) {
-            setHistory(false)
+            // Opened over another page: back to it. Else closed over the list.
+            if (WeldBottomNav.of(activity)?.backFromHistory() != true) setHistory(false)
             return true
         }
         if (!showingAddByIp) return false
@@ -433,6 +436,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
      * the page and the toolbar title then fade over in full rather than jumping to the end. */
     internal fun setHistory(show: Boolean) {
         if (show) {
+            historyClosedAtOnce = false
             historyRequested = true
             // Built already (opened before): it's kept, hidden - it shows at once.
             if (historyBuilt) historyReady() else historyMounted = true
@@ -447,6 +451,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     /** The history shown from the page's next frame on, with no opening of its own - the page
      * itself comes in with it (restored, or opened from another tab). */
     private fun showHistoryAtOnce() {
+        historyClosedAtOnce = false
         historyAtOnce = true
         historyRequested = true
         historyMounted = true
@@ -490,7 +495,11 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             .translationX(0f)
             .setDuration((220 * WeldSettings.animationScale(page.context)).toLong())
             .setInterpolator(androidx.interpolator.view.animation.LinearOutSlowInInterpolator())
-            .withEndAction { page.alpha = 1f; page.translationX = 0f }
+            .withEndAction {
+                page.alpha = 1f
+                page.translationX = 0f
+                WeldBottomNav.of(activity)?.dropUnderlay()
+            }
             .start()
     }
 
@@ -543,8 +552,42 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
     }
 
+    /** The history is a page of its own: left by the tabs, it's closed - the Devices tab comes
+     * back to its list. Closed as the page shows again, at once: not as it's hidden, as it may
+     * still be on screen then (the next page held until built), the list showing for a moment. */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (hidden) {
+            if ((showingHistory || historyRequested) && WeldBottomNav.of(activity)?.onDevicesTab != true) closeHistoryOnShow = true
+        } else {
+            closeHistoryIfLeft()
+        }
+    }
+
+    // Left by the tabs with the history open (see onHiddenChanged).
+    private var closeHistoryOnShow = false
+
+    /** Back from the history to the page it was opened over (WeldBottomNav.backFromHistory):
+     * closed once this page is shown again, as when left by the tabs. */
+    fun closeHistoryWhenShownAgain() {
+        if (showingHistory || historyRequested) closeHistoryOnShow = true
+    }
+
+    private fun closeHistoryIfLeft() {
+        if (!closeHistoryOnShow) return
+        closeHistoryOnShow = false
+        if (historyWhenShown) return // Opened again from elsewhere: it stays.
+        historyClosedAtOnce = true
+        historyRequested = false
+        showingHistory = false
+        updatePanes()
+        addByIpBackCallback.isEnabled = inSubPage
+        WeldBottomNav.of(activity)?.pageBackStateChanged()
+    }
+
     override fun onResume() {
         super.onResume()
+        closeHistoryIfLeft()
         if (historyWhenShown) {
             // Opened from another tab: the page comes in already showing it (see openHistory).
             historyWhenShown = false
@@ -658,10 +701,11 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                     reveal.snapTo(1f)
                 }
                 historyAtOnce = false
-            } else if (animate) {
+            } else if (animate && !historyClosedAtOnce) {
                 reveal.animateTo(0f, androidx.compose.animation.core.tween((140 * scale).toInt(), easing = androidx.compose.animation.core.FastOutLinearInEasing))
             } else {
                 reveal.snapTo(0f)
+                historyClosedAtOnce = false
             }
         }
         androidx.compose.foundation.layout.Box(
@@ -671,12 +715,12 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        if (reveal.value > 0f || shown) placeable.place(0, 0)
+                        if ((reveal.value > 0f && !historyClosedAtOnce) || shown) placeable.place(0, 0)
                     }
                 }
                 .graphicsLayer {
-                    // Shown at once: in full from the first frame, before the snap below has run.
-                    val v = if (shown && historyAtOnce) 1f else reveal.value
+                    // Shown, or closed, at once: from the first frame, before the snap below has run.
+                    val v = if (shown && historyAtOnce) 1f else if (!shown && historyClosedAtOnce) 0f else reveal.value
                     alpha = v
                     translationX = (1f - v) * 0.06f * size.width
                 }
@@ -718,8 +762,9 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         }
 
         /** Opens the history, from wherever: on the Devices page, where it lives. From another tab
-         * the Devices page comes in already showing it, fading in rather than sliding over as a
-         * tab change and then opening the history over the list. */
+         * it opens as a page of its own over the one shown (see WeldBottomNav.openHistoryPage): the
+         * Devices page comes in already showing it, rather than sliding over as a tab change and
+         * then opening the history over the list. */
         fun openHistory(activity: androidx.fragment.app.FragmentActivity) {
             val list = activity.supportFragmentManager.fragments
                 .firstOrNull { it is ClipboardDevicesFragment && it.isResumed } as? ClipboardDevicesFragment
@@ -728,7 +773,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             } else {
                 historyWhenShown = true
                 enterAsHistory = true
-                WeldBottomNav.of(activity)?.openDevicesList(asPage = true)
+                WeldBottomNav.of(activity)?.openHistoryPage() ?: run { historyWhenShown = false; enterAsHistory = false }
                 // Only for the page change this starts.
                 activity.window.decorView.post { enterAsHistory = false }
             }

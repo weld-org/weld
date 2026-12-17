@@ -12,6 +12,7 @@ import org.kde.kdeconnect.ui.compose.components.shadowRoom
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import androidx.core.view.drawToBitmap
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -290,7 +291,6 @@ class WeldBottomNav private constructor(
         // The Devices page beside its device (list-detail): the kept page takes the device asked for.
         if (kept is ClipboardDevicesFragment && page is ClipboardDevicesFragment) kept.select(page.requestedDevice)
         val transaction = fm.beginTransaction()
-        val openingAsPage = pendingOpenAsPage && WeldSettings.isAnimationsEnabled(activity)
         // As upstream's page, unless it's a group's page of Settings put in its place (a page below Settings).
         animate(transaction, from, if (WeldSettings.isGroupPage(page)) page else fragment)
         if (kept != null && kept === from) {
@@ -307,8 +307,6 @@ class WeldBottomNav private constructor(
             }
         }
         if (kept != null) {
-            // Coming in over the page left (see [animate]): drawn above it, whichever was added first.
-            if (openingAsPage) kept.view?.bringToFront()
             transaction.show(kept).setMaxLifecycle(kept, androidx.lifecycle.Lifecycle.State.RESUMED)
         } else {
             transaction.add(contentView.id, page, tag)
@@ -329,6 +327,7 @@ class WeldBottomNav private constructor(
 
     fun onEntrySelected(entry: Int) {
         selectedEntry = entry
+        historyReturnEntry = -1
         val tab = tabOf(entry)
         if (currentTab != -1 && tab != currentTab) pendingTabSlide = if (tab > currentTab) 1 else -1
         currentTab = tab
@@ -386,8 +385,12 @@ class WeldBottomNav private constructor(
     fun animate(transaction: FragmentTransaction, from: Fragment?, to: Fragment) {
         val slide = pendingTabSlide
         pendingTabSlide = 0
-        val asPage = pendingOpenAsPage
-        pendingOpenAsPage = false
+        // The history over another page, or back from it: its own entrance and exit (see
+        // [openHistoryPage], [backFromHistory]), nothing of the pages'.
+        if (pendingOwnTransition) {
+            pendingOwnTransition = false
+            return
+        }
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
         transaction.setReorderingAllowed(true)
         fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is WeldTrustedNetworksFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment || WeldSettings.isGroupPage(f)
@@ -407,10 +410,6 @@ class WeldBottomNav private constructor(
         val fadeIn = anim(R.anim.weld_page_fade_in, R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_in_relaxed, R.anim.weld_page_fade_in_veryfast)
         val fadeOut = anim(R.anim.weld_page_fade_out, R.anim.weld_page_fade_out_fast, R.anim.weld_page_fade_out_relaxed, R.anim.weld_page_fade_out_veryfast)
         when {
-            // The history from another tab: it comes in over the page left, which stays as it is
-            // meanwhile - as the history opens over the Devices list (the entrance itself is
-            // ClipboardDevicesFragment's, see enterAsHistory).
-            asPage -> transaction.setCustomAnimations(0, R.anim.weld_page_hold)
             slide > 0 -> transaction.setCustomAnimations(tabInFromRight, tabOutToLeft)
             slide < 0 -> transaction.setCustomAnimations(tabInFromLeft, tabOutToRight)
             isSubPage(to) && !isSubPage(from) ->
@@ -502,15 +501,122 @@ class WeldBottomNav private constructor(
         navigationView.menu.performIdentifierAction(id, 0)
     }
 
-    /** Goes to the Devices list (the History button from another page: the history opens there).
-     * [asPage]: it comes in over the page left, rather than sliding over as a tab change (see [animate]). */
-    fun openDevicesList(asPage: Boolean = false) {
-        pendingOpenAsPage = asPage
+    /** Goes to the Devices list. */
+    fun openDevicesList() = open(ids.devices)
+
+    // The next page change brings its own transition (the history's): none of the pages'.
+    private var pendingOwnTransition = false
+
+    // The history opened over another page (see openHistoryPage): the entry back goes to, and
+    // the still of that page laid under the history while it comes in.
+    private var historyReturnEntry = -1
+    private var underlay: View? = null
+
+    /**
+     * The history, which lives on the Devices page, opened from another page: a page of its own
+     * over the one shown now - which it comes in over (a still of it lies under the Devices page
+     * meanwhile, see [dropUnderlay]), and which back returns to ([backFromHistory]). Leaving it by
+     * the tabs closes it (ClipboardDevicesFragment).
+     */
+    fun openHistoryPage() {
+        val from = selectedEntry
+        if (WeldSettings.isAnimationsEnabled(activity)) layUnderlay()
+        pendingOwnTransition = true
         open(ids.devices)
-        pendingOpenAsPage = false
+        pendingOwnTransition = false
+        historyReturnEntry = from
     }
 
-    private var pendingOpenAsPage = false
+    private fun layUnderlay() {
+        dropUnderlay()
+        val container = contentView as? android.view.ViewGroup ?: return
+        val page = currentPage()?.view?.takeIf { it.isLaidOut && it.width > 0 && it.height > 0 } ?: return
+        val shot = runCatching { page.drawToBitmap() }.getOrNull() ?: return
+        val still = android.widget.ImageView(activity).apply {
+            setImageBitmap(shot)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            layoutParams = android.widget.FrameLayout.LayoutParams(page.width, page.height).apply {
+                leftMargin = page.left
+                topMargin = page.top
+            }
+        }
+        // Below every page.
+        container.addView(still, 0)
+        underlay = still
+        // Never left there, should the entrance not say it's done.
+        still.postDelayed({ if (underlay === still) dropUnderlay() }, 2000)
+    }
+
+    /** The history has come in over the page it was opened from (see [openHistoryPage]). */
+    fun dropUnderlay() {
+        underlay?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        underlay = null
+    }
+
+    /**
+     * Back on the history opened over another page: to that page, the history fading off it as
+     * it closes over the Devices list. False if it wasn't (or that page is gone): it closes there.
+     */
+    fun backFromHistory(): Boolean {
+        val entry = historyReturnEntry
+        historyReturnEntry = -1
+        if (!active || entry < 0) return false
+        val container = contentView as? android.view.ViewGroup
+        val page = currentPage()?.view?.takeIf { it.isLaidOut && it.width > 0 && it.height > 0 }
+        val shot = if (container != null && page != null && WeldSettings.isAnimationsEnabled(activity)) {
+            runCatching { page.drawToBitmap() }.getOrNull()?.let { bitmap ->
+                android.graphics.drawable.BitmapDrawable(activity.resources, bitmap).apply {
+                    setBounds(page.left, page.top, page.left + page.width, page.top + page.height)
+                }
+            }
+        } else {
+            null
+        }
+        shot?.let { container?.overlay?.add(it) }
+        (currentPage() as? ClipboardDevicesFragment)?.closeHistoryWhenShownAgain()
+        pendingOwnTransition = true
+        val opened = navigationView.menu.performIdentifierAction(entry, 0)
+        pendingOwnTransition = false
+        if (!opened) {
+            shot?.let { container?.overlay?.remove(it) }
+            return false
+        }
+        if (shot != null && container != null) fadeOffWhenShown(container, shot, 12)
+        return true
+    }
+
+    /** Fades [shot] (the history) off the page back has gone to, once that is on screen - a
+     * page built anew is held until laid out, and the history fading meanwhile showed the
+     * Devices page under it. Tries a frame at a time, [tries] at most. */
+    private fun fadeOffWhenShown(container: android.view.ViewGroup, shot: android.graphics.drawable.BitmapDrawable, tries: Int) {
+        val page = currentPage()
+        val shown = page != null && page !is ClipboardDevicesFragment && page.view?.let { it.isLaidOut && it.isShown } == true
+        if (!shown && tries > 0) {
+            container.postOnAnimation { fadeOffWhenShown(container, shot, tries - 1) }
+            return
+        }
+        val left = shot.bounds.left
+        val drift = 0.06f * shot.bounds.width()
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = (140 * WeldSettings.animationScale(activity)).toLong()
+            interpolator = androidx.interpolator.view.animation.FastOutLinearInInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                shot.alpha = (255 * (1f - t)).toInt()
+                val dx = (drift * t).toInt()
+                shot.setBounds(left + dx, shot.bounds.top, left + dx + shot.bitmap.width, shot.bounds.top + shot.bitmap.height)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    container.overlay.remove(shot)
+                }
+            })
+            start()
+        }
+    }
+
+    /** Whether the Devices tab is the one shown (the history closes when it's left by the tabs). */
+    val onDevicesTab: Boolean get() = currentTab == tabOf(ids.devices)
 
     private fun fallBackToDrawer() {
         active = false
