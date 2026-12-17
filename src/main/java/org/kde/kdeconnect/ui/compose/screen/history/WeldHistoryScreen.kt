@@ -65,6 +65,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.launch
+import androidx.compose.ui.composed
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import org.kde.kdeconnect.ui.compose.components.scrollHint
@@ -72,6 +78,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.verticalScrollAxisRange
 import org.kde.kdeconnect.plugins.clipboard.ClipboardPlugin
 import kotlin.math.roundToInt
@@ -155,6 +162,7 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val allDays = remember(shown) { shown.groupBy { dayStart(it.time) } }
     val days = remember(allDays, perDay) { allDays.mapValues { (day, entries) -> entries.take(perDay[day] ?: DAY_FIRST) } }
     val visible = remember(days) { days.values.flatten() }
+    val entryOfKey = remember(visible) { visible.associateBy { entryKey(it) } }
     // Chosen ones the filter or search no longer shows aren't deleted unseen.
     if (selecting && !visible.containsAll(selected)) selected = selected.intersect(visible.toSet())
     // Each row's day, by its key in the list - for the day pinned over the list while scrolling.
@@ -213,7 +221,18 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     val pageWidth = maxWidth
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .dragToSelect(
+                listState = listState,
+                entryOf = { key -> entryOfKey[key] },
+                order = visible,
+                selected = { selected },
+                onSelected = { selected = it },
+                // The list's top is under the header, its bottom under the bar.
+                topEdge = headerPx.toFloat(),
+                bottomEdge = with(density) { bottomInset.toPx() },
+            ),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 4.dp, bottom = 16.dp + bottomInset),
     ) {
         if (shown.isEmpty()) {
@@ -521,13 +540,120 @@ private fun SelectionBar(count: Int, allChosen: Boolean, onClose: () -> Unit, on
     }
 }
 
+/**
+ * Choosing by dragging: a long press on an entry chooses it (or, chosen already, leaves it out),
+ * and dragging on goes on doing the same to every entry between it and the finger - back over
+ * them, they're as they were. Near the list's top or bottom it scrolls on, faster the nearer
+ * the edge. Each entry taken in or left is felt as a light tick.
+ *
+ * Read before the rows ([PointerEventPass.Initial]): once the long press is made, the moves are
+ * taken (no scrolling, no swiping a row away), and so is the lift (no tap on the row under it).
+ * Before that nothing is: a move first is a scroll or a swipe, a lift a tap.
+ */
+private fun Modifier.dragToSelect(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    entryOf: (Any) -> WeldMessageLog.Entry?,
+    order: List<WeldMessageLog.Entry>,
+    selected: () -> Set<WeldMessageLog.Entry>,
+    onSelected: (Set<WeldMessageLog.Entry>) -> Unit,
+    topEdge: Float,
+    bottomEdge: Float,
+): Modifier = composed {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Read each time, not captured when the gesture started (the list may change meanwhile).
+    val currentOrder = androidx.compose.runtime.rememberUpdatedState(order)
+    val currentEntryOf = androidx.compose.runtime.rememberUpdatedState(entryOf)
+    val currentSelected = androidx.compose.runtime.rememberUpdatedState(selected)
+    val currentOnSelected = androidx.compose.runtime.rememberUpdatedState(onSelected)
+    val edges = androidx.compose.runtime.rememberUpdatedState(topEdge to bottomEdge)
+    pointerInput(listState) {
+        /** The entry under [y] (in the list's own coordinates), if any. */
+        fun entryAt(y: Float): WeldMessageLog.Entry? {
+            val info = listState.layoutInfo
+            val at = y + info.viewportStartOffset
+            val item = info.visibleItemsInfo.firstOrNull { at >= it.offset && at < it.offset + it.size } ?: return null
+            return currentEntryOf.value(item.key)
+        }
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val anchor = entryAt(down.position.y) ?: return@awaitEachGesture
+            // Held still until the long press, or not a long press at all.
+            val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
+                    if (!change.pressed || change.isConsumed) return@withTimeoutOrNull true
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true
+                }
+                @Suppress("UNREACHABLE_CODE")
+                true
+            }
+            if (ended != null) return@awaitEachGesture
+
+            val before = currentSelected.value()
+            // Chosen by the long press, or left out if it was chosen: the drag does the same.
+            val choosing = anchor !in before
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            var reached = anchor
+            fun apply() {
+                val list = currentOrder.value
+                val from = list.indexOf(anchor)
+                val to = list.indexOf(reached)
+                if (from < 0 || to < 0) return
+                val range = list.subList(minOf(from, to), maxOf(from, to) + 1).toSet()
+                currentOnSelected.value(if (choosing) before + range else before - range)
+            }
+            apply()
+
+            var fingerY = down.position.y
+            fun follow() {
+                val entry = entryAt(fingerY) ?: return
+                if (entry == reached) return
+                reached = entry
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                apply()
+            }
+            // Near an edge, the list scrolls on by itself while the finger stays there.
+            val zone = 56.dp.toPx()
+            val fastest = 18.dp.toPx()
+            val scrolling = scope.launch {
+                while (true) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    val (top, bottom) = edges.value
+                    val topZone = top + zone
+                    val bottomZone = size.height - bottom - zone
+                    val speed = when {
+                        fingerY < topZone -> -fastest * ((topZone - fingerY) / zone).coerceIn(0f, 1f)
+                        fingerY > bottomZone -> fastest * ((fingerY - bottomZone) / zone).coerceIn(0f, 1f)
+                        else -> 0f
+                    }
+                    if (speed != 0f) {
+                        listState.scrollBy(speed)
+                        follow()
+                    }
+                }
+            }
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                    fingerY = change.position.y
+                    follow()
+                }
+            } finally {
+                scrolling.cancel()
+            }
+        }
+    }
+}
+
 /** One entry: its icon, text and time. One with what was shared (a clipboard event's text or
  * image) shows a line of it, and opens on a tap to all of it - selectable, and to copy again. */
 @Composable
 private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: Boolean, onSelect: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val motion = rememberHistoryMotion()
     // Who and what, the device first: names line up down the list whatever happened.
     val line = remember(entry.text, entry.topic) { EntryLine.of(context, entry) }
@@ -541,15 +667,19 @@ private fun EntryRow(entry: WeldMessageLog.Entry, selecting: Boolean, selected: 
     // Only as big as the row shows it: the whole picture is read when it's opened.
     val picture = rememberPicture(entry, maxPx = THUMB_PX)
     Row(
-        // A tap opens it (or, while choosing, chooses it); a long press starts choosing.
+        // A tap opens it (or, while choosing, chooses it); a long press starts choosing - the
+        // list's (see dragToSelect), to go on choosing by dragging. Here only as an action for
+        // TalkBack and the like.
         Modifier
             .combinedClickable(
                 onClick = { if (selecting) onSelect() else if (opens) showing = true },
-                onLongClick = {
-                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                    onSelect()
-                },
             )
+            .semantics {
+                onLongClick {
+                    onSelect()
+                    true
+                }
+            }
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
