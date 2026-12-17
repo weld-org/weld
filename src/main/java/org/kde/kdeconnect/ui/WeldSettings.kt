@@ -106,6 +106,8 @@ object WeldSettings {
     fun isDeviceListSpacious(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_LIST_SPACING, SPACING_SPACIOUS) != SPACING_COMPACT
 
+    private const val KEY_ABOUT = "weld_settings_about"
+
     private const val ADDRESSES_HIDDEN = "hidden"
     private const val ADDRESSES_BESIDE = "beside"
     private const val ADDRESSES_OWN_LINE = "own_line"
@@ -215,17 +217,62 @@ object WeldSettings {
      * The Settings page's groups, in page order. [TOP]'s rows are on Settings itself; every other
      * group is a page of its own, opened from a row on Settings ([summary] under its title).
      */
-    private enum class Group(val title: Int, val summary: Int?) {
-        TOP(R.string.weld_settings_group_phone, null),
-        CLIPBOARD(R.string.weld_settings_group_clipboard, R.string.weld_settings_group_clipboard_summary),
-        CONNECTION(R.string.weld_settings_group_connection, R.string.weld_settings_group_connection_summary),
-        DEVICES_PAGE(R.string.weld_settings_group_devices_page, R.string.weld_settings_group_devices_page_summary),
-        APPEARANCE(R.string.weld_settings_group_appearance, R.string.weld_settings_group_appearance_summary),
-        HISTORY(R.string.weld_settings_group_history, R.string.weld_settings_group_history_summary),
-        BACKUP(R.string.weld_settings_group_backup, R.string.weld_settings_group_backup_summary),
-        HELP(R.string.weld_settings_group_help, R.string.weld_settings_group_help_summary),
+    private enum class Group(val title: Int, val summary: Int?, val icon: Int?, val onTop: Boolean = false) {
+        TOP(R.string.weld_settings_group_phone, null, null, onTop = true),
+        CLIPBOARD(R.string.weld_settings_group_clipboard, R.string.weld_settings_group_clipboard_summary, R.drawable.ic_baseline_content_paste_24),
+        CONNECTION(R.string.weld_settings_group_connection, R.string.weld_settings_group_connection_summary, R.drawable.ic_wifi),
+        DEVICES_PAGE(R.string.weld_settings_group_devices_page, R.string.weld_settings_group_devices_page_summary, R.drawable.ic_weld_devices_24dp),
+        APPEARANCE(R.string.weld_settings_group_appearance, R.string.weld_settings_group_appearance_summary, R.drawable.ic_weld_palette_24dp),
+        HISTORY(R.string.weld_settings_group_history, R.string.weld_settings_group_history_summary, R.drawable.ic_weld_history_24dp),
+        BACKUP(R.string.weld_settings_group_backup, R.string.weld_settings_group_backup_summary, R.drawable.ic_weld_backup_24dp),
+        // About and the logs: a card of their own at the end of Settings itself.
+        HELP(R.string.weld_settings_group_help, null, null, onTop = true),
         // Whatever upstream adds that isn't sorted in below yet.
-        MORE(R.string.weld_settings_group_more, null),
+        MORE(R.string.weld_settings_group_more, null, R.drawable.ic_settings_24dp),
+    }
+
+    /** Where a row goes within its group's page: under the heading (a string) it's put in by
+     * [inSection]; rows without one come first, under no heading. */
+    private const val EXTRA_SECTION = "weld_settings_section"
+
+    /** The headings in the order they come on a page (each page has some of them). */
+    private val SECTION_ORDER = listOf(
+        R.string.weld_settings_section_finding,
+        R.string.weld_settings_section_background,
+        R.string.weld_settings_section_layout,
+        R.string.weld_settings_section_each_device,
+        R.string.weld_settings_section_look,
+        R.string.weld_settings_section_navigation,
+        R.string.weld_settings_section_motion,
+        R.string.weld_settings_section_backup_file,
+    )
+
+    private fun <P : Preference> P.inSection(title: Int): P = apply { extras.putInt(EXTRA_SECTION, title) }
+
+    /** [icon] in the colour of the rows' secondary text, so the icons read as one set. */
+    private fun Preference.tintedIcon(icon: Int) {
+        val drawable = androidx.core.content.ContextCompat.getDrawable(context, icon)?.mutate() ?: return
+        drawable.setTint(com.google.android.material.color.MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant, android.graphics.Color.GRAY))
+        this.icon = drawable
+    }
+
+    /** Weld's icon as its launcher shows it (both layers, round): debug builds' adaptive icon
+     * leaves its background out, so it's drawn from the layers, as About's card does. */
+    private fun appIcon(context: Context, sizeDp: Int): android.graphics.drawable.Drawable {
+        val px = (sizeDp * context.resources.displayMetrics.density).toInt()
+        val bitmap = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.clipPath(android.graphics.Path().apply { addCircle(px / 2f, px / 2f, px / 2f, android.graphics.Path.Direction.CW) })
+        // The layers are 108dp with the mark in their middle 72dp: drawn 1.5 times larger, cut to the circle.
+        val layer = (px * 1.5f).toInt()
+        val offset = (px - layer) / 2
+        listOf(R.drawable.ic_launcher_background, R.drawable.ic_launcher_foreground).forEach { res ->
+            androidx.core.content.ContextCompat.getDrawable(context, res)?.apply {
+                setBounds(offset, offset, offset + layer, offset + layer)
+                draw(canvas)
+            }
+        }
+        return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
     }
 
     /** Settings' argument naming the group a page shows (see [groupPage]); none: the top level. */
@@ -259,7 +306,7 @@ object WeldSettings {
      * null for the top level's rows. */
     fun groupOfCategoryKey(key: String?): String? =
         key?.removePrefix(CATEGORY_KEY_PREFIX)?.takeIf { key.startsWith(CATEGORY_KEY_PREFIX) }
-            ?.uppercase()?.takeIf { it != Group.TOP.name }
+            ?.uppercase()?.takeIf { name -> Group.entries.none { it.name == name && it.onTop } }
 
     private const val CATEGORY_KEY_PREFIX = "weld_settings_group_"
 
@@ -275,7 +322,8 @@ object WeldSettings {
         fun titled(vararg res: Int) = res.any { context.getString(it) == title }
         return when {
             preference.key == org.kde.kdeconnect.helpers.DeviceHelper.KEY_DEVICE_NAME_PREFERENCE -> Group.TOP
-            titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) -> Group.TOP
+            // What keeps Weld running to stay connected: with the rest of Connection.
+            titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) -> Group.CONNECTION
             preference.key == SettingsFragment.KEY_APP_THEME -> Group.APPEARANCE
             preference.key == SettingsFragment.KEY_BLUETOOTH_ENABLED -> Group.CONNECTION
             titled(R.string.trusted_networks, R.string.custom_device_list) -> Group.CONNECTION
@@ -284,11 +332,26 @@ object WeldSettings {
         }
     }
 
+    /** The heading upstream's rows go under on their group's page (see [inSection]). */
+    private fun sectionUpstream(context: Context, preference: Preference) {
+        val title = preference.title?.toString()
+        fun titled(vararg res: Int) = res.any { context.getString(it) == title }
+        when {
+            preference.key == SettingsFragment.KEY_APP_THEME -> preference.inSection(R.string.weld_settings_section_look)
+            preference.key == SettingsFragment.KEY_BLUETOOTH_ENABLED || titled(R.string.trusted_networks, R.string.custom_device_list) ->
+                preference.inSection(R.string.weld_settings_section_finding)
+            titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) ->
+                preference.inSection(R.string.weld_settings_section_background)
+            titled(R.string.settings_export_logs) -> preference.tintedIcon(R.drawable.ic_baseline_bug_report_24)
+        }
+    }
+
     /** Upstream's rows and Weld's with their groups: upstream's first within each group (in
      * their order), then Weld's. Takes them all off [screen], to be put back where they go. */
     private fun sorted(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>): List<Pair<Group, Preference>> {
         val upstream = (0 until screen.preferenceCount).map(screen::getPreference)
         screen.removeAll()
+        upstream.forEach { sectionUpstream(context, it) }
         val members = upstream.map { upstreamGroup(context, it) to it } + weld
         return Group.entries.flatMap { group -> members.filter { it.first == group } }
     }
@@ -307,14 +370,14 @@ object WeldSettings {
             isIconSpaceReserved = false
         }
         screen.addPreference(pages)
-        members.map { it.first }.distinct().filter { it != Group.TOP }.forEach { group ->
+        members.map { it.first }.distinct().filter { !it.onTop }.forEach { group ->
             pages.addPreference(Preference(context).apply {
                 key = "weld_settings_open_${group.name.lowercase()}"
                 isPersistent = false
-                isIconSpaceReserved = false
                 isSingleLineTitle = true
                 setTitle(group.title)
                 group.summary?.let(::setSummary)
+                group.icon?.let { tintedIcon(it) }
                 widgetLayoutResource = R.layout.weld_preference_chevron
                 setOnPreferenceClickListener {
                     WeldBottomNav.of(fragment.activity)?.openSettingsSubPage(groupPage(group.name))
@@ -322,13 +385,37 @@ object WeldSettings {
                 }
             })
         }
+        // About Weld and the logs, last: a card of their own.
+        val help = members.filter { it.first == Group.HELP }
+        if (help.isNotEmpty()) {
+            val card = PreferenceCategory(context).apply {
+                key = "weld_settings_help"
+                isIconSpaceReserved = false
+            }
+            screen.addPreference(card)
+            help.sortedBy { if (it.second.key == KEY_ABOUT) 0 else 1 }.forEach { (_, row) ->
+                row.order = Preference.DEFAULT_ORDER
+                card.addPreference(row)
+            }
+        }
     }
 
     /** One group's page: its rows on one card (the toolbar names the group). */
     private fun arrangeGroup(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>, group: Group) {
-        sorted(context, screen, weld).filter { it.first == group }.forEach { (_, row) ->
-            row.order = Preference.DEFAULT_ORDER
-            screen.addPreference(row)
+        val rows = sorted(context, screen, weld).filter { it.first == group }.map { it.second }
+        // Under their headings, in [SECTION_ORDER]; rows without one first.
+        val sections = rows.groupBy { it.extras.getInt(EXTRA_SECTION, 0) }
+        sections.keys.sortedBy { if (it == 0) -1 else SECTION_ORDER.indexOf(it) }.forEach { section ->
+            val parent = if (section == 0) screen else PreferenceCategory(context).apply {
+                key = "weld_settings_section_$section"
+                setTitle(section)
+                isIconSpaceReserved = false
+                screen.addPreference(this)
+            }
+            sections.getValue(section).forEach { row ->
+                row.order = Preference.DEFAULT_ORDER
+                parent.addPreference(row)
+            }
         }
     }
 
@@ -463,6 +550,8 @@ object WeldSettings {
             setSummary(R.string.settings_sync_card_tucks_summary)
             fullDescription = context.getString(R.string.settings_sync_card_tucks_info)
         }
+        listOf(devicesFromBottom, sections, density, syncCardTucks).forEach { it.inSection(R.string.weld_settings_section_layout) }
+        listOf(typeIcon, addresses).forEach { it.inSection(R.string.weld_settings_section_each_device) }
         val devicesPage = listOf(devicesFromBottom, sections, density, typeIcon, addresses, syncCardTucks).map { Group.DEVICES_PAGE to it }
         // What the history keeps of what was shared: nothing, all but the copies apps mark
         // sensitive (passwords, codes), or those too. Less than before takes what's kept out.
@@ -516,7 +605,10 @@ object WeldSettings {
             // Clipboard sharing set ahead for an offline device: clipboard behaviour, not the page's look.
             add(Group.CLIPBOARD to offlineClipboard)
             // Every setting into a file, and back.
-            addAll(WeldSettingsBackup.preferences(context).map { Group.BACKUP to it })
+            // With a note of the backup in use above them, if any: the two rows under their own heading.
+            val backup = WeldSettingsBackup.preferences(context)
+            if (backup.any { !it.isSelectable }) backup.filter { it.isSelectable }.forEach { it.inSection(R.string.weld_settings_section_backup_file) }
+            addAll(backup.map { Group.BACKUP to it })
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
                 // Where the search button is: the toolbar's magnifier, or a round button in the
@@ -541,9 +633,10 @@ object WeldSettings {
                     },
                     // After the values are saved, so the bar reads the new ones.
                     then = { fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() } },
-                ))
+                ).inSection(R.string.weld_settings_section_navigation))
                 add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_RAIL_ON_RIGHT
+                    inSection(R.string.weld_settings_section_navigation)
                     setDefaultValue(false)
                     setTitle(R.string.settings_rail_on_right_title)
                     setSummary(R.string.settings_rail_on_right_summary)
@@ -566,11 +659,12 @@ object WeldSettings {
                         edit.putBoolean(KEY_ANIMATIONS, v != ANIMATIONS_OFF)
                         if (v != ANIMATIONS_OFF) edit.putString(KEY_ANIMATION_SPEED, v)
                     },
-                ))
+                ).inSection(R.string.weld_settings_section_motion))
             }
             // How strongly taps are felt, or not at all (see WeldHaptics). Choosing one plays it.
             add(Group.APPEARANCE to androidx.preference.ListPreference(context).apply {
                 key = WeldHaptics.KEY_LEVEL
+                inSection(R.string.weld_settings_section_motion)
                 setDefaultValue(WeldHaptics.Level.MEDIUM.name)
                 setTitle(R.string.settings_haptics_title)
                 setDialogTitle(R.string.settings_haptics_title)
@@ -586,6 +680,7 @@ object WeldSettings {
             // How long messages stay (one with a button, eg. Undo, a little longer).
             add(Group.APPEARANCE to androidx.preference.ListPreference(context).apply {
                 key = KEY_MESSAGE_TIME
+                inSection(R.string.weld_settings_section_motion)
                 setDefaultValue(MessageTime.NORMAL.name)
                 setTitle(R.string.settings_message_time_title)
                 setDialogTitle(R.string.settings_message_time_title)
@@ -596,6 +691,7 @@ object WeldSettings {
             // Depth (shadows under cards, buttons and the toolbar), or a flat, lighter look.
             add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 isPersistent = false
+                inSection(R.string.weld_settings_section_look)
                 setTitle(R.string.settings_shadows_title)
                 setSummary(R.string.settings_shadows_summary)
                 fullDescription = context.getString(R.string.settings_shadows_info)
@@ -610,6 +706,7 @@ object WeldSettings {
             })
             add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 isPersistent = false
+                inSection(R.string.weld_settings_section_look)
                 setTitle(R.string.settings_classic_drawer_title)
                 setSummary(R.string.settings_classic_drawer_summary)
                 fullDescription = context.getString(R.string.settings_classic_drawer_info)
@@ -623,8 +720,11 @@ object WeldSettings {
             // With the bottom bar, About has no tab of its own - it's reached from here instead.
             if (WeldBottomNav.isEnabled(context)) {
                 add(Group.HELP to Preference(context).apply {
+                    key = KEY_ABOUT
                     isPersistent = false
-                    setTitle(R.string.about)
+                    title = context.getString(R.string.weld_settings_about_title, context.getString(R.string.kde_connect))
+                    summary = context.getString(R.string.weld_about_version, org.kde.kdeconnect_tp.BuildConfig.VERSION_NAME)
+                    icon = appIcon(context, 40)
                     setOnPreferenceClickListener {
                         (fragment.activity as? MainActivity)?.openAbout()
                         true

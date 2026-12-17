@@ -147,16 +147,14 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_about_donate">Donate</string>
     <string name="weld_about_link_not_set" translatable="false">Link not set yet (strings.xml)</string>
     <string name="weld_about_website">Website</string>
+    <string name="weld_about_source">Source</string>
+    <string name="weld_about_changelog">Updates</string>
     <string name="weld_about_github" translatable="false">GitHub</string>
     <!-- Weld's own pages: its website (GitHub Pages) and its repository. -->
     <string name="weld_about_project_website" translatable="false">https://weld-org.github.io/weld</string>
     <string name="weld_about_project_repo" translatable="false">https://github.com/weld-org/weld</string>
-    <string name="weld_about_project_website_title">Weld\'s website</string>
-    <string name="weld_about_project_source_title">Source code</string>
     <string name="weld_about_project_issues_title">Report a problem</string>
     <string name="weld_about_project_issues_summary">Or suggest an idea, on GitHub</string>
-    <string name="weld_about_project_releases_title">Releases and changelog</string>
-    <string name="weld_about_project_releases_summary">What\'s new, and every version to download</string>
     <string name="weld_about_based_on">Based on KDE Connect</string>
     <string name="weld_about_based_on_summary">The original app by the KDE community: its authors, website and credits</string>
     <string name="weld_about_kde_connect" translatable="false">KDE Connect</string>
@@ -291,12 +289,27 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_settings_group_more">More</string>
     <!-- Settings: under each group's row on the Settings page, what its page holds. -->
     <string name="weld_settings_group_clipboard_summary">Files, sharing on connecting, popup</string>
-    <string name="weld_settings_group_connection_summary">Bluetooth, trusted networks, devices by IP</string>
+    <string name="weld_settings_group_connection_summary">Finding devices, notification</string>
     <string name="weld_settings_group_devices_page_summary">Layout, density, icons, IP addresses</string>
-    <string name="weld_settings_group_appearance_summary">Theme, search button, animations, vibration</string>
+    <string name="weld_settings_group_appearance_summary">Theme, search, animations, vibration</string>
     <string name="weld_settings_group_history_summary">How long, and what it keeps</string>
     <string name="weld_settings_group_backup_summary">Every setting into a file, and back</string>
-    <string name="weld_settings_group_help_summary">Logs, about Weld</string>
+    <!-- Settings: headings within a group's page. -->
+    <string name="weld_settings_section_finding">Finding devices</string>
+    <string name="weld_settings_section_background">In the background</string>
+    <string name="weld_settings_section_look">Look</string>
+    <string name="weld_settings_section_navigation">Navigation</string>
+    <string name="weld_settings_section_motion">Motion and feedback</string>
+    <string name="weld_settings_section_layout">Layout</string>
+    <string name="weld_settings_section_each_device">Each device</string>
+    <string name="weld_settings_section_backup_file">Backup file</string>
+    <!-- Settings: the row opening About, %1$s the app's name. -->
+    <string name="weld_settings_about_title">About %1$s</string>
+    <!-- Settings > Backup: the backup the settings were imported from. Dates as 2026-12-17 23:20. -->
+    <string name="weld_backup_in_use_title">Settings from a backup</string>
+    <string name="weld_backup_in_use_made_on">Made %1$s on %2$s</string>
+    <string name="weld_backup_in_use_made">Made %1$s</string>
+    <string name="weld_backup_in_use_imported">Imported %1$s</string>
     <string name="settings_density_title">Density</string>
     <string name="settings_addresses_title">IP addresses</string>
     <string name="settings_addresses_hidden">Hidden</string>

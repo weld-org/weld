@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.text.format.DateUtils
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -49,7 +48,51 @@ object WeldSettingsBackup {
         "device_id_preference", "device_name_preference",
         "device_name_downloaded_preference",
         "weld_history_empty_received_cleaned",
+        KEY_IMPORTED_MADE, KEY_IMPORTED_PHONE, KEY_IMPORTED_AT,
     )
+
+    /** The backup the settings came from, kept after importing it (not settings themselves, so
+     * neither exported nor replaced by the next import): when it was made, on which phone, and
+     * when it was imported. */
+    private const val KEY_IMPORTED_MADE = "weld_backup_imported_made"
+    private const val KEY_IMPORTED_PHONE = "weld_backup_imported_phone"
+    private const val KEY_IMPORTED_AT = "weld_backup_imported_at"
+
+    /** Dates on the Backup page as ISO 8601 reads them: year, month, day, then the time. */
+    private fun isoTime(time: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT).format(java.util.Date(time))
+
+    /** Notes the backup [backup] just applied came from, for the Backup page to say. */
+    private fun rememberImported(context: Context, backup: Backup) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit(commit = true) {
+            putLong(KEY_IMPORTED_MADE, backup.exported)
+            backup.phone?.let { putString(KEY_IMPORTED_PHONE, it) } ?: remove(KEY_IMPORTED_PHONE)
+            putLong(KEY_IMPORTED_AT, System.currentTimeMillis())
+        }
+    }
+
+    /** The row saying which backup the settings were imported from, or null if none was. */
+    private fun importedRow(context: Context): Preference? {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val at = prefs.getLong(KEY_IMPORTED_AT, 0L).takeIf { it > 0 } ?: return null
+        val made = prefs.getLong(KEY_IMPORTED_MADE, 0L).takeIf { it > 0 }
+        val phone = prefs.getString(KEY_IMPORTED_PHONE, null)
+        val lines = listOfNotNull(
+            made?.let {
+                if (phone != null) context.getString(R.string.weld_backup_in_use_made_on, isoTime(it), phone)
+                else context.getString(R.string.weld_backup_in_use_made, isoTime(it))
+            },
+            context.getString(R.string.weld_backup_in_use_imported, isoTime(at)),
+        )
+        return Preference(context).apply {
+            key = "weld_settings_imported"
+            isPersistent = false
+            isSelectable = false
+            isIconSpaceReserved = false
+            setTitle(R.string.weld_backup_in_use_title)
+            summary = lines.joinToString("\n")
+        }
+    }
 
     /** In a device's own file, what describes the device rather than what's set for it. */
     private val DEVICE_FACTS = setOf("certificate", "deviceName", "deviceType", "protocolVersion")
@@ -178,7 +221,8 @@ object WeldSettingsBackup {
 
     // --- The two rows ---
 
-    fun preferences(context: Context): List<Preference> = listOf(
+    fun preferences(context: Context): List<Preference> = listOfNotNull(
+        importedRow(context),
         Preference(context).apply {
             key = "weld_settings_export"
             isPersistent = false
@@ -239,14 +283,17 @@ object WeldSettingsBackup {
             }
             val from = listOfNotNull(
                 backup.phone,
-                backup.exported.takeIf { it > 0 }?.let { DateUtils.formatDateTime(activity, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH) },
+                backup.exported.takeIf { it > 0 }?.let(::isoTime),
             ).joinToString(", ")
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.weld_backup_import_confirm_title)
                 .setMessage(activity.getString(R.string.weld_backup_import_confirm, from))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.weld_backup_import_action) { _, _ ->
-                    runCatching { apply(activity, backup) }
+                    runCatching {
+                        apply(activity, backup)
+                        rememberImported(activity, backup)
+                    }
                         .onSuccess { restart(activity) }
                         .onFailure {
                             Log.w(TAG, "Couldn't import the settings", it)

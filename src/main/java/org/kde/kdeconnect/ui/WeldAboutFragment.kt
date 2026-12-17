@@ -148,43 +148,57 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         )
     }
 
-    /** Icon, name, version and tagline. */
+    /** Weld itself, as the developer's card shows who made it: the icon, the name and version,
+     * what it does, and its pages - the website, the source code and what's new. */
     @Composable
-    private fun Hero() {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            // The launcher icon, drawn from its two layers (an adaptive icon can't be
-            // painted directly), clipped to a circle like most launchers show it.
-            Box(Modifier.size(96.dp).clip(RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(144.dp))
-                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(144.dp))
+    private fun AppCard() {
+        val site = stringResource(R.string.weld_about_project_website)
+        val repo = stringResource(R.string.weld_about_project_repo)
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The launcher icon, drawn from its two layers (an adaptive icon can't be
+                // painted directly), clipped to a circle like most launchers show it.
+                Box(Modifier.size(64.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.size(96.dp))
+                    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(96.dp))
+                }
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(
+                        stringResource(R.string.weld_about_version, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(stringResource(R.string.kde_connect), style = MaterialTheme.typography.titleLarge)
+                }
             }
-            Text(stringResource(R.string.kde_connect), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
-            Text(
-                stringResource(R.string.weld_about_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Text(
                 stringResource(R.string.weld_about_tagline),
                 style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                modifier = Modifier.padding(top = 12.dp),
             )
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LinkButton(R.drawable.ic_weld_globe_24dp, stringResource(R.string.weld_about_website), Modifier.weight(1f)) { openUrl(site) }
+                LinkButton(R.drawable.ic_weld_code_24dp, stringResource(R.string.weld_about_source), Modifier.weight(1f)) { openUrl(repo) }
+                LinkButton(R.drawable.ic_weld_changelog_24dp, stringResource(R.string.weld_about_changelog), Modifier.weight(1f)) { openUrl("$repo/releases") }
+            }
         }
     }
 
     @Composable
     private fun WeldAbout() {
         val bottomInset = safeDrawingBottomPadding().calculateBottomPadding()
+        val repo = stringResource(R.string.weld_about_project_repo)
+        val appCard: LazyListScope.() -> Unit = {
+            item(key = "app") { Card { AppCard() } }
+        }
         val cards: LazyListScope.() -> Unit = {
             item(key = "weld") {
                 Card { DeveloperCard() }
             }
-            item(key = "project") {
-                Card { ProjectLinks() }
-            }
             item(key = "links") {
                 Card {
+                    LinkRow(stringResource(R.string.weld_about_project_issues_title), stringResource(R.string.weld_about_project_issues_summary)) { openUrl("$repo/issues") }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
                     LinkRow(stringResource(R.string.weld_about_based_on), stringResource(R.string.weld_about_based_on_summary)) {
                         showingUpstream = true
                         updateTitle()
@@ -199,18 +213,13 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (org.kde.kdeconnect.ui.compose.screen.clipboard.isTwoPane(constraints)) {
-                // Wide (landscape, tablets): the icon and name beside the cards rather than above
-                // them - sideways they took the whole first screen.
+                // Wide (landscape, tablets): Weld's card beside the others rather than above them.
                 Row(Modifier.fillMaxSize()) {
-                    // Centred top to bottom, still scrolling if the window is too short for it.
-                    val paneHeight = this@BoxWithConstraints.maxHeight
-                    Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                        Box(
-                            Modifier.fillMaxWidth().heightIn(min = paneHeight)
-                                .padding(start = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
-                            contentAlignment = Alignment.Center,
-                        ) { Hero() }
-                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) { appCard() }
                     LazyColumn(
                         modifier = Modifier.weight(1.2f).fillMaxHeight(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
@@ -223,29 +232,11 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item(key = "header") { Hero() }
+                    appCard()
                     cards()
                 }
             }
         }
-    }
-
-    /** Weld's own pages - beside the developer's own ones above: its website, its code, where to
-     * report a problem, and its releases. */
-    @Composable
-    private fun ProjectLinks() {
-        val site = stringResource(R.string.weld_about_project_website)
-        val repo = stringResource(R.string.weld_about_project_repo)
-        val divider = @Composable {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
-        }
-        LinkRow(stringResource(R.string.weld_about_project_website_title), site.removePrefix("https://")) { openUrl(site) }
-        divider()
-        LinkRow(stringResource(R.string.weld_about_project_source_title), repo.removePrefix("https://")) { openUrl(repo) }
-        divider()
-        LinkRow(stringResource(R.string.weld_about_project_issues_title), stringResource(R.string.weld_about_project_issues_summary)) { openUrl("$repo/issues") }
-        divider()
-        LinkRow(stringResource(R.string.weld_about_project_releases_title), stringResource(R.string.weld_about_project_releases_summary)) { openUrl("$repo/releases") }
     }
 
     @Composable
