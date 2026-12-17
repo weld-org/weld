@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings: the arrow at the end of a row opening one group's page. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="24dp"
+    android:layout_height="24dp"
+    android:importantForAccessibility="no"
+    android:src="@drawable/ic_weld_chevron_right_24dp" />

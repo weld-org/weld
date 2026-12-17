@@ -220,6 +220,11 @@ class WeldBottomNav private constructor(
         override fun handleOnBackPressed() {
             val page = currentPage()
             if (page is BackHandler && page.hasWeldBack && page.handleWeldBack()) return
+            // A group's page of Settings: back to Settings itself.
+            if (WeldSettings.isGroupPage(page)) {
+                backToSettings()
+                return
+            }
             if (selectedEntry == ids.about) open(ids.settings)
         }
     }
@@ -251,7 +256,8 @@ class WeldBottomNav private constructor(
 
     private fun keptTag(page: Fragment): String? = when (page) {
         is ClipboardDevicesFragment -> TAG_DEVICES_PAGE
-        is SettingsFragment -> TAG_SETTINGS_PAGE
+        // Only Settings' top level is kept; a group's page is built each time.
+        is SettingsFragment -> if (WeldSettings.isGroupPage(page)) null else TAG_SETTINGS_PAGE
         else -> null
     }
 
@@ -268,14 +274,24 @@ class WeldBottomNav private constructor(
     fun show(fragment: Fragment): Boolean {
         if (!active) return false
         val fm = activity.supportFragmentManager
-        val page = substitute(fragment)
         val from = currentPage()
+        var page = substitute(fragment)
+        // Settings' top level asked for while a group's page is to come back: that page instead.
+        // It is when left for a page opened from it (Trusted networks, About...) or another tab,
+        // or when the search shows one of its rows.
+        if (page is SettingsFragment && !WeldSettings.isGroupPage(page)) {
+            settingsGroupToReturn?.let { page = WeldSettings.groupPage(it) }
+            settingsGroupToReturn = null
+        } else {
+            WeldSettings.groupShown(from)?.let { settingsGroupToReturn = it }
+        }
         val tag = keptTag(page)
         val kept = tag?.let { fm.findFragmentByTag(it) }?.takeIf { tag !in stalePages && !it.isRemoving }
         // The Devices page beside its device (list-detail): the kept page takes the device asked for.
         if (kept is ClipboardDevicesFragment && page is ClipboardDevicesFragment) kept.select(page.requestedDevice)
         val transaction = fm.beginTransaction()
-        animate(transaction, from, fragment)
+        // As upstream's page, unless it's a group's page of Settings put in its place (a page below Settings).
+        animate(transaction, from, if (WeldSettings.isGroupPage(page)) page else fragment)
         if (kept != null && kept === from) {
             // Already on screen (eg. back to Settings from Settings): nothing to change.
             pendingTabSlide = 0
@@ -303,7 +319,7 @@ class WeldBottomNav private constructor(
 
     /** Re-reads whether back/the arrow apply on the current page. */
     fun pageBackStateChanged() {
-        val pageBack = (currentPage() as? BackHandler)?.hasWeldBack == true
+        val pageBack = (currentPage() as? BackHandler)?.hasWeldBack == true || WeldSettings.isGroupPage(currentPage())
         pageBackCallback.isEnabled = active && (selectedEntry == ids.about || pageBack)
         updateUpArrow()
     }
@@ -329,7 +345,7 @@ class WeldBottomNav private constructor(
         if (!active) return
         val entry = selectedEntry
         val page = currentPage()
-        val pageBack = (page as? BackHandler)?.weldBackShowsArrow == true
+        val pageBack = (page as? BackHandler)?.weldBackShowsArrow == true || WeldSettings.isGroupPage(page)
         // A device beside the list (list-detail) is still the Devices tab's top level.
         val devicePage = entry >= ids.firstDeviceId && page !is ClipboardDevicesFragment
         val arrow = devicePage || entry == ids.about || pageBack
@@ -369,7 +385,7 @@ class WeldBottomNav private constructor(
         pendingTabSlide = 0
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
         transaction.setReorderingAllowed(true)
-        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is WeldTrustedNetworksFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment
+        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is WeldTrustedNetworksFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment || WeldSettings.isGroupPage(f)
         val speed = WeldSettings.animationSpeed(activity)
         fun anim(normal: Int, fast: Int, relaxed: Int, veryFast: Int) = when (speed) {
             WeldSettings.AnimationSpeed.VERY_FAST -> veryFast
@@ -455,6 +471,15 @@ class WeldBottomNav private constructor(
      * upstream would. */
     fun openSettingsSubPage(page: Fragment): Boolean = show(page)
 
+    /** The group of Settings ([WeldSettings.groupPage]) to show next time Settings is opened,
+     * in place of its top level (see [show]). */
+    private var settingsGroupToReturn: String? = null
+
+    /** The search shows a row of [group]'s page of Settings: Settings opens on that page. */
+    fun showSettingsGroupNext(group: String?) {
+        settingsGroupToReturn = group
+    }
+
     /** [fresh]: rebuild Settings rather than reuse the kept one, so it runs what it does when
      * first shown (the search's scroll to an entry). */
     fun backToSettings(fresh: Boolean = false): Boolean {
@@ -500,7 +525,7 @@ class WeldBottomNav private constructor(
                     if (f.id != contentView.id) return
                     // Upstream's Settings sets its title only when its view is built; kept and
                     // shown again, it needs it set here.
-                    if (f is SettingsFragment) activity.supportActionBar?.apply { setTitle(R.string.settings); subtitle = null }
+                    if (f is SettingsFragment) activity.supportActionBar?.apply { setTitle(WeldSettings.titleOf(f)); subtitle = null }
                     pageBackStateChanged()
                     if (shownTab == -1) shownTab = currentTab // the first page: nothing to slide from
                 }
@@ -760,7 +785,8 @@ class WeldBottomNav private constructor(
     private fun onSettingsTab() {
         val entry = selectedEntry
         val here = entry == ids.settings || entry == ids.about
-        if (here && currentPage() is SettingsFragment) return
+        // On Settings' top level already: nothing; on a group's page, up to the top level.
+        if (here && currentPage().let { it is SettingsFragment && !WeldSettings.isGroupPage(it) }) return
         open(if (here) ids.settings else lastSettingsEntry)
     }
 

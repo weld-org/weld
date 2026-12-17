@@ -132,7 +132,8 @@ class WeldSearchDialog : DialogFragment() {
         val bar = (activity as? androidx.appcompat.app.AppCompatActivity)?.supportActionBar
         val title = bar?.title
         val subtitle = bar?.subtitle
-        val page = SettingsFragment()
+        // Every group's rows, not only Settings' top level.
+        val page = WeldSettings.allSettingsPage()
         try {
             childFragmentManager.beginTransaction().add(page, "weld_search_settings").commitNow()
             val screen = page.preferenceScreen

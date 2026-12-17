@@ -36,9 +36,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="settings_classic_drawer_summary">The original side menu</string>
     <string name="settings_classic_drawer_info">The original side menu and pages. Weld\'s features keep working.</string>
     <string name="weld_sync_card_short_title">Auto sync</string>
-    <string name="settings_sync_card_compact_title">Compact Auto sync card</string>
-    <string name="settings_sync_card_compact_summary">Title and status on one line</string>
-    <string name="settings_sync_card_compact_info">Title and status on a single line.</string>
     <string name="settings_sync_card_tucks_title">Auto sync hides on scroll</string>
     <string name="settings_sync_card_tucks_summary">Slides away as you scroll down</string>
     <string name="settings_sync_card_tucks_info">Slides away as you scroll down the devices, back as you scroll up.</string>
@@ -165,9 +162,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_about_kde_connect" translatable="false">KDE Connect</string>
     <string name="weld_about_kde_connect_title">About KDE Connect</string>
     <string name="settings_animations_title">Animations</string>
-    <string name="settings_animations_summary">When opening and leaving pages</string>
-    <string name="settings_animations_info">Short transitions when opening and leaving pages.</string>
-    <string name="settings_animation_speed_title">Animation speed</string>
     <string name="settings_shadows_title">Shadows</string>
     <string name="settings_shadows_summary">Depth under cards and buttons</string>
     <string name="settings_shadows_info">Depth under cards, buttons and the toolbar. Off for a flatter, lighter look.</string>
@@ -194,12 +188,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="settings_devices_from_bottom_title">Devices from the bottom</string>
     <string name="settings_devices_from_bottom_summary">Within thumb reach</string>
     <string name="settings_devices_from_bottom_info">Stack devices up from the navigation bar, within thumb reach.</string>
-    <string name="settings_show_address_title">Show IP addresses</string>
-    <string name="settings_show_address_summary">Next to each device\'s state</string>
-    <string name="settings_show_address_info">On the Devices page, show each device\'s address next to its state.</string>
-    <string name="settings_address_own_line_title">IP address on its own line</string>
-    <string name="settings_address_own_line_summary">Below the state</string>
-    <string name="settings_address_own_line_info">Below the state instead of next to it.</string>
     <string name="weld_device_section_actions">Actions</string>
     <string name="weld_device_section_permissions">Permissions</string>
     <string name="weld_device_section_features">Features</string>
@@ -301,15 +289,33 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_settings_group_devices_page">Devices page</string>
     <string name="weld_settings_group_help">Help</string>
     <string name="weld_settings_group_more">More</string>
+    <!-- Settings: under each group's row on the Settings page, what its page holds. -->
+    <string name="weld_settings_group_clipboard_summary">Files, sharing on connecting, popup</string>
+    <string name="weld_settings_group_connection_summary">Bluetooth, trusted networks, devices by IP</string>
+    <string name="weld_settings_group_devices_page_summary">Layout, density, icons, IP addresses</string>
+    <string name="weld_settings_group_appearance_summary">Theme, search button, animations, vibration</string>
+    <string name="weld_settings_group_history_summary">How long, and what it keeps</string>
+    <string name="weld_settings_group_backup_summary">Every setting into a file, and back</string>
+    <string name="weld_settings_group_help_summary">Logs, about Weld</string>
+    <string name="settings_density_title">Density</string>
+    <string name="settings_addresses_title">IP addresses</string>
+    <string name="settings_addresses_hidden">Hidden</string>
+    <string name="settings_addresses_beside">Next to the state</string>
+    <string name="settings_addresses_own_line">On their own line</string>
+    <string name="settings_search_button_title">Search button</string>
+    <string name="settings_search_button_toolbar">In the toolbar</string>
+    <string name="settings_search_button_bar">In the bar</string>
+    <string name="settings_search_button_bar_movable">In the bar, movable</string>
+    <string name="settings_animations_off">Off</string>
+    <string name="settings_history_keep_nothing">Nothing</string>
+    <string name="settings_history_keep_not_sensitive">All but sensitive copies</string>
+    <string name="settings_history_keep_everything">Everything, passwords too</string>
     <string name="weld_devices_pane_empty">Choose a device to see its actions and features here</string>
     <string name="settings_rail_on_right_title">Bar on the right side</string>
     <string name="settings_rail_on_right_summary">On wide screens and sideways</string>
     <string name="settings_rail_on_right_info">Sideways and on wide screens. The arrow under the tabs moves it too.</string>
     <string name="weld_rail_move_right">Move the bar to the right</string>
     <string name="weld_rail_move_left">Move the bar to the left</string>
-    <string name="settings_search_in_bar_title">Search button in the bar</string>
-    <string name="settings_search_in_bar_summary">A round button with the tabs</string>
-    <string name="settings_search_in_bar_info">A round button with the tabs, in place of the top magnifier.</string>
     <string name="settings_device_sections_title">Group devices into sections</string>
     <string name="settings_device_sections_summary">Pinned, Connected, Available</string>
     <string name="settings_device_sections_info">Headings like Pinned, Connected and Available to pair on the Devices page.</string>
@@ -384,12 +390,10 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_messages">Messages</string>
     <string name="weld_history_events">Events</string>
     <string name="settings_history_content_title">Keep what was shared</string>
-    <string name="settings_history_content_summary">To read or copy again</string>
     <string name="settings_search_history_title">Search the history too</string>
     <string name="settings_search_history_summary">What was shared, in the app\'s search</string>
     <string name="settings_search_history_info">The search button also finds what\'s in the history: texts shared, events and messages. A result opens it there.</string>
     <string name="weld_search_group_history">History</string>
-    <string name="settings_history_content_info">Clipboard events in the history show the text or image shared, to read or copy again. Copies marked sensitive (passwords) aren\'t kept unless Keep sensitive copies is on. Turning this off erases what was kept.</string>
     <string name="weld_log_image_sent">Image sent to %1$s</string>
     <string name="weld_log_image_received">Image received from %1$s</string>
     <string name="weld_history_clipboard">Clipboard</string>
@@ -425,9 +429,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item quantity="one">%d week</item>
         <item quantity="other">%d weeks</item>
     </plurals>
-    <string name="settings_history_sensitive_title">Keep sensitive copies</string>
-    <string name="settings_history_sensitive_summary">Passwords and the like too</string>
-    <string name="settings_history_sensitive_info">Copies an app marks as sensitive (passwords, codes) are shared as usual, but what they were isn\'t kept in the history: their rows only say something was shared. Turned on, they\'re kept like any other copy, hidden behind dots in the list until opened. Turning this off erases the ones kept.</string>
     <string name="weld_history_hold_label">Don\'t share what\'s copied here</string>
     <string name="weld_history_hold_on">What you copy here stays on this phone</string>
     <string name="weld_history_hold_off">What you copy here is shared again</string>
@@ -441,9 +442,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
         <item quantity="one">%d entry removed</item>
         <item quantity="other">%d entries removed</item>
     </plurals>
-    <string name="settings_search_draggable_title">Move the search button</string>
-    <string name="settings_search_draggable_summary">Drag it up or down along the bar</string>
-    <string name="settings_search_draggable_info">Drag the bar\'s search button up or down: raised, the bar narrows and its tabs come closer.</string>
     <string name="weld_history_copy">Copy</string>
     <string name="weld_history_copied">Copied</string>
     <string name="weld_history_search">Search history</string>
@@ -465,7 +463,6 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_history_today">Today</string>
     <string name="weld_history_yesterday">Yesterday</string>
     <string name="weld_snackbar_dismiss">Dismiss</string>
-    <string name="settings_device_spacing_title">Device list spacing</string>
     <string name="settings_device_spacing_spacious">Spacious</string>
     <string name="settings_device_spacing_compact">Compact</string>
     <plurals name="weld_devices_count">

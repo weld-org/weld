@@ -49,7 +49,8 @@ object WeldSearch {
     /** Where a result leads. */
     sealed interface Target {
         data class OpenDevice(val deviceId: String) : Target
-        data class AppSetting(val key: String?, val title: String) : Target
+        /** [group]: the page of Settings it's on (see [WeldSettings.groupPage]), null for Settings itself. */
+        data class AppSetting(val key: String?, val title: String, val group: String? = null) : Target
         data class DeviceAction(val deviceId: String, val name: String) : Target
         data class DeviceFeature(val deviceId: String, val pluginKey: String) : Target
         data class FeatureSetting(val deviceId: String, val pluginKey: String, val key: String?, val title: String) : Target
@@ -174,7 +175,11 @@ object WeldSearch {
             }
             is Target.DeviceAction -> main.onDeviceSelected(target.deviceId, fromDeviceList = true)
             is Target.DeviceFeature -> main.onDeviceSelected(target.deviceId, fromDeviceList = true)
-            is Target.AppSetting -> if (WeldBottomNav.of(main)?.backToSettings(fresh = true) != true) pending = null
+            is Target.AppSetting -> {
+                val bar = WeldBottomNav.of(main)
+                bar?.showSettingsGroupNext(target.group)
+                if (bar?.backToSettings(fresh = true) != true) pending = null
+            }
             is Target.FeatureSetting ->
                 main.startActivity(PluginSettingsActivity.createIntent(main, target.deviceId, target.pluginKey))
             is Target.HistoryEntry -> {
@@ -286,7 +291,7 @@ object WeldSearch {
             items += Item(device.name, state, devicesGroup, 0, Kind.DEVICE, device.iconDrawable, Target.OpenDevice(device.deviceId))
         }
 
-        appSettings?.let { addSettings(it, null, settingsGroup, items) }
+        appSettings?.let { addSettings(it, null, null, settingsGroup, items) }
 
         // What a device page shows exists only while the device is connected.
         devices.filter { it.isPaired && it.isReachable }.sortedBy { it.name.lowercase() }.forEachIndexed { i, device ->
@@ -327,12 +332,13 @@ object WeldSearch {
 
     private const val HISTORY_SEARCHED_CHARS = 2000
 
-    private fun addSettings(group: PreferenceGroup, category: String?, groupName: String, out: MutableList<Item>) {
+    /** [page]: the group of Settings these rows are on (from their heading's key), null for the top level. */
+    private fun addSettings(group: PreferenceGroup, category: String?, page: String?, groupName: String, out: MutableList<Item>) {
         for (i in 0 until group.preferenceCount) {
             val p = group.getPreference(i)
             if (!p.isVisible) continue
             if (p is PreferenceCategory) {
-                addSettings(p, p.title?.toString(), groupName, out)
+                addSettings(p, p.title?.toString(), WeldSettings.groupOfCategoryKey(p.key), groupName, out)
                 continue
             }
             val title = p.title?.toString()?.takeIf { it.isNotBlank() } ?: continue
@@ -344,7 +350,7 @@ object WeldSearch {
                 groupOrder = 1,
                 kind = Kind.SETTING,
                 iconRes = null,
-                target = Target.AppSetting(p.key, title),
+                target = Target.AppSetting(p.key, title, page),
                 extra = category.orEmpty(),
             )
         }

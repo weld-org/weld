@@ -106,6 +106,17 @@ object WeldSettings {
     fun isDeviceListSpacious(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getString(KEY_LIST_SPACING, SPACING_SPACIOUS) != SPACING_COMPACT
 
+    private const val ADDRESSES_HIDDEN = "hidden"
+    private const val ADDRESSES_BESIDE = "beside"
+    private const val ADDRESSES_OWN_LINE = "own_line"
+    private const val KEEP_NOTHING = "nothing"
+    private const val KEEP_NOT_SENSITIVE = "not_sensitive"
+    private const val KEEP_EVERYTHING = "everything"
+    private const val SEARCH_TOOLBAR = "toolbar"
+    private const val SEARCH_BAR = "bar"
+    private const val SEARCH_BAR_MOVABLE = "bar_movable"
+    private const val ANIMATIONS_OFF = "OFF"
+
     private const val SPACING_SPACIOUS = "spacious"
     private const val SPACING_COMPACT = "compact"
 
@@ -172,7 +183,11 @@ object WeldSettings {
         }
         val weld = preferences(fragment)
         if (WeldBottomNav.isEnabled(context)) {
-            arrangeInGroups(context, screen, weld)
+            when (val group = groupOf(fragment)) {
+                null -> arrangeTopLevel(fragment, screen, weld)
+                GROUP_ALL -> arrangeInGroups(context, screen, weld)
+                else -> arrangeGroup(context, screen, weld, Group.entries.firstOrNull { it.name == group } ?: Group.MORE)
+            }
         } else {
             // The classic design keeps upstream's single list, Weld's rows after it.
             weld.forEach { (_, preference) -> screen.addPreference(preference) }
@@ -196,19 +211,57 @@ object WeldSettings {
         }
     }
 
-    /** The Settings page's groups, in page order: each is a card of its own under its title. */
-    private enum class Group(val title: Int) {
-        PHONE(R.string.weld_settings_group_phone),
-        CLIPBOARD(R.string.weld_settings_group_clipboard),
-        CONNECTION(R.string.weld_settings_group_connection),
-        APPEARANCE(R.string.weld_settings_group_appearance),
-        DEVICES_PAGE(R.string.weld_settings_group_devices_page),
-        HISTORY(R.string.weld_settings_group_history),
-        BACKUP(R.string.weld_settings_group_backup),
-        HELP(R.string.weld_settings_group_help),
+    /**
+     * The Settings page's groups, in page order. [TOP]'s rows are on Settings itself; every other
+     * group is a page of its own, opened from a row on Settings ([summary] under its title).
+     */
+    private enum class Group(val title: Int, val summary: Int?) {
+        TOP(R.string.weld_settings_group_phone, null),
+        CLIPBOARD(R.string.weld_settings_group_clipboard, R.string.weld_settings_group_clipboard_summary),
+        CONNECTION(R.string.weld_settings_group_connection, R.string.weld_settings_group_connection_summary),
+        DEVICES_PAGE(R.string.weld_settings_group_devices_page, R.string.weld_settings_group_devices_page_summary),
+        APPEARANCE(R.string.weld_settings_group_appearance, R.string.weld_settings_group_appearance_summary),
+        HISTORY(R.string.weld_settings_group_history, R.string.weld_settings_group_history_summary),
+        BACKUP(R.string.weld_settings_group_backup, R.string.weld_settings_group_backup_summary),
+        HELP(R.string.weld_settings_group_help, R.string.weld_settings_group_help_summary),
         // Whatever upstream adds that isn't sorted in below yet.
-        MORE(R.string.weld_settings_group_more),
+        MORE(R.string.weld_settings_group_more, null),
     }
+
+    /** Settings' argument naming the group a page shows (see [groupPage]); none: the top level. */
+    private const val ARG_GROUP = "weld_settings_group"
+
+    /** Every group's rows under its heading, on one list: what the search looks through. */
+    private const val GROUP_ALL = "ALL"
+
+    private fun groupOf(fragment: Fragment): String? = fragment.arguments?.getString(ARG_GROUP)
+
+    /** The Settings page showing only [group]'s rows (a name of [Group]); null for the top level. */
+    fun groupPage(group: String?): SettingsFragment = SettingsFragment().apply {
+        if (group != null) arguments = android.os.Bundle().apply { putString(ARG_GROUP, group) }
+    }
+
+    /** Settings with every row, each under its group's heading, for the search to read. */
+    fun allSettingsPage(): SettingsFragment = groupPage(GROUP_ALL)
+
+    /** Whether [fragment] is one group's page of Settings (not its top level). */
+    fun isGroupPage(fragment: Fragment?): Boolean =
+        fragment is SettingsFragment && groupOf(fragment).let { it != null && it != GROUP_ALL }
+
+    /** The group [fragment] shows, for coming back to it; null on the top level. */
+    fun groupShown(fragment: Fragment?): String? = if (isGroupPage(fragment)) groupOf(fragment!!) else null
+
+    /** The toolbar's title for a page of Settings: the group's name, or Settings. */
+    fun titleOf(fragment: Fragment): Int =
+        Group.entries.firstOrNull { it.name == groupShown(fragment) }?.title ?: R.string.settings
+
+    /** The group a row found by the search on [allSettingsPage] is in, from its heading's key;
+     * null for the top level's rows. */
+    fun groupOfCategoryKey(key: String?): String? =
+        key?.removePrefix(CATEGORY_KEY_PREFIX)?.takeIf { key.startsWith(CATEGORY_KEY_PREFIX) }
+            ?.uppercase()?.takeIf { it != Group.TOP.name }
+
+    private const val CATEGORY_KEY_PREFIX = "weld_settings_group_"
 
     /** Where each of upstream's rows goes - recognised by key or title, as upstream builds them
      * without a group (SettingsFragment). Anything new lands in [Group.MORE] until sorted here. */
@@ -221,8 +274,8 @@ object WeldSettings {
         val title = preference.title?.toString()
         fun titled(vararg res: Int) = res.any { context.getString(it) == title }
         return when {
-            preference.key == org.kde.kdeconnect.helpers.DeviceHelper.KEY_DEVICE_NAME_PREFERENCE -> Group.PHONE
-            titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) -> Group.PHONE
+            preference.key == org.kde.kdeconnect.helpers.DeviceHelper.KEY_DEVICE_NAME_PREFERENCE -> Group.TOP
+            titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) -> Group.TOP
             preference.key == SettingsFragment.KEY_APP_THEME -> Group.APPEARANCE
             preference.key == SettingsFragment.KEY_BLUETOOTH_ENABLED -> Group.CONNECTION
             titled(R.string.trusted_networks, R.string.custom_device_list) -> Group.CONNECTION
@@ -231,17 +284,62 @@ object WeldSettings {
         }
     }
 
-    /** Moves upstream's rows and Weld's into their groups: upstream's first within each group
-     * (in their order), then Weld's. */
-    private fun arrangeInGroups(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>) {
+    /** Upstream's rows and Weld's with their groups: upstream's first within each group (in
+     * their order), then Weld's. Takes them all off [screen], to be put back where they go. */
+    private fun sorted(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>): List<Pair<Group, Preference>> {
         val upstream = (0 until screen.preferenceCount).map(screen::getPreference)
         screen.removeAll()
         val members = upstream.map { upstreamGroup(context, it) to it } + weld
+        return Group.entries.flatMap { group -> members.filter { it.first == group } }
+    }
+
+    /** Settings itself: the top level's rows on one card, then a row for each other group with
+     * rows, opening its page. */
+    private fun arrangeTopLevel(fragment: Fragment, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>) {
+        val context = fragment.requireContext()
+        val members = sorted(context, screen, weld)
+        members.filter { it.first == Group.TOP }.forEach { (_, row) ->
+            row.order = Preference.DEFAULT_ORDER
+            screen.addPreference(row)
+        }
+        val pages = PreferenceCategory(context).apply {
+            key = "weld_settings_pages"
+            isIconSpaceReserved = false
+        }
+        screen.addPreference(pages)
+        members.map { it.first }.distinct().filter { it != Group.TOP }.forEach { group ->
+            pages.addPreference(Preference(context).apply {
+                key = "weld_settings_open_${group.name.lowercase()}"
+                isPersistent = false
+                isIconSpaceReserved = false
+                isSingleLineTitle = true
+                setTitle(group.title)
+                group.summary?.let(::setSummary)
+                widgetLayoutResource = R.layout.weld_preference_chevron
+                setOnPreferenceClickListener {
+                    WeldBottomNav.of(fragment.activity)?.openSettingsSubPage(groupPage(group.name))
+                    true
+                }
+            })
+        }
+    }
+
+    /** One group's page: its rows on one card (the toolbar names the group). */
+    private fun arrangeGroup(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>, group: Group) {
+        sorted(context, screen, weld).filter { it.first == group }.forEach { (_, row) ->
+            row.order = Preference.DEFAULT_ORDER
+            screen.addPreference(row)
+        }
+    }
+
+    /** Every group under its heading, on one card each (the list the search reads). */
+    private fun arrangeInGroups(context: Context, screen: PreferenceScreen, weld: List<Pair<Group, Preference>>) {
+        val members = sorted(context, screen, weld)
         Group.entries.forEach { group ->
             val rows = members.filter { it.first == group }.map { it.second }
             if (rows.isEmpty()) return@forEach
             val category = PreferenceCategory(context).apply {
-                key = "weld_settings_group_${group.name.lowercase()}"
+                key = CATEGORY_KEY_PREFIX + group.name.lowercase()
                 setTitle(group.title)
                 isIconSpaceReserved = false
             }
@@ -252,6 +350,40 @@ object WeldSettings {
                 it.order = Preference.DEFAULT_ORDER
                 category.addPreference(it)
             }
+        }
+    }
+
+    /**
+     * One choice standing for two of the settings it replaced: [current] works out which choice
+     * they make now, and picking one has [save] write them, so everything reading them (and a
+     * backup made before) carries on as it was. Kept by none of its own.
+     */
+    private fun mergedChoice(
+        context: Context,
+        key: String,
+        title: Int,
+        entries: Array<String>,
+        values: Array<String>,
+        default: String,
+        current: String,
+        save: (android.content.SharedPreferences.Editor, String) -> Unit,
+        then: (String) -> Unit = {},
+    ) = androidx.preference.ListPreference(context).apply {
+        this.key = key
+        isPersistent = false
+        setTitle(title)
+        setDialogTitle(title)
+        this.entries = entries
+        entryValues = values
+        // Not persisted, the list starts on its default value: the current choice, then.
+        setDefaultValue(current)
+        value = current
+        markDefaultChoice(this, default)
+        setOnPreferenceChangeListener { _, newValue ->
+            val chosen = newValue as String
+            PreferenceManager.getDefaultSharedPreferences(context).edit().also { save(it, chosen) }.apply()
+            then(chosen)
+            true
         }
     }
 
@@ -271,15 +403,18 @@ object WeldSettings {
             setSummary(R.string.settings_device_sections_summary)
             fullDescription = context.getString(R.string.settings_device_sections_info)
         }
-        val spacing = androidx.preference.ListPreference(context).apply {
-            key = KEY_LIST_SPACING
-            setDefaultValue(SPACING_SPACIOUS)
-            setTitle(R.string.settings_device_spacing_title)
-            setDialogTitle(R.string.settings_device_spacing_title)
-            entries = arrayOf(context.getString(R.string.settings_device_spacing_spacious), context.getString(R.string.settings_device_spacing_compact))
-            entryValues = arrayOf(SPACING_SPACIOUS, SPACING_COMPACT)
-            markDefaultChoice(this, SPACING_SPACIOUS)
-        }
+        // The list's room between rows and the Auto sync card's size go together.
+        val density = mergedChoice(
+            context, "weld_devices_density", R.string.settings_density_title,
+            arrayOf(context.getString(R.string.settings_device_spacing_spacious), context.getString(R.string.settings_device_spacing_compact)),
+            arrayOf(SPACING_SPACIOUS, SPACING_COMPACT),
+            default = SPACING_SPACIOUS,
+            current = if (isDeviceListSpacious(context)) SPACING_SPACIOUS else SPACING_COMPACT,
+            save = { edit, v ->
+                edit.putString(KEY_LIST_SPACING, v)
+                edit.putBoolean(KEY_SYNC_CARD_COMPACT, v == SPACING_COMPACT)
+            },
+        )
         val typeIcon = androidx.preference.ListPreference(context).apply {
             key = KEY_TYPE_ICON
             setDefaultValue(TypeIcon.BADGE.name)
@@ -295,40 +430,31 @@ object WeldSettings {
             entryValues = TypeIcon.entries.map { it.name }.toTypedArray()
             markDefaultChoice(this, TypeIcon.BADGE.name)
         }
-        val showAddress = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-            key = KEY_SHOW_ADDRESS
-            setDefaultValue(false)
-            setTitle(R.string.settings_show_address_title)
-            setSummary(R.string.settings_show_address_summary)
-            fullDescription = context.getString(R.string.settings_show_address_info)
-        }
-        val addressOwnLine = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-            key = KEY_ADDRESS_OWN_LINE
-            setDefaultValue(false)
-            setTitle(R.string.settings_address_own_line_title)
-            setSummary(R.string.settings_address_own_line_summary)
-            fullDescription = context.getString(R.string.settings_address_own_line_info)
-            // Only means something while addresses are shown: greyed out otherwise. Done by hand
-            // rather than with setDependency, which needs the finished screen upstream sets later.
-            isEnabled = isAddressShown(context)
-        }
-        showAddress.setOnPreferenceChangeListener { _, newValue ->
-            addressOwnLine.isEnabled = newValue as Boolean
-            true
-        }
+        val addresses = mergedChoice(
+            context, "weld_devices_addresses", R.string.settings_addresses_title,
+            arrayOf(
+                context.getString(R.string.settings_addresses_hidden),
+                context.getString(R.string.settings_addresses_beside),
+                context.getString(R.string.settings_addresses_own_line),
+            ),
+            arrayOf(ADDRESSES_HIDDEN, ADDRESSES_BESIDE, ADDRESSES_OWN_LINE),
+            default = ADDRESSES_HIDDEN,
+            current = when {
+                !isAddressShown(context) -> ADDRESSES_HIDDEN
+                isAddressOnOwnLine(context) -> ADDRESSES_OWN_LINE
+                else -> ADDRESSES_BESIDE
+            },
+            save = { edit, v ->
+                edit.putBoolean(KEY_SHOW_ADDRESS, v != ADDRESSES_HIDDEN)
+                if (v != ADDRESSES_HIDDEN) edit.putBoolean(KEY_ADDRESS_OWN_LINE, v == ADDRESSES_OWN_LINE)
+            },
+        )
         val offlineClipboard = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_OFFLINE_CLIPBOARD
             setDefaultValue(true)
             setTitle(R.string.settings_offline_clipboard_title)
             setSummary(R.string.settings_offline_clipboard_summary)
             fullDescription = context.getString(R.string.settings_offline_clipboard_info)
-        }
-        val syncCardCompact = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-            key = KEY_SYNC_CARD_COMPACT
-            setDefaultValue(false)
-            setTitle(R.string.settings_sync_card_compact_title)
-            setSummary(R.string.settings_sync_card_compact_summary)
-            fullDescription = context.getString(R.string.settings_sync_card_compact_info)
         }
         val syncCardTucks = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
             key = KEY_SYNC_CARD_TUCKS
@@ -337,43 +463,47 @@ object WeldSettings {
             setSummary(R.string.settings_sync_card_tucks_summary)
             fullDescription = context.getString(R.string.settings_sync_card_tucks_info)
         }
-        val devicesPage = listOf(syncCardCompact, syncCardTucks, devicesFromBottom, sections, spacing, typeIcon, showAddress, addressOwnLine, offlineClipboard).map { Group.DEVICES_PAGE to it }
-        // Passwords and other copies apps mark sensitive kept too - off unless chosen; turned off,
-        // the ones kept go. Only means something while what was shared is kept.
-        val keepSensitive = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-            key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_SENSITIVE
-            setDefaultValue(false)
-            setTitle(R.string.settings_history_sensitive_title)
-            setSummary(R.string.settings_history_sensitive_summary)
-            fullDescription = context.getString(R.string.settings_history_sensitive_info)
-            isEnabled = org.kde.kdeconnect.WeldMessageLog.isContentKept(context)
-            setOnPreferenceChangeListener { _, newValue ->
-                if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetSensitive(context)
-                true
-            }
-        }
+        val devicesPage = listOf(devicesFromBottom, sections, density, typeIcon, addresses, syncCardTucks).map { Group.DEVICES_PAGE to it }
+        // What the history keeps of what was shared: nothing, all but the copies apps mark
+        // sensitive (passwords, codes), or those too. Less than before takes what's kept out.
+        val keepShared = mergedChoice(
+            context, "weld_history_keep_shared", R.string.settings_history_content_title,
+            arrayOf(
+                context.getString(R.string.settings_history_keep_nothing),
+                context.getString(R.string.settings_history_keep_not_sensitive),
+                context.getString(R.string.settings_history_keep_everything),
+            ),
+            arrayOf(KEEP_NOTHING, KEEP_NOT_SENSITIVE, KEEP_EVERYTHING),
+            default = KEEP_NOT_SENSITIVE,
+            current = when {
+                !org.kde.kdeconnect.WeldMessageLog.isContentKept(context) -> KEEP_NOTHING
+                org.kde.kdeconnect.WeldMessageLog.isSensitiveKept(context) -> KEEP_EVERYTHING
+                else -> KEEP_NOT_SENSITIVE
+            },
+            save = { edit, v ->
+                edit.putBoolean(org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_CONTENT, v != KEEP_NOTHING)
+                edit.putBoolean(org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_SENSITIVE, v == KEEP_EVERYTHING)
+            },
+            then = { v ->
+                when (v) {
+                    KEEP_NOTHING -> org.kde.kdeconnect.WeldMessageLog.forgetContent(context)
+                    KEEP_NOT_SENSITIVE -> org.kde.kdeconnect.WeldMessageLog.forgetSensitive(context)
+                }
+            },
+        )
         return buildList {
             // The phone-wide clipboard options (each device's Clipboard settings link to Auto sync).
             (fragment as? androidx.preference.PreferenceFragmentCompat)?.let { prefs ->
-                addAll(org.kde.kdeconnect.plugins.clipboard.ClipboardGlobalSettings.preferences(prefs).map { Group.CLIPBOARD to it })
+                // Auto sync, the switch used most, on Settings itself; the rest on Clipboard's page.
+                val autoSyncKey = context.getString(R.string.clipboard_preference_key_enable_shizuku)
+                addAll(org.kde.kdeconnect.plugins.clipboard.ClipboardGlobalSettings.preferences(prefs).map {
+                    (if (it.key == autoSyncKey) Group.TOP else Group.CLIPBOARD) to it
+                })
             }
             // How long the history goes back (a shorter time takes what's older out at once), what
             // it takes on the phone, and clearing it: one row, one dialog.
             add(Group.HISTORY to WeldHistoryKeep.preference(context))
-            // What was shared, readable again in the history; turned off, what's kept goes too.
-            add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-                key = org.kde.kdeconnect.WeldMessageLog.KEY_KEEP_CONTENT
-                setDefaultValue(true)
-                setTitle(R.string.settings_history_content_title)
-                setSummary(R.string.settings_history_content_summary)
-                fullDescription = context.getString(R.string.settings_history_content_info)
-                setOnPreferenceChangeListener { _, newValue ->
-                    if (newValue == false) org.kde.kdeconnect.WeldMessageLog.forgetContent(context)
-                    keepSensitive.isEnabled = newValue as Boolean
-                    true
-                }
-            })
-            add(Group.HISTORY to keepSensitive)
+            add(Group.HISTORY to keepShared)
             // The app's search going through the history too.
             add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                 key = KEY_SEARCH_HISTORY
@@ -383,38 +513,35 @@ object WeldSettings {
                 fullDescription = context.getString(R.string.settings_search_history_info)
             })
             addAll(devicesPage)
+            // Clipboard sharing set ahead for an offline device: clipboard behaviour, not the page's look.
+            add(Group.CLIPBOARD to offlineClipboard)
             // Every setting into a file, and back.
             addAll(WeldSettingsBackup.preferences(context).map { Group.BACKUP to it })
             // Both only exist with the bottom bar, not in the classic design.
             if (!WeldBottomNav.isClassicDrawerPreferred(context)) {
-                // Moves the bar's search button: greyed out while there is none (by hand, as for
-                // the animation speed below).
-                val draggable = org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-                    key = KEY_SEARCH_DRAGGABLE
-                    setDefaultValue(true)
-                    setTitle(R.string.settings_search_draggable_title)
-                    setSummary(R.string.settings_search_draggable_summary)
-                    fullDescription = context.getString(R.string.settings_search_draggable_info)
-                    isEnabled = isSearchInBar(context)
-                    setOnPreferenceChangeListener { _, _ ->
-                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
-                        true
-                    }
-                }
-                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-                    key = KEY_SEARCH_IN_BAR
-                    setDefaultValue(false)
-                    setTitle(R.string.settings_search_in_bar_title)
-                    setSummary(R.string.settings_search_in_bar_summary)
-                    fullDescription = context.getString(R.string.settings_search_in_bar_info)
-                    setOnPreferenceChangeListener { _, newValue ->
-                        draggable.isEnabled = newValue as Boolean
-                        // After the value is saved, so the bar reads the new one.
-                        fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() }
-                        true
-                    }
-                })
-                add(Group.APPEARANCE to draggable)
+                // Where the search button is: the toolbar's magnifier, or a round button in the
+                // bar, which can also be dragged along it.
+                add(Group.APPEARANCE to mergedChoice(
+                    context, "weld_search_button", R.string.settings_search_button_title,
+                    arrayOf(
+                        context.getString(R.string.settings_search_button_toolbar),
+                        context.getString(R.string.settings_search_button_bar),
+                        context.getString(R.string.settings_search_button_bar_movable),
+                    ),
+                    arrayOf(SEARCH_TOOLBAR, SEARCH_BAR, SEARCH_BAR_MOVABLE),
+                    default = SEARCH_TOOLBAR,
+                    current = when {
+                        !isSearchInBar(context) -> SEARCH_TOOLBAR
+                        isSearchDraggable(context) -> SEARCH_BAR_MOVABLE
+                        else -> SEARCH_BAR
+                    },
+                    save = { edit, v ->
+                        edit.putBoolean(KEY_SEARCH_IN_BAR, v != SEARCH_TOOLBAR)
+                        if (v != SEARCH_TOOLBAR) edit.putBoolean(KEY_SEARCH_DRAGGABLE, v == SEARCH_BAR_MOVABLE)
+                    },
+                    // After the values are saved, so the bar reads the new ones.
+                    then = { fragment.view?.post { WeldBottomNav.of(fragment.activity)?.searchPlacementChanged() } },
+                ))
                 add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
                     key = KEY_RAIL_ON_RIGHT
                     setDefaultValue(false)
@@ -427,29 +554,19 @@ object WeldSettings {
                         true
                     }
                 })
-                val speed = androidx.preference.ListPreference(context).apply {
-                    key = KEY_ANIMATION_SPEED
-                    setDefaultValue(AnimationSpeed.VERY_FAST.name)
-                    setTitle(R.string.settings_animation_speed_title)
-                    setDialogTitle(R.string.settings_animation_speed_title)
-                    entries = context.resources.getStringArray(R.array.settings_animation_speed_entries)
-                    entryValues = AnimationSpeed.entries.map { it.name }.toTypedArray()
-                    markDefaultChoice(this, AnimationSpeed.VERY_FAST.name)
-                    // Greyed out while animations are off (by hand, as for the address line above).
-                    isEnabled = isAnimationsEnabled(context)
-                }
-                add(Group.APPEARANCE to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
-                    key = KEY_ANIMATIONS
-                    setDefaultValue(true)
-                    setTitle(R.string.settings_animations_title)
-                    setSummary(R.string.settings_animations_summary)
-                    fullDescription = context.getString(R.string.settings_animations_info)
-                    setOnPreferenceChangeListener { _, newValue ->
-                        speed.isEnabled = newValue as Boolean
-                        true
-                    }
-                })
-                add(Group.APPEARANCE to speed)
+                // Off, or how quick: one list.
+                add(Group.APPEARANCE to mergedChoice(
+                    context, "weld_animations_choice", R.string.settings_animations_title,
+                    arrayOf(context.getString(R.string.settings_animations_off)) +
+                        context.resources.getStringArray(R.array.settings_animation_speed_entries),
+                    arrayOf(ANIMATIONS_OFF) + AnimationSpeed.entries.map { it.name },
+                    default = AnimationSpeed.VERY_FAST.name,
+                    current = if (isAnimationsEnabled(context)) animationSpeed(context).name else ANIMATIONS_OFF,
+                    save = { edit, v ->
+                        edit.putBoolean(KEY_ANIMATIONS, v != ANIMATIONS_OFF)
+                        if (v != ANIMATIONS_OFF) edit.putString(KEY_ANIMATION_SPEED, v)
+                    },
+                ))
             }
             // How strongly taps are felt, or not at all (see WeldHaptics). Choosing one plays it.
             add(Group.APPEARANCE to androidx.preference.ListPreference(context).apply {
