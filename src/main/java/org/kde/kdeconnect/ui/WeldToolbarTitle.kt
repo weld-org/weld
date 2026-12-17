@@ -104,6 +104,19 @@ object WeldToolbarTitle {
         private var animator: ValueAnimator? = null
         // The title moved (see beforeTitleMoves): even the same text crossfades, from the old place.
         private var moved = false
+        // The back arrow, which comes or goes as the title moves: going, a snapshot of it fades
+        // where it was ([arrowGhost]); coming, the arrow itself fades in ([arrowComing]) - else it
+        // popped in over the old title, or vanished a frame before the title moved along.
+        private var arrowGhost: BitmapDrawable? = null
+        private var arrowComing = false
+
+        /** The toolbar's back arrow button, if it's showing one. */
+        private fun arrowButton(): android.view.View? {
+            val icon = toolbar.navigationIcon ?: return null
+            return (0 until toolbar.childCount).map(toolbar::getChildAt)
+                .filterIsInstance<android.widget.ImageButton>()
+                .firstOrNull { it.drawable === icon && it.isVisible && it.isLaidOut && it.width > 0 }
+        }
 
         /** Takes a snapshot of the title as it's shown now, unless one is already fading. */
         private fun snapshot(): Boolean {
@@ -125,6 +138,22 @@ object WeldToolbarTitle {
         fun move() {
             if (!snapshot()) return
             moved = true
+            val button = arrowButton()
+            if (button != null) {
+                // Going: fades out where it is, as the old title does.
+                arrowGhost?.let { toolbar.overlay.remove(it) }
+                arrowGhost = runCatching { button.drawToBitmap() }.getOrNull()?.let { bitmap ->
+                    BitmapDrawable(view.resources, bitmap).apply {
+                        setBounds(button.left, button.top, button.left + button.width, button.top + button.height)
+                        toolbar.overlay.add(this)
+                    }
+                }
+                arrowComing = false
+            } else {
+                // Coming: shown faded in as the new title comes in, from the first frame on.
+                arrowComing = true
+                toolbar.post { if (arrowComing) toolbar.navigationIcon?.alpha = 0 }
+            }
             play()
         }
 
@@ -139,10 +168,13 @@ object WeldToolbarTitle {
             refreshMark()
             val now = s?.toString()
             ghost ?: return
-            if (now == before && animator == null) {
-                // Set to what it already was: no change to show.
-                ghost = null
-                ghostText = null
+            if (now == before) {
+                // Set to what it already was: no change to show - and a fade already on its way
+                // carries on rather than starting over.
+                if (animator == null) {
+                    ghost = null
+                    ghostText = null
+                }
                 return
             }
             if (now == ghostText && !moved) {
@@ -178,6 +210,8 @@ object WeldToolbarTitle {
                     shot.setBounds(ghostLeft + dx, ghostTop, ghostLeft + dx + shot.bitmap.width, ghostTop + shot.bitmap.height)
                     view.alpha = (t * 1.2f).coerceAtMost(1f)
                     view.translationX = drift * (1f - e)
+                    arrowGhost?.alpha = (255 * out).toInt()
+                    if (arrowComing) toolbar.navigationIcon?.alpha = (255 * (t * 1.2f).coerceAtMost(1f)).toInt()
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     private var cancelled = false
@@ -276,6 +310,10 @@ object WeldToolbarTitle {
             moved = false
             view.alpha = 1f
             view.translationX = 0f
+            arrowGhost?.let { toolbar.overlay.remove(it) }
+            arrowGhost = null
+            if (arrowComing) toolbar.navigationIcon?.alpha = 255
+            arrowComing = false
         }
     }
 }

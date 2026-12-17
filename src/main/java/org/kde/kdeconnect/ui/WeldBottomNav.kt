@@ -535,6 +535,17 @@ class WeldBottomNav private constructor(
                 // page that never lays out can't hold navigation up.
                 override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: android.os.Bundle?) {
                     if (f.id != contentView.id) return
+                    // Upstream's Settings titles itself "Settings" as its view is built; a group
+                    // page's own title follows at once, in the same frame - set only once resumed,
+                    // the toolbar showed "Settings" for a moment and crossfaded twice.
+                    // The back arrow first, so the title crossfades once, straight to where it ends up
+                    // (else it showed a frame at the old place, then jumped as the arrow came). Only
+                    // here, where the title is set too: other pages set theirs once resumed, and so
+                    // get their arrow then (see [updateUpArrow]).
+                    if (WeldSettings.isGroupPage(f)) {
+                        if (f === currentPage()) pageBackStateChanged()
+                        activity.supportActionBar?.setTitle(WeldSettings.titleOf(f))
+                    }
                     f.postponeEnterTransition(400, java.util.concurrent.TimeUnit.MILLISECONDS)
                     v.doOnPreDraw {
                         f.startPostponedEnterTransition()
