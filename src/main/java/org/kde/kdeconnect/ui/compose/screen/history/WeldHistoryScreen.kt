@@ -1055,13 +1055,38 @@ private fun HistoryFooter() {
         bytes?.let { WeldMessageLog.sizeText(context, it) },
         stringResource(R.string.weld_history_kept_for, org.kde.kdeconnect.ui.WeldHistoryKeep.text(context, WeldMessageLog.keepMinutes(context))),
     )
-    Text(
-        parts.joinToString("  ·  "),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
-    )
+    // A tap opens Settings > History, where all of this is set (with Weld's bar: the classic
+    // design has no such page, so there it's just the line).
+    val activity = remember(context) {
+        var c: android.content.Context? = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        c as? androidx.fragment.app.FragmentActivity
+    }
+    val opens = activity != null && org.kde.kdeconnect.ui.WeldBottomNav.of(activity) != null
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .then(if (opens) Modifier.clickable { org.kde.kdeconnect.ui.WeldSettings.openHistorySettings(activity) } else Modifier)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text(
+                parts.joinToString("  ·  "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (opens) {
+                Icon(
+                    painterResource(R.drawable.ic_settings_24dp),
+                    contentDescription = stringResource(R.string.weld_history_settings),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                )
+            }
+        }
+    }
 }
 
 /** An entry's icon and its colour, by what it's about. */

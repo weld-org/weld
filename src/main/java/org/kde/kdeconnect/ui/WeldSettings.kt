@@ -293,6 +293,14 @@ object WeldSettings {
         if (group != null) arguments = android.os.Bundle().apply { putString(ARG_GROUP, group) }
     }
 
+    /** Opens Settings on its History page (from the history's own summary line). Returns false
+     * when there's no bottom bar to do it with (the classic design). */
+    fun openHistorySettings(activity: android.app.Activity?): Boolean {
+        val bar = WeldBottomNav.of(activity as? androidx.fragment.app.FragmentActivity) ?: return false
+        bar.showSettingsGroupNext(Group.HISTORY.name)
+        return bar.backToSettings()
+    }
+
     /** Settings with every row, each under its group's heading, for the search to read. */
     fun allSettingsPage(): SettingsFragment = groupPage(GROUP_ALL)
 
@@ -595,7 +603,8 @@ object WeldSettings {
             }
             // How long the history goes back (a shorter time takes what's older out at once), what
             // it takes on the phone, and clearing it: one row, one dialog.
-            add(Group.HISTORY to WeldHistoryKeep.preference(context))
+            val keep = WeldHistoryKeep.preference(context)
+            add(Group.HISTORY to keep)
             add(Group.HISTORY to keepShared)
             // The app's search going through the history too.
             add(Group.HISTORY to org.kde.kdeconnect.plugins.clipboard.InfoSwitchPreference(context, null).apply {
@@ -605,6 +614,8 @@ object WeldSettings {
                 setSummary(R.string.settings_search_history_summary)
                 fullDescription = context.getString(R.string.settings_search_history_info)
             })
+            // Clearing it straight from here; the keep row's size follows.
+            add(Group.HISTORY to WeldHistoryKeep.clearPreference(context) { keep.refresh() })
             addAll(devicesPage)
             // Clipboard sharing set ahead for an offline device: clipboard behaviour, not the page's look.
             add(Group.CLIPBOARD to offlineClipboard)

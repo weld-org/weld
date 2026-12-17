@@ -56,7 +56,9 @@ object WeldHistoryKeep {
     }
 
     /** The Settings row. */
-    fun preference(context: Context): Preference = object : Preference(context) {
+    fun preference(context: Context): KeepPreference = KeepPreference(context)
+
+    class KeepPreference(context: Context) : Preference(context) {
         init {
             key = WeldMessageLog.KEY_KEEP_MINUTES
             isPersistent = false
@@ -69,6 +71,46 @@ object WeldHistoryKeep {
             val duration = text(context, WeldMessageLog.keepMinutes(context))
             summary = duration
             measure(context) { bytes -> summary = context.getString(R.string.settings_history_keep_summary, duration, WeldMessageLog.sizeText(context, bytes)) }
+        }
+    }
+
+    /**
+     * Settings > History's own "Clear history" row, for clearing it in one tap (and a yes) rather
+     * than through the keep dialog: what it takes under it, greyed out while there's nothing to
+     * clear. [cleared] runs once it's done, for the rows around it to say so too.
+     */
+    fun clearPreference(context: Context, cleared: () -> Unit): Preference = object : Preference(context) {
+        init {
+            key = "weld_history_clear"
+            isPersistent = false
+            title = android.text.SpannableString(context.getString(R.string.weld_history_clear)).apply {
+                // Red, as what can't be undone.
+                val red = com.google.android.material.color.MaterialColors.getColor(context, androidx.appcompat.R.attr.colorError, android.graphics.Color.RED)
+                setSpan(android.text.style.ForegroundColorSpan(red), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            refresh()
+            setOnPreferenceClickListener {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle(R.string.weld_history_clear_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.weld_history_clear) { _, _ ->
+                        WeldMessageLog.clear(context)
+                        // After the deleting (queued on the history's own thread) has had its moment.
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ refresh(); cleared() }, 300)
+                    }
+                    .show()
+                true
+            }
+        }
+
+        fun refresh() {
+            measure(context) { bytes ->
+                WeldMessageLog.ensureLoaded(context)
+                val empty = WeldMessageLog.entries.isEmpty()
+                summary = if (empty) context.getString(R.string.settings_history_size_empty)
+                else context.getString(R.string.settings_history_size, WeldMessageLog.sizeText(context, bytes))
+                isEnabled = !empty
+            }
         }
     }
 
