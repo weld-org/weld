@@ -98,24 +98,24 @@ object WeldSettingsBackup {
 
         override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
             super.onBindViewHolder(holder)
-            val table = holder.findViewById(R.id.weld_backup_details) as android.widget.LinearLayout
+            holder.findViewById(R.id.button_info)?.setOnClickListener {
+                org.kde.kdeconnect.ui.WeldDialogs.showInfo(context, title, context.getString(R.string.weld_backup_in_use_info))
+            }
+            val table = holder.findViewById(R.id.weld_backup_details) as android.widget.TableLayout
             table.removeAllViews()
-            val gap = (8 * context.resources.displayMetrics.density).toInt()
+            val gap = (12 * context.resources.displayMetrics.density).toInt()
             val label = com.google.android.material.color.MaterialColors.getColor(table, com.google.android.material.R.attr.colorOnSurfaceVariant)
             val value = com.google.android.material.color.MaterialColors.getColor(table, com.google.android.material.R.attr.colorOnSurface)
             details.forEach { (name, text) ->
-                val row = android.widget.LinearLayout(context).apply { setPadding(0, gap / 2, 0, gap / 2) }
+                val row = android.widget.TableRow(context)
                 fun cell(content: String, color: Int, end: Boolean) = android.widget.TextView(context).apply {
                     this.text = content
-                    setTextColor(color)
                     androidx.core.widget.TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
                     setTextColor(color)
                     // Digits of even width, so the dates line up.
                     fontFeatureSettings = "tnum"
                     gravity = if (end) android.view.Gravity.END else android.view.Gravity.START
-                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (end) marginEnd = gap else marginStart = gap
-                    }
+                    if (end) setPaddingRelative(0, 0, gap, 0)
                 }
                 row.addView(cell(name, label, end = true))
                 row.addView(cell(text, value, end = false))

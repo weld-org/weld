@@ -167,10 +167,18 @@ object ClipboardGlobalSettings {
     }
 
     private fun refresh(context: Context, row: SubpageSwitchPreference) {
-        row.setSummary(
-            if (Settings.canDrawOverlays(context)) R.string.clipboard_preference_summary_enable_shizuku
-            else R.string.clipboard_preference_summary_enable_shizuku_needs_overlay
-        )
+        val (status, _) = ShizukuSettingsFragment.statusTextAndColor(context)
+        row.summary = when {
+            !Settings.canDrawOverlays(context) -> context.getString(R.string.clipboard_preference_summary_enable_shizuku_needs_overlay)
+            // Off: what setting it up takes.
+            !ClipboardListener.isShizukuSyncPreferenceEnabled(context) -> context.getString(R.string.clipboard_preference_summary_enable_shizuku)
+            // On: how it's doing, and which method runs it.
+            else -> context.getString(
+                R.string.weld_autosync_summary_status_method,
+                context.getString(status),
+                context.getString(if (ClipboardListener.instance(context).usesBuiltIn()) R.string.weld_method_builtin_title else R.string.weld_method_shizuku_title),
+            )
+        }
         row.icon?.mutate()?.setTint(ShizukuSettingsFragment.statusTextAndColor(context).second)
     }
 

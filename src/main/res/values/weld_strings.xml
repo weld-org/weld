@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_preference_key_enable_shizuku" translatable="false">clipboard_enable_shizuku_sync</string>
     <string name="clipboard_preference_title_enable_shizuku">Auto sync</string>
     <string name="clipboard_preference_summary_enable_shizuku">One-time setup, no root needed</string>
+    <!-- Settings: under Auto sync while it's on, its status and the method doing it, eg. "Working · Built-in". -->
+    <string name="weld_autosync_summary_status_method">%1$s · %2$s</string>
     <string name="clipboard_preference_summary_enable_shizuku_needs_overlay">Needs \"Display over other apps\" granted below (tap to grant it now)</string>
     <string name="clipboard_preference_full_description_enable_shizuku">Weld sets this up once through Android\'s Wireless debugging (or uses the Shizuku app, if you prefer). Lets this device\'s clipboard sync to the PC in the background, with no need to grant the READ_LOGS permission over adb. Applies to this device, not just the currently selected PC.</string>
     <string name="clipboard_shizuku_needs_overlay_toast">One more step: allow \"Display over other apps\" for Weld on the next screen, then come back</string>
@@ -284,7 +286,7 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_settings_group_phone">This phone</string>
     <string name="weld_settings_group_connection">Connection</string>
     <string name="weld_settings_group_appearance">Appearance</string>
-    <string name="weld_settings_group_devices_page">Devices page</string>
+    <string name="weld_settings_group_devices_page">Devices</string>
     <string name="weld_settings_group_help">Help</string>
     <string name="weld_settings_group_more">More</string>
     <!-- Settings: under each group's row on the Settings page, what its page holds. -->
@@ -306,7 +308,10 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <!-- Settings: the row opening About, %1$s the app's name. -->
     <string name="weld_settings_about_title">About %1$s</string>
     <!-- Settings > Backup: the backup the settings were imported from. Dates as 2026-12-17 23:20. -->
-    <string name="weld_backup_in_use_title">Settings from a backup</string>
+    <string name="weld_backup_in_use_title">Restored from a backup</string>
+    <string name="weld_backup_in_use_info">The settings in use came from a backup file: From is the phone it was made on, Made when it was made, Imported when it was put back here.
+
+What you change afterwards is kept here only; the file stays as it was.</string>
     <string name="weld_backup_in_use_from">From</string>
     <string name="weld_backup_in_use_made">Made</string>
     <string name="weld_backup_in_use_imported">Imported</string>
