@@ -182,6 +182,11 @@ object WeldSettings {
             (0 until screen.preferenceCount).map(screen::getPreference)
                 .firstOrNull { !it.isSelectable && it.title == moreSettings }
                 ?.let(screen::removePreference)
+            // The logs are exported from About, beside Report a problem.
+            val exportLogs = context.getString(R.string.settings_export_logs)
+            (0 until screen.preferenceCount).map(screen::getPreference)
+                .firstOrNull { it.title == exportLogs }
+                ?.let(screen::removePreference)
         }
         val weld = preferences(fragment)
         if (WeldBottomNav.isEnabled(context)) {
@@ -342,7 +347,6 @@ object WeldSettings {
                 preference.inSection(R.string.weld_settings_section_finding)
             titled(R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification) ->
                 preference.inSection(R.string.weld_settings_section_background)
-            titled(R.string.settings_export_logs) -> preference.tintedIcon(R.drawable.ic_baseline_bug_report_24)
         }
     }
 

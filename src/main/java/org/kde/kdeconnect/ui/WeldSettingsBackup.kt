@@ -71,26 +71,56 @@ object WeldSettingsBackup {
         }
     }
 
-    /** The row saying which backup the settings were imported from, or null if none was. */
+    /** The card saying which backup the settings were imported from, or null if none was. */
     private fun importedRow(context: Context): Preference? {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val at = prefs.getLong(KEY_IMPORTED_AT, 0L).takeIf { it > 0 } ?: return null
         val made = prefs.getLong(KEY_IMPORTED_MADE, 0L).takeIf { it > 0 }
         val phone = prefs.getString(KEY_IMPORTED_PHONE, null)
-        val lines = listOfNotNull(
-            made?.let {
-                if (phone != null) context.getString(R.string.weld_backup_in_use_made_on, isoTime(it), phone)
-                else context.getString(R.string.weld_backup_in_use_made, isoTime(it))
-            },
-            context.getString(R.string.weld_backup_in_use_imported, isoTime(at)),
-        )
-        return Preference(context).apply {
+        return InUsePreference(context, listOfNotNull(
+            phone?.let { context.getString(R.string.weld_backup_in_use_from) to it },
+            made?.let { context.getString(R.string.weld_backup_in_use_made) to isoTime(it) },
+            context.getString(R.string.weld_backup_in_use_imported) to isoTime(at),
+        )).apply {
             key = "weld_settings_imported"
             isPersistent = false
             isSelectable = false
-            isIconSpaceReserved = false
             setTitle(R.string.weld_backup_in_use_title)
-            summary = lines.joinToString("\n")
+        }
+    }
+
+    /** The backup in use as a small card of its own: a badge, the title, and [details] as rows
+     * of label and value meeting at the middle (weld_preference_backup_in_use). */
+    private class InUsePreference(context: Context, private val details: List<Pair<String, String>>) : Preference(context) {
+        init {
+            layoutResource = R.layout.weld_preference_backup_in_use
+        }
+
+        override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
+            super.onBindViewHolder(holder)
+            val table = holder.findViewById(R.id.weld_backup_details) as android.widget.LinearLayout
+            table.removeAllViews()
+            val gap = (8 * context.resources.displayMetrics.density).toInt()
+            val label = com.google.android.material.color.MaterialColors.getColor(table, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            val value = com.google.android.material.color.MaterialColors.getColor(table, com.google.android.material.R.attr.colorOnSurface)
+            details.forEach { (name, text) ->
+                val row = android.widget.LinearLayout(context).apply { setPadding(0, gap / 2, 0, gap / 2) }
+                fun cell(content: String, color: Int, end: Boolean) = android.widget.TextView(context).apply {
+                    this.text = content
+                    setTextColor(color)
+                    androidx.core.widget.TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium)
+                    setTextColor(color)
+                    // Digits of even width, so the dates line up.
+                    fontFeatureSettings = "tnum"
+                    gravity = if (end) android.view.Gravity.END else android.view.Gravity.START
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (end) marginEnd = gap else marginStart = gap
+                    }
+                }
+                row.addView(cell(name, label, end = true))
+                row.addView(cell(text, value, end = false))
+                table.addView(row)
+            }
         }
     }
 

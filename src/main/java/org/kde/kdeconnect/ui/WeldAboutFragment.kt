@@ -7,6 +7,7 @@
 package org.kde.kdeconnect.ui
 
 import android.content.Intent
+import kotlinx.coroutines.launch
 import org.kde.kdeconnect.ui.compose.components.weldShadow
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -122,6 +123,22 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
         return true
     }
 
+    /** The app's log into a file the user picks, to go with a problem report - as upstream's
+     * Settings row does it (that row isn't on Weld's Settings: it's here, by Report a problem). */
+    private val exportLogs = registerForActivityResult(org.kde.kdeconnect.helpers.CreateFileResultContract()) { uri: android.net.Uri? ->
+        val output = uri?.let { context?.contentResolver?.openOutputStream(it) } ?: return@registerForActivityResult
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d"))
+            process.inputStream.reader(Charsets.UTF_8).use { reader ->
+                output.writer(Charsets.UTF_8).use { writer ->
+                    writer.write("Weld ${BuildConfig.VERSION_NAME}\n")
+                    writer.write("Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL})\n")
+                    reader.copyTo(writer)
+                }
+            }
+        }
+    }
+
     private fun updateTitle() {
         (activity as? AppCompatActivity)?.supportActionBar?.apply {
             title = getString(if (showingUpstream) R.string.weld_about_kde_connect_title else R.string.about)
@@ -198,6 +215,14 @@ class WeldAboutFragment : Fragment(), WeldBottomNav.BackHandler {
             item(key = "links") {
                 Card {
                     LinkRow(stringResource(R.string.weld_about_project_issues_title), stringResource(R.string.weld_about_project_issues_summary)) { openUrl("$repo/issues") }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                    LinkRow(stringResource(R.string.settings_export_logs), stringResource(R.string.settings_export_logs_text)) {
+                        try {
+                            exportLogs.launch(org.kde.kdeconnect.helpers.CreateFileParams("text/plain", "weld-log.txt"))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            android.widget.Toast.makeText(requireContext(), R.string.no_file_browser, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
                     LinkRow(stringResource(R.string.weld_about_based_on), stringResource(R.string.weld_about_based_on_summary)) {
                         showingUpstream = true

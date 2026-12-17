@@ -307,9 +307,9 @@ If a direct read ever fails, Weld falls back to the invisible window by itself. 
     <string name="weld_settings_about_title">About %1$s</string>
     <!-- Settings > Backup: the backup the settings were imported from. Dates as 2026-12-17 23:20. -->
     <string name="weld_backup_in_use_title">Settings from a backup</string>
-    <string name="weld_backup_in_use_made_on">Made %1$s on %2$s</string>
-    <string name="weld_backup_in_use_made">Made %1$s</string>
-    <string name="weld_backup_in_use_imported">Imported %1$s</string>
+    <string name="weld_backup_in_use_from">From</string>
+    <string name="weld_backup_in_use_made">Made</string>
+    <string name="weld_backup_in_use_imported">Imported</string>
     <string name="settings_density_title">Density</string>
     <string name="settings_addresses_title">IP addresses</string>
     <string name="settings_addresses_hidden">Hidden</string>
