@@ -426,7 +426,6 @@ What you change afterwards is kept here only; the file stays as it was.</string>
     <string name="settings_type_icon_off">Off</string>
     <string name="weld_settings_group_history">History</string>
     <string name="settings_history_days_title">Keep history for</string>
-    <string name="settings_history_keep_summary">%1$s · %2$s</string>
     <string name="settings_history_size">The history takes %s</string>
     <string name="settings_history_size_empty">The history is empty</string>
     <string name="settings_history_size_measuring">Measuring…</string>

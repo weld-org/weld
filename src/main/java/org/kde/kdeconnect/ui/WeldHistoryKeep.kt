@@ -64,22 +64,26 @@ object WeldHistoryKeep {
             isPersistent = false
             setTitle(R.string.settings_history_days_title)
             refresh()
-            setOnPreferenceClickListener { showDialog(this) { refresh() }; true }
+            setOnPreferenceClickListener { showDialog(this) { refresh(); changed?.invoke() }; true }
         }
 
+        /** Runs after its dialog changed something (how long, or cleared): for the rows around it. */
+        var changed: (() -> Unit)? = null
+
+        // How long only: what the history takes is under Clear history, right below.
         fun refresh() {
-            val duration = text(context, WeldMessageLog.keepMinutes(context))
-            summary = duration
-            measure(context) { bytes -> summary = context.getString(R.string.settings_history_keep_summary, duration, WeldMessageLog.sizeText(context, bytes)) }
+            summary = text(context, WeldMessageLog.keepMinutes(context))
         }
     }
 
     /**
      * Settings > History's own "Clear history" row, for clearing it in one tap (and a yes) rather
      * than through the keep dialog: what it takes under it, greyed out while there's nothing to
-     * clear. [cleared] runs once it's done, for the rows around it to say so too.
+     * clear.
      */
-    fun clearPreference(context: Context, cleared: () -> Unit): Preference = object : Preference(context) {
+    fun clearPreference(context: Context): ClearPreference = ClearPreference(context)
+
+    class ClearPreference(context: Context) : Preference(context) {
         init {
             key = "weld_history_clear"
             isPersistent = false
@@ -96,7 +100,7 @@ object WeldHistoryKeep {
                     .setPositiveButton(R.string.weld_history_clear) { _, _ ->
                         WeldMessageLog.clear(context)
                         // After the deleting (queued on the history's own thread) has had its moment.
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ refresh(); cleared() }, 300)
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ refresh() }, 300)
                     }
                     .show()
                 true

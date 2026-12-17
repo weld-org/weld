@@ -347,11 +347,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             // Shown from the page's very first frame - not built unseen first, as when opened:
             // meanwhile the Devices page showed, a flash between the two orientations.
             restoreHistory = false
-            historyAtOnce = true
-            historyRequested = true
-            historyMounted = true
-            showingHistory = true
-            historyChanged()
+            showHistoryAtOnce()
         }
         val restored = childFragmentManager.findFragmentById(R.id.weld_device_pane)
         if (!listDetail) {
@@ -446,6 +442,16 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
         historyChanged()
     }
 
+    /** The history shown from the page's next frame on, with no opening of its own - the page
+     * itself comes in with it (restored, or opened from another tab). */
+    private fun showHistoryAtOnce() {
+        historyAtOnce = true
+        historyRequested = true
+        historyMounted = true
+        showingHistory = true
+        historyChanged()
+    }
+
     /** The history's page is built and has been drawn once (unseen): now it shows. */
     private fun historyReady() {
         if (!historyRequested || showingHistory || view == null) return
@@ -498,8 +504,9 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
     override fun onResume() {
         super.onResume()
         if (historyWhenShown) {
+            // Opened from another tab: the page comes in already showing it (see openHistory).
             historyWhenShown = false
-            if (!showingHistory) setHistory(true)
+            if (!showingHistory) showHistoryAtOnce()
         }
         updateTitle()
         // Permissions can be granted from system settings while this screen is in the background.
@@ -623,8 +630,10 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                     }
                 }
                 .graphicsLayer {
-                    alpha = reveal.value
-                    translationX = (1f - reveal.value) * 0.06f * size.width
+                    // Shown at once: in full from the first frame, before the snap below has run.
+                    val v = if (shown && historyAtOnce) 1f else reveal.value
+                    alpha = v
+                    translationX = (1f - v) * 0.06f * size.width
                 }
                 .background(androidx.compose.material3.MaterialTheme.colorScheme.background),
             contentAlignment = androidx.compose.ui.Alignment.TopCenter,
@@ -660,7 +669,9 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             }
         }
 
-        /** Opens the history, from wherever: on the Devices page, where it lives. */
+        /** Opens the history, from wherever: on the Devices page, where it lives. From another tab
+         * the Devices page comes in already showing it, fading in rather than sliding over as a
+         * tab change and then opening the history over the list. */
         fun openHistory(activity: androidx.fragment.app.FragmentActivity) {
             val list = activity.supportFragmentManager.fragments
                 .firstOrNull { it is ClipboardDevicesFragment && it.isResumed } as? ClipboardDevicesFragment
@@ -668,7 +679,7 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
                 list.setHistory(true)
             } else {
                 historyWhenShown = true
-                WeldBottomNav.of(activity)?.openDevicesList()
+                WeldBottomNav.of(activity)?.openDevicesList(asPage = true)
             }
         }
 

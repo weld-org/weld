@@ -383,6 +383,8 @@ class WeldBottomNav private constructor(
     fun animate(transaction: FragmentTransaction, from: Fragment?, to: Fragment) {
         val slide = pendingTabSlide
         pendingTabSlide = 0
+        val asPage = pendingOpenAsPage
+        pendingOpenAsPage = false
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
         transaction.setReorderingAllowed(true)
         fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is WeldTrustedNetworksFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment || WeldSettings.isGroupPage(f)
@@ -402,6 +404,8 @@ class WeldBottomNav private constructor(
         val fadeIn = anim(R.anim.weld_page_fade_in, R.anim.weld_page_fade_in_fast, R.anim.weld_page_fade_in_relaxed, R.anim.weld_page_fade_in_veryfast)
         val fadeOut = anim(R.anim.weld_page_fade_out, R.anim.weld_page_fade_out_fast, R.anim.weld_page_fade_out_relaxed, R.anim.weld_page_fade_out_veryfast)
         when {
+            // The history from another tab: no sideways motion - neither a tab's slide nor a page's drift.
+            asPage -> transaction.setCustomAnimations(fadeIn, fadeOut)
             slide > 0 -> transaction.setCustomAnimations(tabInFromRight, tabOutToLeft)
             slide < 0 -> transaction.setCustomAnimations(tabInFromLeft, tabOutToRight)
             isSubPage(to) && !isSubPage(from) ->
@@ -493,8 +497,15 @@ class WeldBottomNav private constructor(
         navigationView.menu.performIdentifierAction(id, 0)
     }
 
-    /** Goes to the Devices list (the History button from another page: the history opens there). */
-    fun openDevicesList() = open(ids.devices)
+    /** Goes to the Devices list (the History button from another page: the history opens there).
+     * [asPage]: it fades in where it is, rather than sliding over as a tab change (see [animate]). */
+    fun openDevicesList(asPage: Boolean = false) {
+        pendingOpenAsPage = asPage
+        open(ids.devices)
+        pendingOpenAsPage = false
+    }
+
+    private var pendingOpenAsPage = false
 
     private fun fallBackToDrawer() {
         active = false

@@ -615,7 +615,8 @@ object WeldSettings {
                 fullDescription = context.getString(R.string.settings_search_history_info)
             })
             // Clearing it straight from here; the keep row's size follows.
-            add(Group.HISTORY to WeldHistoryKeep.clearPreference(context) { keep.refresh() })
+            // Shortening how long it's kept, or clearing from the keep dialog, changes what it takes.
+            add(Group.HISTORY to WeldHistoryKeep.clearPreference(context).also { clear -> keep.changed = { clear.refresh() } })
             addAll(devicesPage)
             // Clipboard sharing set ahead for an offline device: clipboard behaviour, not the page's look.
             add(Group.CLIPBOARD to offlineClipboard)
