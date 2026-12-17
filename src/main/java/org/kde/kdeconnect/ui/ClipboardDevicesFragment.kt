@@ -420,6 +420,8 @@ class ClipboardDevicesFragment : Fragment(), WeldBottomNav.BackHandler {
             return true
         }
         if (showingHistory) {
+            // Entries chosen: back lets go of them first, whatever else it would do.
+            if (org.kde.kdeconnect.ui.compose.screen.history.HistorySelection.clearIfAny()) return true
             // Opened over another page: back to it. Else closed over the list.
             if (WeldBottomNav.of(activity)?.backFromHistory() != true) setHistory(false)
             return true

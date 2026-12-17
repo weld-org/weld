@@ -102,6 +102,18 @@ import org.kde.kdeconnect_tp.R
 import org.kde.kdeconnect.ui.compose.components.pinchToPeek
 import java.util.Calendar
 
+/** Entries chosen in the history, for back to let go of first (see the Devices page's back). */
+object HistorySelection {
+    internal var clear: (() -> Unit)? = null
+
+    /** Lets go of the chosen entries, if any: true if there were. */
+    fun clearIfAny(): Boolean {
+        val clear = clear ?: return false
+        clear()
+        return true
+    }
+}
+
 /**
  * The app's history ([WeldMessageLog]): what it said, and what happened - newest first, a day's
  * entries on one card under that day's heading. Searchable, and narrowed to messages or events.
@@ -141,6 +153,14 @@ private fun HistoryPage(modifier: Modifier, onScreen: Boolean) {
     var deleting by remember { androidx.compose.runtime.mutableStateOf(emptySet<WeldMessageLog.Entry>()) }
     val selecting = selected.isNotEmpty()
     androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    // Back with entries chosen lets go of them, whichever back callback gets it first - the
+    // bottom bar's is added again each time the app comes back, ahead of this one (it asks
+    // HistorySelection, through the Devices page).
+    androidx.compose.runtime.DisposableEffect(selecting) {
+        val clear = { selected = emptySet() }
+        if (selecting) HistorySelection.clear = clear
+        onDispose { if (HistorySelection.clear === clear) HistorySelection.clear = null }
+    }
 
     // Worked out again only when the entries, the filter or the search change - not on every
     // frame of a scroll.
