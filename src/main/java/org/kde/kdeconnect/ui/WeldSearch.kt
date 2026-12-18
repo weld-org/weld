@@ -184,7 +184,7 @@ object WeldSearch {
                 main.startActivity(PluginSettingsActivity.createIntent(main, target.deviceId, target.pluginKey))
             is Target.HistoryEntry -> {
                 historyRequests++
-                ClipboardDevicesFragment.openHistory(main)
+                WeldHistoryFragment.open(main)
             }
         }
     }

@@ -259,6 +259,8 @@ class WeldBottomNav private constructor(
         is ClipboardDevicesFragment -> TAG_DEVICES_PAGE
         // Only Settings' top level is kept; a group's page is built each time.
         is SettingsFragment -> if (WeldSettings.isGroupPage(page)) null else TAG_SETTINGS_PAGE
+        // Built once (it takes a moment), then kept as the tab pages are.
+        is WeldHistoryFragment -> TAG_HISTORY_PAGE
         else -> null
     }
 
@@ -280,11 +282,14 @@ class WeldBottomNav private constructor(
         // Settings' top level asked for while a group's page is to come back: that page instead.
         // It is when left for a page opened from it (Trusted networks, About...) or another tab,
         // or when the search shows one of its rows.
+        // The history over another page: that page is kept, hidden, under it - back shows it again
+        // as it was ([backFromHistory]). Left by the tabs instead, it goes as it would have.
+        val historyOver = page is WeldHistoryFragment && from != null && from !is WeldHistoryFragment
         if (page is SettingsFragment && !WeldSettings.isGroupPage(page)) {
             settingsGroupToReturn?.let { page = WeldSettings.groupPage(it) }
             settingsGroupToReturn = null
-        } else {
-            WeldSettings.groupShown(from)?.let { settingsGroupToReturn = it }
+        } else if (page !is WeldHistoryFragment) {
+            WeldSettings.groupShown(if (from is WeldHistoryFragment) historyUnder else from)?.let { settingsGroupToReturn = it }
         }
         val tag = keptTag(page)
         val kept = tag?.let { fm.findFragmentByTag(it) }?.takeIf { tag !in stalePages && !it.isRemoving }
@@ -302,10 +307,11 @@ class WeldBottomNav private constructor(
             if (f.id != contentView.id || f === kept || f.isRemoving) continue
             val fTag = keptTag(f)?.takeIf { f.tag == it && it !in stalePages }
             when {
-                fTag == null -> transaction.remove(f)
+                fTag == null && !(historyOver && f === from) -> transaction.remove(f)
                 !f.isHidden -> transaction.hide(f).setMaxLifecycle(f, androidx.lifecycle.Lifecycle.State.STARTED)
             }
         }
+        if (page !is WeldHistoryFragment || historyOver) historyUnder = if (historyOver) from else null
         if (kept != null) {
             transaction.show(kept).setMaxLifecycle(kept, androidx.lifecycle.Lifecycle.State.RESUMED)
         } else {
@@ -327,7 +333,6 @@ class WeldBottomNav private constructor(
 
     fun onEntrySelected(entry: Int) {
         selectedEntry = entry
-        historyReturnEntry = -1
         val tab = tabOf(entry)
         if (currentTab != -1 && tab != currentTab) pendingTabSlide = if (tab > currentTab) 1 else -1
         currentTab = tab
@@ -393,7 +398,7 @@ class WeldBottomNav private constructor(
         }
         if (!active || from == null || !WeldSettings.isAnimationsEnabled(activity)) return
         transaction.setReorderingAllowed(true)
-        fun isSubPage(f: Fragment) = f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is WeldTrustedNetworksFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment || WeldSettings.isGroupPage(f)
+        fun isSubPage(f: Fragment) = f is WeldHistoryFragment || f is DeviceFragment || f is WeldDeviceFragment || f is org.kde.kdeconnect.ui.about.AboutFragment || f is WeldAboutFragment || f is WeldAddByIpFragment || f is WeldTrustedNetworksFragment || f is org.kde.kdeconnect.plugins.clipboard.ShizukuSettingsFragment || WeldSettings.isGroupPage(f)
         val speed = WeldSettings.animationSpeed(activity)
         fun anim(normal: Int, fast: Int, relaxed: Int, veryFast: Int) = when (speed) {
             WeldSettings.AnimationSpeed.VERY_FAST -> veryFast
@@ -507,24 +512,26 @@ class WeldBottomNav private constructor(
     // The next page change brings its own transition (the history's): none of the pages'.
     private var pendingOwnTransition = false
 
-    // The history opened over another page (see openHistoryPage): the entry back goes to, and
-    // the still of that page laid under the history while it comes in.
-    private var historyReturnEntry = -1
+    // The page the history is open over, kept hidden under it (see [show]); and the still of that
+    // page laid under the history while it comes in.
+    private var historyUnder: Fragment? = null
     private var underlay: View? = null
 
     /**
-     * The history, which lives on the Devices page, opened from another page: a page of its own
-     * over the one shown now - which it comes in over (a still of it lies under the Devices page
-     * meanwhile, see [dropUnderlay]), and which back returns to ([backFromHistory]). Leaving it by
-     * the tabs closes it (ClipboardDevicesFragment).
+     * The history (the toolbar's History button): a page of its own over the one shown now, in
+     * the same tab - which it comes in over (a still of it lies under the history meanwhile, see
+     * [dropUnderlay]), and which back shows again as it was ([backFromHistory]).
      */
     fun openHistoryPage() {
-        val from = selectedEntry
-        if (WeldSettings.isAnimationsEnabled(activity)) layUnderlay()
+        if (!active) return
+        val from = currentPage()
+        if (from is WeldHistoryFragment) return
+        val animate = WeldSettings.isAnimationsEnabled(activity)
+        if (animate) layUnderlay()
+        WeldHistoryFragment.comeInNext = true
         pendingOwnTransition = true
-        open(ids.devices)
+        show(WeldHistoryFragment())
         pendingOwnTransition = false
-        historyReturnEntry = from
     }
 
     private fun layUnderlay() {
@@ -554,43 +561,46 @@ class WeldBottomNav private constructor(
     }
 
     /**
-     * Back on the history opened over another page: to that page, the history fading off it as
-     * it closes over the Devices list. False if it wasn't (or that page is gone): it closes there.
+     * Back on the history: the page it was opened over shown again, as it was, the history fading
+     * off it. That page gone (the app was rebuilt meanwhile, eg. turned): the tab's own page.
      */
     fun backFromHistory(): Boolean {
-        val entry = historyReturnEntry
-        historyReturnEntry = -1
-        if (!active || entry < 0) return false
+        if (!active) return false
+        val fm = activity.supportFragmentManager
+        val history = currentPage() as? WeldHistoryFragment ?: return false
+        val under = historyUnder?.takeIf { it.isAdded && !it.isRemoving && it.id == contentView.id }
+        historyUnder = null
         val container = contentView as? android.view.ViewGroup
-        val page = currentPage()?.view?.takeIf { it.isLaidOut && it.width > 0 && it.height > 0 }
-        val shot = if (container != null && page != null && WeldSettings.isAnimationsEnabled(activity)) {
-            runCatching { page.drawToBitmap() }.getOrNull()?.let { bitmap ->
+        val view = history.view?.takeIf { it.isLaidOut && it.width > 0 && it.height > 0 }
+        val shot = if (container != null && view != null && WeldSettings.isAnimationsEnabled(activity)) {
+            runCatching { view.drawToBitmap() }.getOrNull()?.let { bitmap ->
                 android.graphics.drawable.BitmapDrawable(activity.resources, bitmap).apply {
-                    setBounds(page.left, page.top, page.left + page.width, page.top + page.height)
+                    setBounds(view.left, view.top, view.left + view.width, view.top + view.height)
                 }
             }
         } else {
             null
         }
         shot?.let { container?.overlay?.add(it) }
-        (currentPage() as? ClipboardDevicesFragment)?.closeHistoryWhenShownAgain()
-        pendingOwnTransition = true
-        val opened = navigationView.menu.performIdentifierAction(entry, 0)
-        pendingOwnTransition = false
-        if (!opened) {
-            shot?.let { container?.overlay?.remove(it) }
-            return false
+        if (under != null) {
+            fm.beginTransaction()
+                .hide(history).setMaxLifecycle(history, androidx.lifecycle.Lifecycle.State.STARTED)
+                .show(under).setMaxLifecycle(under, androidx.lifecycle.Lifecycle.State.RESUMED)
+                .commit()
+        } else {
+            pendingOwnTransition = true
+            open(selectedEntry)
+            pendingOwnTransition = false
         }
         if (shot != null && container != null) fadeOffWhenShown(container, shot, 12)
         return true
     }
 
     /** Fades [shot] (the history) off the page back has gone to, once that is on screen - a
-     * page built anew is held until laid out, and the history fading meanwhile showed the
-     * Devices page under it. Tries a frame at a time, [tries] at most. */
+     * page built anew is held until laid out. Tries a frame at a time, [tries] at most. */
     private fun fadeOffWhenShown(container: android.view.ViewGroup, shot: android.graphics.drawable.BitmapDrawable, tries: Int) {
         val page = currentPage()
-        val shown = page != null && page !is ClipboardDevicesFragment && page.view?.let { it.isLaidOut && it.isShown } == true
+        val shown = page != null && page !is WeldHistoryFragment && page.view?.let { it.isLaidOut && it.isShown } == true
         if (!shown && tries > 0) {
             container.postOnAnimation { fadeOffWhenShown(container, shot, tries - 1) }
             return
@@ -614,9 +624,6 @@ class WeldBottomNav private constructor(
             start()
         }
     }
-
-    /** Whether the Devices tab is the one shown (the history closes when it's left by the tabs). */
-    val onDevicesTab: Boolean get() = currentTab == tabOf(ids.devices)
 
     private fun fallBackToDrawer() {
         active = false
@@ -1342,6 +1349,7 @@ class WeldBottomNav private constructor(
     companion object {
         private const val TAG_DEVICES_PAGE = "weld_tab_devices"
         private const val TAG_SETTINGS_PAGE = "weld_tab_settings"
+        private const val TAG_HISTORY_PAGE = "weld_history"
         private val TAB_SPACING = 4.dp
         private val TAB_SHAPE = RoundedCornerShape(22.dp)
         private val RAIL_TAB_WIDTH = 80.dp
