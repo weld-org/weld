@@ -6,7 +6,7 @@
 
 **Copy anywhere. Paste everywhere.**
 
-Weld keeps your devices in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, in the background, with pictures and files too if you like. No root, no cloud, no tapping "Send". Notifications, media and remote control come along too.
+Weld keeps your devices in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, with pictures and files too. Local, no root, no cloud, no tapping "Send". Notifications, media and remote control come along too.
 
 Works with, and is based on, [KDE Connect](https://kdeconnect.kde.org).
 
@@ -32,11 +32,10 @@ Around that, Weld is a carefully designed app of its own: a Devices page built a
 ## 📋 Clipboard that just syncs
 
 - **Automatic, both ways, in the background.** Copy on the phone, paste on the PC, and the other way round, with no taps.
-- **No root, no extra apps.** Weld sets itself up once through Android's Wireless debugging, from a guided screen in the app.
 - **Text, images and files.** Copy a picture or a file and it arrives as one (optional, per device).
-- **No keyboard flicker.** Copies are read without Weld stealing focus, so your keyboard stays put.
-- **Your passwords stay put.** Copies marked sensitive (password managers) can be left out.
 - **Per-device control.** Turn sharing on or off per computer, or for everything at once from the **Quick Settings tile**.
+- **No root, no extra apps.** Weld sets itself up once through Android's Wireless debugging, from a guided screen in the app.
+- **Your passwords stay put.** Copies marked sensitive (password managers) can be left out.
 - **No surprises on reconnect.** A computer that reconnects doesn't overwrite your clipboard (unless you want it to).
 
 ## 🕘 History
