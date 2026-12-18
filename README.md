@@ -6,7 +6,7 @@
 
 **Copy anywhere. Paste everywhere.**
 
-Weld keeps your Android phone and your computers in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, in the background, with pictures and files too if you like. No root, no cloud, no tapping "Send". Notifications, media and remote control come along too.
+Weld keeps your devices in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, in the background, with pictures and files too if you like. No root, no cloud, no tapping "Send". Notifications, media and remote control come along too.
 
 Works with, and is based on, [KDE Connect](https://kdeconnect.kde.org).
 
