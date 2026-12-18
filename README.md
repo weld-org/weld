@@ -8,8 +8,10 @@
 
 Weld keeps your Android phone and your computers in step. Copy on one, paste on the other: the clipboard syncs by itself, both ways, in the background, with pictures and files too if you like. No root, no cloud, no tapping "Send". Notifications, media and remote control come along too.
 
-[![Get it on Obtainium](https://img.shields.io/badge/Get%20it%20on-Obtainium-6750a4?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld)
-[![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub-24292f?style=for-the-badge&logo=github)](https://github.com/weld-org/weld/releases/latest)
+Works with, and is based on, [KDE Connect](https://kdeconnect.kde.org).
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/weld-org/weld"><img src="https://github.com/ImranR98/Obtainium/blob/main/assets/graphics/badge_obtainium.png?raw=true" alt="Get it on Obtainium" height="80"></a>
+<a href="https://github.com/weld-org/weld/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="80"></a>
 
 [![Latest release](https://img.shields.io/github/v/release/weld-org/weld?style=flat-square&label=release&color=f57c00)](https://github.com/weld-org/weld/releases/latest)
 ![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
@@ -43,8 +45,10 @@ Every message Weld showed and everything that happened (connections, pairings, e
 
 - **See what was copied.** Clipboard entries keep the text, or a preview of the image; tap to open, select or **copy it again**.
 - **Copy from history without sharing it.** A toggle keeps what you copy there on the phone only.
-- **Filter and search** by clipboard, events or messages; search looks inside copied text too.
-- **Tidy up your way.** Swipe an entry away, long-press to select several, undo either. Keep a day, a week or a month.
+- **Pictures too.** A small copy in the list, the full picture on opening; pinch to zoom.
+- **Filter and search** by clipboard, events or messages; the app's search finds history entries too.
+- **Tidy up your way.** Swipe an entry away, or long-press and drag to select a whole run of them; undo either. Keep it from 5 minutes to a month, clear it all from Settings.
+- **Sensitive copies, if you want them.** Off by default; when kept, they show as dots.
 
 ## 📱 Devices, at a glance
 
@@ -64,6 +68,8 @@ One search across your devices, your settings and every device's features. Put i
 - Haptic feedback on every tap, from off to strong.
 - Soft shadows and depth, or a flat look.
 - Messages that stay up as you move between pages, and close with a tap or a swipe.
+- Settings grouped into short pages, with details behind (i) instead of walls of text.
+- **Backup:** export every setting to a file and import it on another phone (keys, pairings and history stay out).
 
 ## 🔒 Private by design
 

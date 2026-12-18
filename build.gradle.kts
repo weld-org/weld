@@ -370,7 +370,7 @@ tasks.withType<Test>().configureEach {
 // (see ClipboardListener.userServiceArgs) uses versionCode to tell Shizuku's server to replace its
 // cached copy of that service. Upstream's version itself is read from its settings above, so
 // rebasing onto a new upstream release only needs this reset to 1.
-val weldRelease = 3
+val weldRelease = 4
 
 // The release key never lives in the repo. Read from ~/.config/weld/keystore.properties
 // (storeFile, storePassword, keyAlias, keyPassword) or, for CI, from WELD_KEYSTORE_FILE,

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.37.6-weld.4
+
+### Settings
+- Settings in pages: Device name, Persistent notification and Auto sync on Settings itself; every other group (Clipboard, Connection, Devices, Appearance, History, Backup, Help) a row opening its own page.
+- About Weld, with its icon and version, as the last card on Settings; Export logs moved to About, beside Report a problem.
+- A backup in use shows as a compact "Restored from a backup" card, with where it came from and when.
+- Settings > History: Clear history as a row of its own, asked before, greyed out when there's nothing to clear.
+
+### History
+- A page of its own: opens over whichever page you're on, in the same tab, and back returns there as you left it.
+- Long-press an entry and drag to select every entry up to your finger; the list scrolls on near its edges.
+- Back with entries selected always deselects them first.
+- A picture from a computer is recorded once, even when the computer sends it again.
+- Pop-ups for connections, pairing errors and files put what happened in the box, like a message's text.
+
+### Look and feel
+- Changing page: the back arrow fades with the title instead of popping in or out.
+
 ## 1.37.6-weld.3
 
 ### Auto sync
